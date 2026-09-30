@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="SpectrogramTest[desktop]" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-09-25T15:03:42.659Z" hostname="atlantis" time="1.593">
+  <properties/>
+  <testcase name="fftFindsPureToneFrequency[desktop]" classname="tuner.SpectrogramTest" time="0.003"/>
+  <testcase name="spectrogramLocatesToneInTimeAndFrequency[desktop]" classname="tuner.SpectrogramTest" time="0.005"/>
+  <testcase name="spectrogramIsNotStretchedWhenScrollingOctaves[desktop]" classname="tuner.SpectrogramTest" time="0.005"/>
+  <testcase name="tooShortAudioReturnsNull[desktop]" classname="tuner.SpectrogramTest" time="0.0"/>
+  <testcase name="frameToColumnCompensatesWindowCenter[desktop]" classname="tuner.SpectrogramTest" time="0.003"/>
+  <testcase name="spectrogramIsPaintedInPianoRoll[desktop]" classname="tuner.SpectrogramTest" time="0.972"/>
+  <testcase name="thresholdIsAdjustable[desktop]" classname="tuner.SpectrogramTest" time="0.029"/>
+  <testcase name="pianoRollIsClampedToSpectrogramPitchRange[desktop]" classname="tuner.SpectrogramTest" time="0.02"/>
+  <testcase name="octaveNudgeIsRefusedOutsidePianoRollRange[desktop]" classname="tuner.SpectrogramTest" time="0.33"/>
+  <testcase name="pitchToBinMappingIsLogarithmic[desktop]" classname="tuner.SpectrogramTest" time="0.0"/>
+  <testcase name="stateComputesSpectrogramAfterLoadingAudio[desktop]" classname="tuner.SpectrogramTest" time="0.22"/>
+  <testcase name="spectrogramIsHighResolution[desktop]" classname="tuner.SpectrogramTest" time="0.004"/>
+  <system-out><![CDATA[[谱图] FFT 峰值频点 = 102 → 996.09375 Hz（分辨率 9.765625 Hz）
+[谱图] 440Hz → 第 47 格（中心频率 440.2Hz）
+[谱图] 该格能量：前半(静音)=0.000 后半(440Hz)=1.000
+[谱图对应] 谱图高度 = 518.6px（24 行共 240.0px，即 51.9 行）
+[谱图对应] topPitch=100 时谱图顶边 y=52.869053（画布顶部留空 53px）
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 175ms（并行度 = CPU 核数）
+[谱图渲染] 开/关谱图的差异像素 = 5551（其中下半屏 2457）
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 阈值可调：默认 0.8，上限 1.0
+[音域] 谱图音域 = 43..96（100Hz→43，2000Hz→96）
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 211ms（并行度 = CPU 核数）
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 231ms（并行度 = CPU 核数）
+[音域] 八度点越界提示：⚠ 超出钢琴窗音域（G2~C7）：「低」1 低八度点 2 个 = C2，已忽略这次调整（谱图只分析 100~2000Hz）
+[谱图] 每半音 = 1.832 格
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 176ms（并行度 = CPU 核数）
+[谱图] 状态层算出：28153 列 × 96 格，时长 180s
+[谱图] 帧率 = 156 列/秒（每列 6.4ms）、频率格 = 96（每半音 1.83 格）、频率分辨率 = 9.77Hz
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

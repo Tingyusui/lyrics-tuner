@@ -1,0 +1,8 @@
+<component name="ArtifactManager">
+  <artifact type="jar" name="lyrics-tuner-desktop">
+    <output-path>$PROJECT_DIR$/build/libs</output-path>
+    <root id="archive" name="lyrics-tuner-desktop.jar">
+      <element id="module-output" name="lyrics-tuner.desktopMain" />
+    </root>
+  </artifact>
+</component>

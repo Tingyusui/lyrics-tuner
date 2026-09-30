@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="AudioIntegrationTest[desktop]" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-09-25T15:02:38.281Z" hostname="atlantis" time="1.767">
+  <properties/>
+  <testcase name="concurrentDecodesDoNotDeadlock[desktop]" classname="tuner.AudioIntegrationTest" time="0.198"/>
+  <testcase name="playerClockAdvancesAndPauses[desktop]" classname="tuner.AudioIntegrationTest" time="1.067"/>
+  <testcase name="noteSynthOpensWithoutSecurityException[desktop]" classname="tuner.AudioIntegrationTest" time="0.071"/>
+  <testcase name="flacDecodesToPcm[desktop]" classname="tuner.AudioIntegrationTest" time="0.136"/>
+  <testcase name="peaksFromRealAudioHaveDynamics[desktop]" classname="tuner.AudioIntegrationTest" time="0.292"/>
+  <system-out><![CDATA[[并发解码] [线程2 成功 7211189 帧, 线程1 成功 7211189 帧]
+[播放] silentMode=false（本机无声卡时应为 true）
+[播放] 600ms 后位置=21504 帧（期望约 24000 帧），暂停冻结=24061
+[MIDI] 合成器可用=true，延迟补偿=120ms
+[FLAC] 四万秋中古汉语-f.flac → 7211189 帧 / 40000 Hz / 2 声道 / 180.28 秒
+[峰值] 块数=28169 各窗口宽度=[8, 19724, 6393, 38465, 28128, 22303] （种类=6）
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

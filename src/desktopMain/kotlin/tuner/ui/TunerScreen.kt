@@ -1,0 +1,305 @@
+// ============================================
+// 【TunerScreen.kt】主界面：布局 + 焦点 + 60fps 时钟 + 打开音频
+// 布局（按 2026-09-24 版，四条轨道用 weight 按比例分高度）：
+//   传输条（一行）
+//   控制条：混音条（🎹/🔊 音量+静音）+ 定调性 12 chip + 钢琴轨状态（一行）
+//   ┌──────────┬──────────────────────────┐
+//   │ 歌词列    │ 整幅预览（weight 0.45）    │
+//   │ (280dp)  │ 细节波形（weight 1.6）     │
+//   │          │ 钢琴卷帘（weight 1.9）     │
+//   │          │ 变调关键帧（weight 0.55）  │
+//   └──────────┴──────────────────────────┘
+//   状态栏（一行）
+// 高度分配的原理见四轨那段的注释：钢琴窗要装下两个八度（24 行），所以它比例最大。
+// ============================================
+package tuner.ui
+
+// 借容器：Row/Column/Box/排列方式
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.background
+
+// 借状态与副作用
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.DisposableEffect
+
+// 借延迟（60fps 时钟用）
+import kotlinx.coroutines.delay
+
+// 借焦点与键盘
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+// 借指针事件（点轨道 = 把键盘焦点收回根节点）
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+// 字号统一走 Font 表（见 Typography.kt），这里不再直接用 .sp
+
+// 借 Rachel 的文字与输入
+import love.yinlin.compose.ui.text.Text
+
+// 借键盘事件处理（KeyBindings 的 handleKeyEvent，文件包在 tuner.app 顶层）
+import tuner.Constants
+import tuner.app.handleKeyEvent
+import tuner.app.TunerState
+
+// 借 Swing 文件对话框（打开音频）
+import javax.swing.JFileChooser
+import javax.swing.filechooser.FileNameExtensionFilter
+
+// 借 UI 组件
+
+// ============================================
+// 【TunerScreen】主界面
+// state 参数可以注入：默认自己 remember 一个（正常运行时），
+// 测试里传一个预先载好音频的 state 进来就能离屏渲染截图（UiRenderTest）
+// ============================================
+@OptIn(ExperimentalComposeUiApi::class)   // onPointerEvent 是桌面实验 API，要显式声明使用
+@Composable   // 标记这是个"可组合函数"（Compose 的积木）
+fun TunerScreen(state: TunerState = remember { TunerState() }) {   // 主界面；state 可注入（测试用来离屏渲染）
+
+    // 【焦点】根 Box 的焦点请求器（键盘事件收到根上）
+    val focusRequester = remember { FocusRequester() }   // 焦点请求器：界面画完把键盘焦点收到根节点
+
+    // 【歌词框焦点】true = 正在打字（全局快捷键让位）
+    var lyricsFocused by remember { mutableStateOf(false) }   // 歌词框是否正在打字（true 时全局快捷键让位）
+
+    // 【启动副作用】① 自动载入默认 FLAC（存在就载） ② 请求键盘焦点
+    // 只在还没音频时自动载入 —— 测试注入的 state 已经载好了，不要再覆盖一遍
+    LaunchedEffect(Unit) {   // 启动副作用：界面第一次画完时执行一次
+        if (state.audio == null && Constants.DEFAULT_AUDIO.exists()) {   // 还没音频且默认素材存在 → 自动载入
+            state.openAudio(Constants.DEFAULT_AUDIO.absolutePath)   // 后台解码（约 300ms，界面同时显示"处理中"）
+        }
+    }
+
+    // 【60fps 时钟】每 16ms 推一次：播放线推进 + MIDI 触发
+    LaunchedEffect(Unit) {   // 第二个启动副作用：60fps 时钟
+        while (true) {   // 一直跑
+            delay(Constants.TICK_MS)   // 等 16ms（≈60fps）
+            state.tick()   // 推一次：播放线前进 + MIDI 触发
+        }
+    }
+
+    // 【打开音频】Swing 文件对话框：必须弹在 AWT 的事件线程上（Swing 的规矩），
+    // 选完回调 openAudio 走正常的载入流程
+    val onOpenAudio: () -> Unit = {   // "打开音频"按钮的回调
+        state.isLoading = true                       // 先给个"处理中"提示
+        java.awt.EventQueue.invokeLater {            // invokeLater = 把这件事排进 AWT 事件队列
+            val chooser = JFileChooser()   // Swing 的文件选择对话框
+            // 只允许选音频文件（对话框里其他文件变灰）
+            chooser.fileFilter = FileNameExtensionFilter("音频 (FLAC/WAV)", "flac", "wav")   // 只允许选音频文件
+            val result = chooser.showOpenDialog(null)   // 弹出对话框，阻塞到用户选完
+            state.isLoading = false                     // 用户取消/选完都要收掉提示
+            if (result == JFileChooser.APPROVE_OPTION) {   // APPROVE_OPTION = 用户点了"打开"
+                state.openAudio(chooser.selectedFile.absolutePath)   // 用户选好了 → 载入
+            }
+        }
+    }
+
+    // 【导入歌词/谱面】用户要求："可以直接打开 qrc 载入歌词"、"能解析茶舍音游数据格式并载入来微调"。
+    // 按扩展名自动分派（.qrc / .lrc / .json 音游谱面 / .txt），解析在后台线程做（见 TunerState.openLyricsFile）。
+    val onImportLyrics: () -> Unit = {   // "导入歌词"按钮的回调
+        state.isLoading = true                       // 先给个"处理中"提示
+        java.awt.EventQueue.invokeLater {            // Swing 对话框必须弹在 AWT 事件线程上
+            val chooser = JFileChooser()
+            chooser.fileFilter = FileNameExtensionFilter(
+                "歌词/谱面 (QRC/LRC/JSON/TXT)",
+                *tuner.lyrics.LyricsImport.extensions.toTypedArray(),
+            )
+            val result = chooser.showOpenDialog(null)
+            state.isLoading = false
+            if (result == JFileChooser.APPROVE_OPTION) {
+                state.openLyricsFile(chooser.selectedFile.absolutePath)   // 后台解密/解析 → 装进工程
+            }
+        }
+    }
+
+    // 【加载 MOD】用户需求（2026-09-25）："我下了一个 mod 下来（文件夹 1201），直接加载 mod"。
+    // Swing 的 FOLDER 选择对话框（FILES_AND_DIRECTORIES）：选完回调 openMod（后台加载）。
+    val onOpenMod: () -> Unit = {   // "加载 MOD"按钮的回调
+        state.isLoading = true
+        java.awt.EventQueue.invokeLater {            // Swing 对话框必须弹在 AWT 事件线程上
+            val chooser = JFileChooser()
+            chooser.fileSelectionMode = JFileChooser.DIRECTORIES_ONLY   // 只允许选文件夹（MOD 是工作目录形态）
+            chooser.dialogTitle = "选择 MOD 工作目录（含 .rachelres 资源的文件夹）"
+            val result = chooser.showOpenDialog(null)
+            state.isLoading = false
+            if (result == JFileChooser.APPROVE_OPTION) {
+                state.openMod(chooser.selectedFile.absolutePath)   // 后台：伴奏 → LRC → 谱面预加载
+            }
+        }
+    }
+
+    // 【根布局】Box：收键盘焦点 + onPreviewKeyEvent（全局快捷键）
+    Box(   // 根布局：收键盘焦点
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Palette.laneBg)
+            .focusRequester(focusRequester)       // 焦点请求器挂上
+            .focusable()                          // 可获得焦点（收键盘的前提）
+            .onPreviewKeyEvent { event ->
+                // 【全局快捷键】lyricsFocused = true 时在 KeyBindings 里让位
+                handleKeyEvent(state, lyricsFocused, event)
+            }
+    ) {
+        Column(Modifier.fillMaxSize()) {   // 竖着排：传输条 / 主体 / 状态栏
+            // ①【传输条】⏮ ▶/⏸ ⏭ | 倍速 | 时间 | 提示
+            TransportBar(state)   // ① 传输条
+
+            // ①·五【控制条】左边混音（🎹钢琴 / 🔊伴奏 各自的音量+静音），右边定调性（12 个调）
+            // 【为什么要单独一行】以前混音条挤在传输条那一行里，Row 会把超出的子元素【悄悄裁掉】——
+            // 混音条整个看不见（测试用像素计数抓到的）。给它自己一行就再也不会被裁。
+            // 【高度也跟着字体放大】用 Font.scaled(40)：字大了，装字的行也得长高，否则字被裁掉
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(Font.scaled(40))            // 固定一行高（随字号一起缩放）
+                    .background(Palette.laneBg)
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically   // 两组件都垂直居中
+            ) {
+                MixerStrip(state)                       // 左：两条线各自的音量/静音
+                Box(Modifier.weight(1f))                // 中间弹性空隙：把调性推到右边
+                KeySignatureStrip(state)                // 右：全曲调性（默认 C 调）
+            }
+
+            // ①·六【工具行】用户报"默认窗口再大一点，都要装不下了"：
+            // 钢琴轨/导出/人声/谱图/阈值/自动功能以前全挤在调性那一行里，Row 会把
+            // 超出的子元素【悄悄裁掉】（用户看不到按钮 = 功能"消失"）。给它们自己一行 +
+            // 窗口加大到 1920×1080，两步一起解决。行里也有「八度 ±1」（整体八度偏移）。
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(Font.scaled(40))            // 与调性行同高（随字号缩放）
+                    .background(Palette.laneBg)
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
+                ToolStrip(state)                        // 钢琴轨/导出/人声/谱图/阈值/自动功能/八度±1
+            }
+
+            // ②【主体】左歌词列 + 右轨道堆
+            Row(Modifier.fillMaxWidth().weight(1f)) {   // ② 主体：左右两栏（weight 吃掉剩余高度）
+                // 左：歌词面板（textbox + 生成字帧 + 逐字 chip）
+                LyricsPanel(   // 左：歌词面板
+                    state = state,
+                    onOpenAudio = onOpenAudio,
+                    onImportLyrics = onImportLyrics,   // 导入 .qrc / .lrc / 音游谱面
+                    onOpenMod = onOpenMod,             // 加载 MOD 文件夹（伴奏+LRC+谱面一把载入）
+                    // 【焦点让位】在歌词框里打字时，全局快捷键（空格/数字/字母键）要让位，
+                    // 否则打字会顺手触发"播放/暂停"和"打音符"（这个回调以前根本没接，
+                    // lyricsFocused 永远是 false —— 用户在歌词框里打字时快捷键一直在抢键）
+                    onFocusChanged = { focused ->
+                        lyricsFocused = focused                    // 打字时全局快捷键让位
+                        state.onLyricsFocusChanged(focused)        // 状态栏说清楚"为什么没反应"
+                    }
+                )
+
+                // 右：四条轨道上下叠（共用一个 Timeline）
+                Column(   // 右：四条轨道上下叠
+                    Modifier
+                        .fillMaxHeight()
+                        .weight(1f)
+                        // 【点轨道 = 把键盘焦点收回根节点】用户实测报"键盘输入无效"：
+                        // 在歌词框里打过字之后焦点一直在文本框里，而全局快捷键挂在根 Box 上，
+                        // 再加上歌词框会让位，键盘就彻底没反应了。
+                        // Initial 阶段（父 → 子）先抢焦点，不影响子节点自己的点击/拖动。
+                        .onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) {
+                            focusRequester.requestFocus()   // 点轨道区域 = 我要用快捷键了
+                        }
+                ) {
+                    // ============================================
+                    // 【高度分配】四条轨道按 weight 分主体的高度。
+                    // 用户要求"让钢琴窗能显示两个八度" —— 两个八度 = 24 行，
+                    // 每行至少 12~13px 才看得清音名，所以钢琴窗的比例从 1.5 提到 1.9；
+                    // 预览条让出一点（0.5→0.45），波形仍是最高那块（主工作区）。
+                    // ============================================
+                    OverviewStrip(state, Modifier.weight(0.45f))   // 整幅预览（略压一点）
+                    WaveformView(state, Modifier.weight(1.6f))   // 细节波形（最高，主工作区）
+                    PianoRollView(state, Modifier.weight(1.9f))   // 钢琴窗：两个八度 24 行 + 上下滚轮
+                    PitchKeyframeTrack(state, Modifier.weight(0.55f))   // 变调关键帧轨
+                }
+            }
+
+            // ③【状态栏】文件 · 采样率 · 时长 · 缩放 · 选中字帧 · 设备状态
+            StatusBar(state)   // ③ 状态栏
+        }
+    }
+
+    // 【请求焦点】界面第一次画完就把键盘焦点收到根 Box
+    LaunchedEffect(Unit) {   // 界面画完后
+        focusRequester.requestFocus()   // 把键盘焦点收到根 Box（否则快捷键不响应）
+    }
+
+    // 【释放】界面销毁时关掉音频与合成器（不留后台线程/挂音）
+    DisposableEffect(Unit) {   // 界面销毁时
+        onDispose {   // 清理
+            state.player?.close()   // 关播放器（释放输出线）
+            state.noteSynth.close()   // 关 MIDI 合成器（不留挂音）
+        }
+    }
+}
+
+// ============================================
+// 【StatusBar】状态栏：文件 · 采样率 · 时长 · 设备 · 选中字帧 · 加载中
+// ============================================
+@Composable
+private fun StatusBar(state: TunerState) {   // 状态栏：状态消息 + 设备信息
+    val audio = state.audio   // 音频（总帧数/采样率）
+    val project = state.project   // 工程（字帧/音符/关键帧）
+    // 选中字帧的对象（没选中就是 null）：?.let = 不为 null 才执行里面的
+    val selected = project.selectedChar?.let { project.chars.getOrNull(it) }   // 当前选中的字帧对象（没选中就是 null）
+    Row(   // 一行横排
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(Font.scaled(24))           // 状态栏固定高（24dp × 缩放系数）
+            .background(Palette.laneBg)
+            .padding(horizontal = 10.dp),      // 左右各留 10dp
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically   // 内容垂直居中
+    ) {
+        // 【状态消息】载入结果/错误/操作反馈
+        Text(   // 状态消息（左，占满中间）
+            // 状态消息 + 加载中尾巴（isLoading = 解码进行中）
+            text = state.statusMessage + if (state.isLoading) " （处理中…）" else "",
+            color = Palette.iconFg.copy(alpha = 0.85f),
+            fontSize = Font.small,
+            modifier = Modifier.weight(1f)     // 占满中间空隙，把设备状态推到右边
+        )
+        // 【设备状态】静音时钟 / MIDI 试听
+        // 【设备状态】输出线实况（采样率/位深/缓冲）+ 试听开关 + 当前八度
+        val device = buildString {                     // buildString = 拼字符串的小工具
+            if (audio != null) {   // 已载入 → 显示输出线 + 试听开关
+                val pl = state.player   // 播放器（读输出线实况）
+                // 没有真实输出线 = 静音时钟模式；有则显示采样率/位深/缓冲毫秒
+                append(if (pl?.silentMode == true) "静音时钟" else "输出 ${pl?.lineInfo ?: "-"}")   // 静音时钟 or 采样率/位深/缓冲
+                append(if (state.noteSynth.available) " · 试听开" else " · 试听关")   // MIDI 是否可用   // 试听开/关
+            } else {   // 没载入
+                append("未载入音频")                       // 空态提示
+            }
+            append(" · 八度 C${state.octave}")     // 钢琴卷帘当前八度
+        }
+        Text(   // 设备信息（右）
+            text = device,
+            color = Palette.iconFg.copy(alpha = 0.6f),   // 比状态消息再淡一点（次要信息）
+            fontSize = Font.small
+        )
+    }
+}

@@ -1,0 +1,109 @@
+ | 23:00:22.389 | DevTools | Info  | RecompilerKt | Recompiler | Running 'Gradle'...
+ | 23:00:22.857 | Build    | Info  | Gradle | DefaultDispatcher-worker-1 | Starting a Gradle Daemon, 1 busy and 1 stopped Daemons could not be reused, use --status for details
+ | 23:00:24.356 | Build    | Info  | Gradle | DefaultDispatcher-worker-1 | Reusing configuration cache.
+ | 23:00:25.457 | App      | Info  | ResolveDirtyKt | Compose Runtime Analyzer
+    | Resolved 'dirty' @Composable scopes within 546.701us
+    |   ~ No @Composable is dirty
+    | 
+ | 23:00:25.956 | Build    | Info  | Gradle | DefaultDispatcher-worker-1 | 
+ | 23:00:25.956 | Build    | Info  | Gradle | DefaultDispatcher-worker-1 | BUILD SUCCESSFUL in 3s
+ | 23:00:25.956 | Build    | Info  | Gradle | DefaultDispatcher-worker-1 | 7 actionable tasks: 3 executed, 4 up-to-date
+ | 23:00:25.992 | Build    | Info  | Gradle | DefaultDispatcher-worker-1 | Configuration cache entry reused.
+ | 23:05:43.487 | DevTools | Info  | RecompilerKt | Recompiler | Running 'Gradle'...
+ | 23:05:43.989 | Build    | Info  | Gradle | DefaultDispatcher-worker-1 | Reusing configuration cache.
+ | 23:05:44.375 | App      | Info  | ResolveDirtyKt | Compose Runtime Analyzer
+    | Resolved 'dirty' @Composable scopes within 4.178473ms
+    |     - tuner.audio.Spectrogram.getMaxPitch (1)
+    |     - tuner.audio.Spectrogram.getMinPitch (1)
+    |     - tuner.Constants.getDEFAULT_AUDIO (1)
+    |     - tuner.audio.Spectrogram.getPitchRange (1)
+    |     - tuner.app.TunerState.getVisiblePitchRange (1)
+    |     - tuner.Constants.getDEFAULT_PITCH_RANGE (1)
+    |     - tuner.audio.Spectrogram.$chr$clinit (1)
+    |     - tuner.app.TunerState$PianoState.$chr$clinit (1)
+    |     - tuner.app.TunerState.$chr$clinit (1)
+    |     - tuner.Constants.<clinit> (1)
+    |     - tuner.Constants.$chr$clinit (1)
+    |     - tuner.audio.Spectrogram$Companion.frequencyOfPitch (1)
+    |     - tuner.audio.Spectrogram$Companion.pitchOfFrequency (1)
+    |     - tuner.ui.SpectrogramLayerKt.pitchOfFrequency (1)
+    |     - tuner.app.TunerState.changeJianpuOctave (1)
+    |     - tuner.ui.SpectrogramLayerKt.spectrogramYRange (1)
+    |     - tuner.ui.SpectrogramLayerKt.clampTopPitch (1)
+    |     - tuner.app.TunerState.moveChar (1)
+    |     - tuner.app.TunerState.resizeChar (1)
+    |     - tuner.app.TunerState.placeCharAt (1)
+    |     - tuner.app.TunerState.addKeyframeAt (1)
+    |     - tuner.ui.PianoRollViewKt.access$PianoRollView$lambda$2 (1)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView$lambda$13$0 (1)
+    |     - tuner.ui.PianoRollViewKt.access$PianoRollView$lambda$9 (1)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView$lambda$12 (1)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView$lambda$9 (1)
+    |     - tuner.ui.PianoRollViewKt.access$PianoRollView$lambda$12 (1)
+    |     - tuner.ui.PianoRollViewKt.access$PianoRollView$lambda$8 (1)
+    |     - tuner.ui.PianoRollViewKt.access$PianoRollView$lambda$11 (1)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView$lambda$8 (1)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView$lambda$11 (1)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView$lambda$5 (1)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView$lambda$4 (1)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView$lambda$10 (1)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView$lambda$13 (1)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView$lambda$9 (1)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView$lambda$12 (1)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView$lambda$15$0 (1)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView$lambda$14$0 (1)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView$lambda$6 (1)
+    |     - tuner.ui.PianoRollViewKt.access$PianoRollView$lambda$6 (1)
+    |     - tuner.ui.PianoRollViewKt.access$PianoRollView$lambda$5 (1)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView$lambda$5 (1)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView$lambda$17$1$0 (1)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView$lambda$16$1$0 (1)
+    |     - tuner.ui.SpectrogramLayerKt.drawSpectrogramLayer (1)
+    |     - tuner.ui.PianoRollViewKt$PianoRollView$4$1.invoke (1)
+    |     - tuner.ui.WaveformViewKt$WaveformView$2$5$1.invoke (1)
+    |     - tuner.ui.WaveformViewKt$WaveformView$2$2$1.invoke (1)
+    |     - tuner.ui.PitchKeyframeTrackKt$PitchKeyframeTrack$3$1.invoke (1)
+    |     - tuner.ui.PianoRollViewKt$PianoRollView$4$1.invoke$lambda$0 (1)
+    |     - tuner.ui.WaveformViewKt$WaveformView$2$5$1.invoke$lambda$0 (1)
+    |     - tuner.ui.TunerScreenKt$TunerScreen$4$1.invoke-ZmokQxo (1)
+    |     - tuner.ui.PianoRollViewKt$PianoRollView$1$1.invokeSuspend (1)
+    |     - tuner.ui.TunerScreenKt$TunerScreen$2$1.invokeSuspend (1)
+    |     - tuner.ui.TunerScreenKt$TunerScreen$4$1.invoke (1)
+    |     - tuner.ui.PianoRollViewKt$PianoRollView$1$1.invoke (1)
+    |     - tuner.ui.TunerScreenKt$TunerScreen$2$1.invoke (1)
+    |     - tuner.ui.PianoRollViewKt$PianoRollView$1$1.create (1)
+    |     - tuner.ui.PianoRollViewKt$PianoRollView$1$1.invoke (1)
+    |     - tuner.ui.TunerScreenKt$TunerScreen$2$1.invoke (1)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView$lambda$14$0 (1)
+    |     - tuner.ui.PianoRollViewKt$PianoRollView$1$1.<init> (1)
+    |     - tuner.ui.PianoRollViewKt$PianoRollView$1$1.<init> (1)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView$lambda$18 (1)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView$lambda$17 (1)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView (2)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView$lambda$17$0$0 (1)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView$lambda$16$0$0 (1)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView$lambda$17$0$0$0 (1)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView$lambda$16$0$0$0 (1)
+    |     - tuner.app.KeyBindingsKt.handleKeyEvent-eyBIOjY (1)
+    |     - tuner.app.TunerState.buildCharFrames (1)
+    |     - tuner.app.TunerState.applyImportedLyrics (1)
+    |     - tuner.ui.WaveformViewKt$WaveformView$2$2$1.invoke$lambda$0 (1)
+    |     - tuner.ui.WaveformViewKt$WaveformView$2$5$1.invoke$lambda$2 (1)
+    |     - tuner.ui.PitchKeyframeTrackKt$PitchKeyframeTrack$3$1.invoke$lambda$0 (1)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView$lambda$17 (1)
+    |     - tuner.ui.PianoRollViewKt.PianoRollView$lambda$16 (1)
+    | 
+ | 23:05:44.588 | Build    | Info  | Gradle | DefaultDispatcher-worker-1 | 
+ | 23:05:44.588 | Build    | Info  | Gradle | DefaultDispatcher-worker-1 | BUILD SUCCESSFUL in 1s
+ | 23:05:44.588 | Build    | Info  | Gradle | DefaultDispatcher-worker-1 | 7 actionable tasks: 4 executed, 3 up-to-date
+ | 23:05:44.588 | Build    | Info  | Gradle | DefaultDispatcher-worker-1 | Configuration cache entry reused.
+ | 23:05:47.833 | DevTools | Info  | RecompilerKt | Recompiler | Running 'Gradle'...
+ | 23:05:48.252 | Build    | Info  | Gradle | DefaultDispatcher-worker-1 | Reusing configuration cache.
+ | 23:05:48.259 | App      | Info  | ResolveDirtyKt | Compose Runtime Analyzer
+    | Resolved 'dirty' @Composable scopes within 23.098us
+    |   ~ No @Composable is dirty
+    | 
+ | 23:05:48.751 | Build    | Info  | Gradle | DefaultDispatcher-worker-1 | 
+ | 23:05:48.751 | Build    | Info  | Gradle | DefaultDispatcher-worker-1 | BUILD SUCCESSFUL in 882ms
+ | 23:05:48.751 | Build    | Info  | Gradle | DefaultDispatcher-worker-1 | 7 actionable tasks: 3 executed, 4 up-to-date
+ | 23:05:48.751 | Build    | Info  | Gradle | DefaultDispatcher-worker-1 | Configuration cache entry reused.

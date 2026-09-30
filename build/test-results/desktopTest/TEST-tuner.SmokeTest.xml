@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="SmokeTest[desktop]" tests="24" skipped="0" failures="0" errors="0" timestamp="2026-09-25T15:03:26.298Z" hostname="atlantis" time="16.358">
+  <properties/>
+  <testcase name="test2_空态不许打轴[desktop]" classname="tuner.SmokeTest" time="0.015"/>
+  <testcase name="test15_钢琴窗两个八度与绝对音高[desktop]" classname="tuner.SmokeTest" time="1.333"/>
+  <testcase name="test20_子JVM兜底[desktop]" classname="tuner.SmokeTest" time="0.9"/>
+  <testcase name="test12_播放触发琴声[desktop]" classname="tuner.SmokeTest" time="1.039"/>
+  <testcase name="test6_手抖单击落点一致[desktop]" classname="tuner.SmokeTest" time="1.147"/>
+  <testcase name="test19_一键渲染导出WAV[desktop]" classname="tuner.SmokeTest" time="0.93"/>
+  <testcase name="test22_方向键导航与逐帧微调[desktop]" classname="tuner.SmokeTest" time="0.512"/>
+  <testcase name="test10_简谱试听含调性偏移[desktop]" classname="tuner.SmokeTest" time="0.519"/>
+  <testcase name="test4_单击字帧只选中不动播放条[desktop]" classname="tuner.SmokeTest" time="1.18"/>
+  <testcase name="test17_播放中定位不从头[desktop]" classname="tuner.SmokeTest" time="0.52"/>
+  <testcase name="test3_任意位置建字帧[desktop]" classname="tuner.SmokeTest" time="0.515"/>
+  <testcase name="test7_空白拖动擦洗播放条[desktop]" classname="tuner.SmokeTest" time="1.181"/>
+  <testcase name="test13_混音两条线独立[desktop]" classname="tuner.SmokeTest" time="0.514"/>
+  <testcase name="test9_歌词与时间槽互不影响[desktop]" classname="tuner.SmokeTest" time="0.518"/>
+  <testcase name="test8_拖动改边界与右键删除[desktop]" classname="tuner.SmokeTest" time="1.246"/>
+  <testcase name="smokeChecklistIsInSync[desktop]" classname="tuner.SmokeTest" time="0.018"/>
+  <testcase name="test14_暂停回位到选中字帧[desktop]" classname="tuner.SmokeTest" time="0.019"/>
+  <testcase name="test5_单击空白定位且音频跟随[desktop]" classname="tuner.SmokeTest" time="0.969"/>
+  <testcase name="test21_播放中编辑自动暂停[desktop]" classname="tuner.SmokeTest" time="0.019"/>
+  <testcase name="test16_版式与字号[desktop]" classname="tuner.SmokeTest" time="0.0"/>
+  <testcase name="test18_钢琴轨采样级同步[desktop]" classname="tuner.SmokeTest" time="0.571"/>
+  <testcase name="test1_载入并播放暂停[desktop]" classname="tuner.SmokeTest" time="0.935"/>
+  <testcase name="test36_密集字帧点两房之间空地定位[desktop]" classname="tuner.SmokeTest" time="1.241"/>
+  <testcase name="test11_定调性影响显示与声音[desktop]" classname="tuner.SmokeTest" time="0.516"/>
+  <system-out><![CDATA[[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[冒烟] ✔ S02 空态拒绝打轴并给出提示
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 183ms（并行度 = CPU 核数）
+[冒烟] 钢琴窗 y=522..869 行高=14.5 目标行 y=659.75
+[冒烟] ✔ S15 钢琴窗两个八度/绝对音高行名/点块选中（第 0 个）
+[钢琴轨] 离线渲染可用 = true · 方式 = 子 JVM（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 239ms（并行度 = CPU 核数）
+[冒烟] ✔ S20 子 JVM 兜底渲染成功（子 JVM）
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 187ms（并行度 = CPU 核数）
+[冒烟] ✔ S12 播放触发琴声：音高 69（A 调 1）
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 190ms（并行度 = CPU 核数）
+[冒烟] ✔ S06 手抖 1~4px 落点全部等于干净单击（481463 帧）
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 177ms（并行度 = CPU 核数）
+[冒烟] ✔ S19 一键渲染导出 WAV：四万秋中古汉语-f-混音.wav（27MB）
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[冒烟] ✔ S22 ←/→ 环形切换（不动播放线）· Home/End · Ctrl+←/→ 微调 0.5ms(20 帧) / Shift 10ms(400 帧)
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 159ms（并行度 = CPU 核数）
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[冒烟] ✔ S10 试听音高含调性偏移（A 调 1 → 69，F 调 1 → 65）
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 158ms（并行度 = CPU 核数）
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 164ms（并行度 = CPU 核数）
+[冒烟] ✔ S04 Ctrl+单击=只选中（播放条停 80000）；单击=定位+选中
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 158ms（并行度 = CPU 核数）
+[冒烟] ✔ S17 播放中定位不从头（首块 1200000，目标 1200000）
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[冒烟] ✔ S03 任意位置建字帧（顺序/往前插）：[40000, 120000, 240000, 360000, 800000]
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 187ms（并行度 = CPU 核数）
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 161ms（并行度 = CPU 核数）
+[冒烟] ✔ S07 空白拖动擦洗到 314634
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[冒烟] ✔ S13 混音两条线独立（伴奏静音不动钢琴，反之亦然）
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 184ms（并行度 = CPU 核数）
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[冒烟] ✔ S09 歌词与时间槽互不影响
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 192ms（并行度 = CPU 核数）
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 179ms（并行度 = CPU 核数）
+[冒烟] ✔ S08 拖动改边界 + 删除后时间保持（480000）
+[冒烟] ✔ 清单一致性：53 条冒烟项都能在测试源码里找到对应用例
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[冒烟] ✔ S14 暂停回位到选中字帧（240000 帧）
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 257ms（并行度 = CPU 核数）
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 263ms（并行度 = CPU 核数）
+[冒烟] ✔ S05 单击空白=定位，播放条与音频都到 800731 附近
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[冒烟] ✔ S21 播放中编辑 → 暂停（播放线 200000）+ 立刻重渲（READY）
+[冒烟] ✔ S16 版式 1920×1080、字号 12/13/14/15/16sp（全部 +2）
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[冒烟] S18 播放流里 音符前峰值=0 音符后峰值=5644
+[冒烟] ✔ S18 钢琴轨采样级同步（音符前 0 → 音符后 5644，同一路音频）
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 204ms（并行度 = CPU 核数）
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 236ms（并行度 = CPU 核数）
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 179ms（并行度 = CPU 核数）
+[冒烟] ✔ S01 载入音频 · 播放推进 · 暂停冻结（16008 帧）
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 178ms（并行度 = CPU 核数）
+[冒烟] ✔ S36 密集字帧中点两房子之间的空地（x=466.516, y=房子带）→ 播放条定位成功
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[冒烟] ✔ S11 定调性：同一个 1 在 C 调=60、A 调=69（数字不动）
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 200ms（并行度 = CPU 核数）
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

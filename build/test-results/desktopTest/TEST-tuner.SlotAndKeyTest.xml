@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="SlotAndKeyTest[desktop]" tests="18" skipped="0" failures="0" errors="0" timestamp="2026-09-25T15:03:17.336Z" hostname="atlantis" time="8.959">
+  <properties/>
+  <testcase name="previewSoundRespectsKeySignature[desktop]" classname="tuner.SlotAndKeyTest" time="0.513"/>
+  <testcase name="canInsertSlotBetweenTwoSlots[desktop]" classname="tuner.SlotAndKeyTest" time="0.515"/>
+  <testcase name="newCharFrameLengthReachesTheNextFrame[desktop]" classname="tuner.SlotAndKeyTest" time="0.514"/>
+  <testcase name="seekWorksBothWhilePlayingAndWhilePaused[desktop]" classname="tuner.SlotAndKeyTest" time="0.525"/>
+  <testcase name="canCreateSlotBeforeTheFirstOne[desktop]" classname="tuner.SlotAndKeyTest" time="0.515"/>
+  <testcase name="pianoRollShowsAbsolutePitchNamesInAnyKey[desktop]" classname="tuner.SlotAndKeyTest" time="0.0"/>
+  <testcase name="lyricsParserStillWorks[desktop]" classname="tuner.SlotAndKeyTest" time="0.0"/>
+  <testcase name="refusesWhenGapIsTooSmall[desktop]" classname="tuner.SlotAndKeyTest" time="0.517"/>
+  <testcase name="playbackTriggersKeyShiftedPitch[desktop]" classname="tuner.SlotAndKeyTest" time="1.725"/>
+  <testcase name="setKeyClampsAnyInteger[desktop]" classname="tuner.SlotAndKeyTest" time="0.516"/>
+  <testcase name="pianoRollBlocksAreDerivedFromSlots[desktop]" classname="tuner.SlotAndKeyTest" time="0.516"/>
+  <testcase name="keySignatureMapsJianpuToDifferentPitches[desktop]" classname="tuner.SlotAndKeyTest" time="0.515"/>
+  <testcase name="windowAndFontScaleMatchTheRequest[desktop]" classname="tuner.SlotAndKeyTest" time="0.0"/>
+  <testcase name="insertingInTheMiddleShiftsLaterTextButNotTime[desktop]" classname="tuner.SlotAndKeyTest" time="0.517"/>
+  <testcase name="transposeAllOctavesMovesEveryFilledFrame[desktop]" classname="tuner.SlotAndKeyTest" time="0.52"/>
+  <testcase name="pauseJumpsPlayheadToSelectedSlot[desktop]" classname="tuner.SlotAndKeyTest" time="0.516"/>
+  <testcase name="lyricsAndSlotsAreIndependent[desktop]" classname="tuner.SlotAndKeyTest" time="0.518"/>
+  <testcase name="pauseKeepsPositionWhenSelectionIsUnusable[desktop]" classname="tuner.SlotAndKeyTest" time="0.517"/>
+  <system-out><![CDATA[[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 176ms（并行度 = CPU 核数）
+[调性试听] A/F/Gb 调的试听音高都对上了（合成器实际收到的音高）
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 173ms（并行度 = CPU 核数）
+[建槽] 中间插入成功：[40000, 160000, 360000]
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 206ms（并行度 = CPU 核数）
+[默认长度] 中间帧 160000~320000，下一个起点 320000
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 172ms（并行度 = CPU 核数）
+[定位] 播放中/暂停中 seek 都生效
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 173ms（并行度 = CPU 核数）
+[建槽] 在前面建成功：[40000, 200000]
+[绝对音高] A 调 1 → A4，Gb 调 1 → Gb4
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 188ms（并行度 = CPU 核数）
+[建槽] 缝隙不足时安全拒绝：这里放不下了：第 1 和第 2 个字帧之间没有空隙，先把它们之间挪开一点再打
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 171ms（并行度 = CPU 核数）
+[调性播放] A 调 1 触发出来的音高 = 69（期望 69）
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 202ms（并行度 = CPU 核数）
+[定调] 负数/超大/重复点击全部安全
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 169ms（并行度 = CPU 核数）
+[绑定] 槽的简谱 → 绝对音高：[60, 64, 67, null]
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 163ms（并行度 = CPU 核数）
+[定调] 简谱 5：C 调=67，A 调=76
+[版式] 窗口 1920x1080，缩放系数 1.15，钢琴窗 300dp
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 170ms（并行度 = CPU 核数）
+[建槽] 插入后文字按下标实时后移，时间不动
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 154ms（并行度 = CPU 核数）
+[整体八度] 整体八度+1：已移 2 个字帧（1 个已到上限 ±2 没动）· 请核对
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 172ms（并行度 = CPU 核数）
+[暂停回位] position=240000 选中槽起点=240000
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 170ms（并行度 = CPU 核数）
+[独立] 歌词解析 ↔ 时间槽 互不影响
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 160ms（并行度 = CPU 核数）
+[暂停回位] 无选中/未打轴两种情形都不动播放条
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

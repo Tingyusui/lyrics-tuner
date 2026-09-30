@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="KeyInputTest[desktop]" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-09-25T15:02:53.560Z" hostname="atlantis" time="0.638">
+  <properties/>
+  <testcase name="everyEditBumpsEditRevision[desktop]" classname="tuner.KeyInputTest" time="0.032"/>
+  <testcase name="lyricsBoxOwnsEveryKeyWhileTyping[desktop]" classname="tuner.KeyInputTest" time="0.568"/>
+  <testcase name="digitKeysWorkWithoutAudioOrPlayback[desktop]" classname="tuner.KeyInputTest" time="0.019"/>
+  <testcase name="arrowKeysChangeJianpuOctaveDots[desktop]" classname="tuner.KeyInputTest" time="0.019"/>
+  <system-out><![CDATA[[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[重画开关] 放置字帧：editRevision 2 → 3
+[重画开关] 选中字帧：editRevision 3 → 4
+[重画开关] 微调字帧：editRevision 4 → 5
+[重画开关] 改字帧边界：editRevision 5 → 6
+[重画开关] 移动字帧：editRevision 6 → 7
+[重画开关] 切换字帧：editRevision 7 → 8
+[重画开关] 写简谱：editRevision 8 → 9
+[重画开关] 加八度点：editRevision 9 → 10
+[重画开关] 清空简谱：editRevision 10 → 11
+[重画开关] 删字帧：editRevision 11 → 12
+[重画开关] 放置字帧2：editRevision 12 → 13
+[重画开关] 定调性：editRevision 13 → 14
+[重画开关] 换回 C 调：editRevision 14 → 15
+[重画开关] 加变调关键帧：editRevision 15 → 16
+[重画开关] 选中关键帧：editRevision 16 → 17
+[重画开关] 改变调：editRevision 17 → 19
+[重画开关] 删变调关键帧：editRevision 19 → 21
+[重画开关] 重新生成字帧：editRevision 21 → 22
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（7211189 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：四万秋中古汉语-f.flac · 40000Hz/16bit×2 · 缓冲102ms
+[焦点让位] 打字状态下按了一堆键之后：填了简谱的槽=0，播放中=false，简谱=-1
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 327ms（并行度 = CPU 核数）
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 277ms（并行度 = CPU 核数）
+[谱图] 分析完成：28153 列 × 96 格 · 耗时 376ms（并行度 = CPU 核数）
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

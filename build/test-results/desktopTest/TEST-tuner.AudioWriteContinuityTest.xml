@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="AudioWriteContinuityTest[desktop]" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-09-25T15:02:40.049Z" hostname="atlantis" time="3.423">
+  <properties/>
+  <testcase name="writtenBytesMatchSourcePcmExactly[desktop]" classname="tuner.AudioWriteContinuityTest" time="1.129"/>
+  <testcase name="seekRestartsContentCursor[desktop]" classname="tuner.AudioWriteContinuityTest" time="0.945"/>
+  <testcase name="writtenChunksAreStrictlyContiguous[desktop]" classname="tuner.AudioWriteContinuityTest" time="1.349"/>
+  <system-out><![CDATA[[字节] 重建 176128 字节，覆盖 44032 帧，不一致字节对 0
+[跳转] 目标帧=1200000，写入前 3 块 = 1200000..1201024, 1201024..1202048, 1202048..1203072
+[写入] 共 51 块，前 6 块 = 0..1024, 1024..2048, 2048..3072, 3072..4096, 4096..5120, 5120..6144
+[写入] 总覆盖 52224 帧，期望约 48000 帧（含约 0.1 秒缓冲）
+[写入] 播放位置 = 48008 帧
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

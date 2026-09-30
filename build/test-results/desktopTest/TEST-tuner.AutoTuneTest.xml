@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="AutoTuneTest[desktop]" tests="23" skipped="0" failures="0" errors="0" timestamp="2026-09-25T15:02:43.478Z" hostname="atlantis" time="7.677">
+  <properties/>
+  <testcase name="autoCaptureLaysPerLrcLineEndToEnd[desktop]" classname="tuner.AutoTuneTest" time="0.778"/>
+  <testcase name="autoFillPitchWritesJianpu[desktop]" classname="tuner.AutoTuneTest" time="0.549"/>
+  <testcase name="autoCaptureCoversWholeSongAcrossInterlude[desktop]" classname="tuner.AutoTuneTest" time="0.732"/>
+  <testcase name="autoFillWorksAtEightyPercentThreshold[desktop]" classname="tuner.AutoTuneTest" time="0.55"/>
+  <testcase name="snapNoteEndsJoinsNeighbourOrCutsAtMelBreak[desktop]" classname="tuner.AutoTuneTest" time="0.559"/>
+  <testcase name="distributeSpreadsAcrossVerseAndChorus[desktop]" classname="tuner.AutoTuneTest" time="0.001"/>
+  <testcase name="distributeByLinesLaysPerLrcLine[desktop]" classname="tuner.AutoTuneTest" time="0.001"/>
+  <testcase name="autoCaptureBuildsFrames[desktop]" classname="tuner.AutoTuneTest" time="0.547"/>
+  <testcase name="distributePicksStrongestAndKeepsOrder[desktop]" classname="tuner.AutoTuneTest" time="0.001"/>
+  <testcase name="keyDetectionIsSaneForTriads[desktop]" classname="tuner.AutoTuneTest" time="0.011"/>
+  <testcase name="autoCaptureFirstFrameLandsOnVerseStart[desktop]" classname="tuner.AutoTuneTest" time="0.681"/>
+  <testcase name="autoDetectKeySetsProjectKey[desktop]" classname="tuner.AutoTuneTest" time="0.542"/>
+  <testcase name="autoCaptureNeverWipesExistingFrames[desktop]" classname="tuner.AutoTuneTest" time="0.546"/>
+  <testcase name="autoCaptureLowersThresholdWhenVoicesAreQuieterThanPeaks[desktop]" classname="tuner.AutoTuneTest" time="0.538"/>
+  <testcase name="octaveJumpsAreDetectedBetweenNeighbours[desktop]" classname="tuner.AutoTuneTest" time="0.001"/>
+  <testcase name="autoCaptureSkipsIntro[desktop]" classname="tuner.AutoTuneTest" time="0.542"/>
+  <testcase name="dominantPitchSegmentsSplitSlurs[desktop]" classname="tuner.AutoTuneTest" time="0.005"/>
+  <testcase name="onsetDetectionFindsThePulses[desktop]" classname="tuner.AutoTuneTest" time="0.003"/>
+  <testcase name="vocalStartSkipsIntroButKeepsFirstVerse[desktop]" classname="tuner.AutoTuneTest" time="0.001"/>
+  <testcase name="midiToJianpuMatchesMusicTheory[desktop]" classname="tuner.AutoTuneTest" time="0.0"/>
+  <testcase name="autoFillSplitsSlurAndAddsHyphen[desktop]" classname="tuner.AutoTuneTest" time="0.536"/>
+  <testcase name="autoCaptureSnapsExistingFrames[desktop]" classname="tuner.AutoTuneTest" time="0.532"/>
+  <testcase name="keyDetectionFindsMajorKeys[desktop]" classname="tuner.AutoTuneTest" time="0.017"/>
+  <system-out><![CDATA[[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（1200000 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：synth-test.wav · 40000Hz/16bit×1 · 缓冲102ms
+[谱图] 分析完成：4672 列 × 96 格 · 耗时 92ms（并行度 = CPU 核数）
+[逐句铺稿·端到端] 已按 LRC 行时间逐句铺了 12 个字帧（2 句） · 第一个字在 0:16.608 · 请播放核对
+[逐句铺稿·端到端] 字帧起点 = [16.61, 17.32, 18.03, 18.75, 19.47, 20.18, 20.91, 21.91, 21.98, 21.98, 21.98, 21.98]
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（40000 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：synth-test.wav · 40000Hz/16bit×1 · 缓冲102ms
+[谱图] 分析完成：141 列 × 96 格 · 耗时 4ms（并行度 = CPU 核数）
+[自动填谱] 状态栏 = 已按谱图填谱：1 个音高 · 字帧 1 → 1 · 请核对（谱图音高在混响重的段落会飘）
+[自动填谱] 字帧 = [简谱=6 八度点=0]
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（4800000 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：synth-test.wav · 40000Hz/16bit×1 · 缓冲102ms
+[谱图] 分析完成：18735 列 × 96 格 · 耗时 118ms（并行度 = CPU 核数）
+[自动打轴] 间奏场景：已按音频起音铺了 10 个字帧（阈值 80% 下检出 43 个起音，自动跳过了开头的 3 个零散起音（前奏）） · 第一个字在 0:22.028 · 请播放核对
+[自动打轴] 字帧起点 = [22028, 22534, 22931, 23430, 23936, 110028, 110534, 110931, 111430, 111936]
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（40000 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：synth-test.wav · 40000Hz/16bit×1 · 缓冲102ms
+[谱图] 分析完成：141 列 × 96 格 · 耗时 2ms（并行度 = CPU 核数）
+[测调性] 80% 阈值下自动填谱：已按谱图填谱：1 个音高 · 字帧 1 → 1 · 请核对（谱图音高在混响重的段落会飘）
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（120000 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：synth-test.wav · 40000Hz/16bit×1 · 缓冲102ms
+[谱图] 分析完成：453 列 × 96 格 · 耗时 3ms（并行度 = CPU 核数）
+[结尾吸附] 第一帧结尾 = 1.04s（mel 主频在 1.0s 断）
+[自动打轴] 均匀铺稿结果 = [22000, 24000, 26000, 28000, 30000]
+[逐句铺稿] [16.60~18.75, 18.75~20.90, 20.90~22.27, 22.27~23.63, 23.63~25.00, 25.00~29.00]
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（120000 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：synth-test.wav · 40000Hz/16bit×1 · 缓冲102ms
+[谱图] 分析完成：453 列 × 96 格 · 耗时 3ms（并行度 = CPU 核数）
+[自动打轴] 状态栏 = 已按音频起音铺了 4 个字帧（阈值 80% 下检出 4 个起音） · 第一个字在 0:00.531 · 请播放核对
+[自动打轴] 字帧 = [21248~41215, 41216~61183, 61184~81151, 81152~93151]
+[自动打轴] 分配结果 = [50000~399999, 400000~1199999, 1200000~1599999, 1600000~1999999, 2000000~2011999]
+[测调性] C-E-G 和弦 → C（置信度 8%）
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（4000000 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：synth-test.wav · 40000Hz/16bit×1 · 缓冲102ms
+[谱图] 分析完成：15610 列 × 96 格 · 耗时 85ms（并行度 = CPU 核数）
+[自动打轴] 主副歌强弱场景：已按音频起音铺了 4 个字帧（阈值 80% 下检出 8 个起音） · 第一个字在 0:22.060 · 请播放核对
+[自动打轴] 字帧起点 = [882432, 954368, 3201280, 3273216]
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（84000 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：synth-test.wav · 40000Hz/16bit×1 · 缓冲102ms
+[谱图] 分析完成：313 列 × 96 格 · 耗时 3ms（并行度 = CPU 核数）
+[测调性] 状态栏 = 测出调性：G 大调（阈值 80%，置信度 5%，原为 C 调） · 简谱 1 = G · ⚠ 置信度偏低，可能有大调/关系小调之争，建议听一遍确认
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（120000 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：synth-test.wav · 40000Hz/16bit×1 · 缓冲102ms
+[谱图] 分析完成：453 列 × 96 格 · 耗时 3ms（并行度 = CPU 核数）
+[自动打轴] 保护场景：起音只够铺 1 个（阈值一路降到 20%），比现有的 5 个还少 —— 已取消，避免毁掉你已经打好的轴。可以把谱图阈值调低一点再试，或手动补
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（120000 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：synth-test.wav · 40000Hz/16bit×1 · 缓冲102ms
+[谱图] 分析完成：453 列 × 96 格 · 耗时 5ms（并行度 = CPU 核数）
+[自动打轴] 弱人声场景：已按音频起音铺了 3 个字帧（阈值 80% 下检出 4 个起音） · 第一个字在 0:00.620 · 请播放核对
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（120000 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：synth-test.wav · 40000Hz/16bit×1 · 缓冲102ms
+[谱图] 分析完成：453 列 × 96 格 · 耗时 4ms（并行度 = CPU 核数）
+[自动打轴] 前奏场景：已按音频起音铺了 4 个字帧（阈值 80% 下检出 4 个起音） · 第一个字在 0:01.030 · 请播放核对
+[自动打轴] 字帧 = [41216, 61184, 81152, 101376]
+[自动填谱] 音高段 = [pitch=69 2048~20224, pitch=76 20224~38144]
+[自动打轴] 真实起音(ms) = [500, 1000, 1500, 2000]
+[自动打轴] 检出起音(ms) = [531, 1030, 1529, 2028]
+[自动打轴] 起点裁剪：11 → 8 个，起点 880000 帧 = 22 秒
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（40000 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：synth-test.wav · 40000Hz/16bit×1 · 缓冲102ms
+[谱图] 分析完成：141 列 × 96 格 · 耗时 3ms（并行度 = CPU 核数）
+[自动填谱] 状态栏 = 已按谱图填谱：1 个音高，其中 1 个字识别为一字多音（已拆成多字帧并给歌词补了 '-'） · 字帧 1 → 2 · 请核对（谱图音高在混响重的段落会飘）
+[自动填谱] 歌词文本 = 啊-
+[自动填谱] 槽 = [简谱=6, 简谱=3]
+[钢琴轨] 离线渲染可用 = true · 方式 = 进程内（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）
+[谱图] 开始分析（80000 帧 @ 40000Hz）
+[openAudio] ⑤ 装状态完成：synth-test.wav · 40000Hz/16bit×1 · 缓冲102ms
+[谱图] 分析完成：297 列 × 96 格 · 耗时 3ms（并行度 = CPU 核数）
+[自动打轴] 吸附：44800 → 41200（状态栏：已把 1 个字帧吸附到最近的起音（平均移动 89ms，最大 89ms）· 请核对）
+[测调性] 主音 MIDI 60 → C大调（置信度 4%）
+[测调性] 主音 MIDI 67 → G大调（置信度 5%）
+[测调性] 主音 MIDI 65 → F大调（置信度 2%）
+[测调性] 主音 MIDI 62 → D大调（置信度 3%）
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,52 @@
+# ============================================
+# 【libs.versions.toml】版本清单：所有库的版本号集中在这里
+# 改版本只改这一处；build.gradle.kts 里用 libs.xxx 引用
+# ============================================
+
+# 【versions】版本号区
+[versions]
+# Kotlin 语言/编译器版本（与 my-first-rachel 一致，本机验证过能编译运行）
+kotlin = "2.4.0-Beta2"
+# Compose Multiplatform 版本（Kotlin 官方的跨平台 UI 框架）
+cmp = "1.11.0-rc01"
+# Rachel 框架版本（银临茶舍的 KMP 框架，Maven Central 上最新）
+rachel = "3.6.1"
+# SKIA 原生库版本（跟随 Rachel 依赖图里的版本）
+skiko = "0.144.6"
+# FLAC 解码器（Java Sound SPI，纯 Java 实现，Maven Central 有）
+jflac = "1.5.2"
+# JSON 解析（Rachel 生态同款库；★ 只用它的 JsonElement 运行时 API，
+# 不写 @Serializable 注解 —— 那需要额外的编译器插件，离线环境里不一定有）
+# 用途：解析茶舍音游谱面数据（RhymeLyricsConfig 的 JSON）
+kotlinxSerialization = "1.11.0"
+
+# 【plugins】Gradle 插件区（alias 引用，版本自动带上）
+[plugins]
+kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+composeMultiplatform = { id = "org.jetbrains.compose", version.ref = "cmp" }
+composeCompiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+
+# 【libraries】依赖库区
+[libraries]
+# Rachel 的应用基类（PlatformApplication 就在这里）
+rachel-app = { module = "love.yinlin.compose:app", version.ref = "rachel" }
+# Rachel 的核心（协程、Json、LazyReference 等）
+rachel-core = { module = "love.yinlin.compose:core", version.ref = "rachel" }
+# Rachel 的 UI 组件库（Text/Button/Input 这些）
+rachel-ui = { module = "love.yinlin.compose:ui", version.ref = "rachel" }
+# Rachel 的主题（Theme.color/shape/size 这些）
+rachel-theme = { module = "love.yinlin.compose:theme", version.ref = "rachel" }
+# Rachel 的屏幕导航（单窗口工具用不上，引着备用）
+rachel-screen = { module = "love.yinlin.compose:screen", version.ref = "rachel" }
+# 【SKIA 原生运行时：三个系统各一份】
+# 背景：Rachel 3.6.1 的 core-desktop 把 SKIA 的桌面变体写死成 macOS 了，
+# 所以 Linux/Windows 上必须手动把自己的那份补进来（否则启动就报原生库找不到）。
+# build.gradle.kts 会按"当前在哪个系统上构建"只挑对应那一个（见那里的注释）。
+skiko-linux-x64 = { module = "org.jetbrains.skiko:skiko-awt-runtime-linux-x64", version.ref = "skiko" }
+skiko-windows-x64 = { module = "org.jetbrains.skiko:skiko-awt-runtime-windows-x64", version.ref = "skiko" }
+skiko-macos-x64 = { module = "org.jetbrains.skiko:skiko-awt-runtime-macos-x64", version.ref = "skiko" }
+skiko-macos-arm64 = { module = "org.jetbrains.skiko:skiko-awt-runtime-macos-arm64", version.ref = "skiko" }
+# FLAC 解码：org.jflac 提供 Java Sound 的 SPI（AudioSystem 自动认出 .flac）
+jflac = { module = "org.jflac:jflac-codec", version.ref = "jflac" }
+# JSON 解析：解析音游谱面/歌词数据（用 JsonElement API，不需要编译器插件）
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
