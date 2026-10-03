@@ -17,8 +17,19 @@ import androidx.compose.ui.unit.dp
 // 借 @Composable 注解：标记"这个函数描述界面"，声明式 UI 的门票
 import androidx.compose.runtime.Composable
 
+// 借 LaunchedEffect：组合里"只跑一次"的副作用（这里用来在启动时把窗口最大化）
+import androidx.compose.runtime.LaunchedEffect
+
+// 借 withFrameNanos：挂起到"下一帧"（用它保证框架先设好 maximizedBounds，见 BeginContent 的说明）
+import androidx.compose.runtime.withFrameNanos
+
 // 借 Rachel 的应用基类：★核心★ 你的应用类必须继承它（框架"反过来调用你"）
 import love.yinlin.compose.PlatformApplication
+
+// 借平台判断：macOS 的 Dock 图标要单独设一次，所以得知道自己在哪个平台
+// （框架给的 platform 值，内部按 os.name 判定，不是自己再解析一遍系统信息）
+import love.yinlin.platform.Platform
+import love.yinlin.platform.platform
 
 // 借平台上下文：全平台统一的单例 PlatformContext.Instance
 import love.yinlin.foundation.PlatformContext
@@ -26,6 +37,10 @@ import love.yinlin.foundation.PlatformContext
 // 借懒引用：LazyReference + by 委托，让 app 变量全局可用
 // ⚠️ 官方文档写的是 LazyStateReference，是笔误，真名在 love.yinlin.extension 包
 import love.yinlin.extension.LazyReference
+
+// 借 AWT 的屏幕信息：用来把"还原尺寸/最小尺寸"夹进屏幕工作区（全平台通用，见下面 workArea）
+import java.awt.Dimension
+import java.awt.GraphicsEnvironment
 
 // ============================================
 // 【自引用】Rachel 的固定开局三行，照抄即可，每个项目都一样
@@ -47,12 +62,8 @@ class TunerApplication : PlatformApplication<TunerApplication>(mApp, PlatformCon
     // 【属性覆写】窗口标题（框架留的平台配置插槽，不写就是空标题）
     override val title: String = "歌词打轴器 · lyrics-tuner"   // 窗口标题
 
-    // 【属性覆写】初始窗口尺寸（Constants 里定义的 1440x900）
-    override val initSize: DpSize = DpSize(Constants.WINDOW_WIDTH.dp, Constants.WINDOW_HEIGHT.dp)   // 初始窗口尺寸
-
-    // 【属性覆写】最小窗口尺寸（窗口缩不到比这更小）
-    override val minSize: DpSize = DpSize(Constants.WINDOW_MIN_WIDTH.dp, Constants.WINDOW_MIN_HEIGHT.dp)   // 最小窗口尺寸（窗口缩不到更小）
-
+    // ============================================
+    // ============================================
     // 【界面插槽】框架画界面时会调用这个函数 —— 你唯一需要"填空"的地方
     // 真正的界面在 TunerScreen() 里（ui/TunerScreen.kt），这里只负责"接上去"
     @Composable
