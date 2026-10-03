@@ -103,6 +103,13 @@ kotlin {
             // 只用 JsonElement 运行时 API（Json.parseToJsonElement），不写 @Serializable ——
             // 那需要 kotlin-serialization 编译器插件，本工程离线环境里没有它的缓存。
             implementation(libs.kotlinx.serialization.json)
+
+            // 【Compose 资源】应用图标（src/desktopMain/composeResources/drawable/app_icon.png）
+            // 要走 Res.drawable.app_icon 访问器，就必须显式依赖这个库 ——
+            // 光有 Rachel 的依赖不够：它自己的资源访问器是它自己模块里编译的，
+            // 本模块编译期拿不到（Gradle 的 implementation 不对外暴露）。
+            // 版本跟 Compose 插件走（compose.components.resources），离线缓存里已有。
+            implementation(compose.components.resources)
         }
 
         // desktopTest = 纯逻辑单元测试（不需要音频设备、不开窗口）
@@ -146,4 +153,22 @@ compose.desktop {
         // （按当前工程目录算出来的，Windows/macOS 上同样有效）
         jvmArgs += skikoArgs
     }
+}
+
+// ============================================
+// 【Compose 资源】应用图标等资源（图片放 src/desktopMain/composeResources/drawable/）
+// 插件会自动生成访问器 Res.drawable.xxx / Res.readBytes("drawable/xxx.png")。
+//
+// ★ 为什么要显式钉住包名：默认包名是跟着【工程名】走的（lyrics-tuner → 自动生成的那串），
+//   哪天改工程名、或把工程挪到别的目录，import 就全断（而且报错信息很难看出是这个原因）。
+//   钉成 tuner.resources 之后，main/测试里 import tuner.resources.Res 永远不变。
+// ★ publicResClass = true：Res 类必须是 public，否则 desktopMain 之外的代码（比如测试）用不了它。
+// ★ generateResClass = always：默认的 auto 在本工程里【判定为不生成】（实测 Res 类没生成，
+//   于是 import tuner.resources.Res 全部报 Unresolved reference）。auto 的判定条件不透明，
+//   而我们要的就是"永远给我生成 Res 类"——显式写 always，行为可预期，也不再受插件内部规则变化影响。
+// ============================================
+compose.resources {
+    publicResClass = true
+    packageOfResClass = "tuner.resources"
+    generateResClass = always
 }

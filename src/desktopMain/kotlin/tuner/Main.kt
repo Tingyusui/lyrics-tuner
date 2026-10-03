@@ -31,6 +31,14 @@ import love.yinlin.compose.PlatformApplication
 import love.yinlin.platform.Platform
 import love.yinlin.platform.platform
 
+// 借 Compose 资源类型：框架的 icon 插槽要求 DrawableResource
+import org.jetbrains.compose.resources.DrawableResource
+
+// 借本工程自动生成的资源访问器：Res.drawable.app_icon（图标本体在
+// src/desktopMain/composeResources/drawable/app_icon.png，包名在 build.gradle.kts 里钉成 tuner.resources）
+import tuner.resources.Res
+import tuner.resources.app_icon
+
 // 借平台上下文：全平台统一的单例 PlatformContext.Instance
 import love.yinlin.foundation.PlatformContext
 
@@ -41,6 +49,11 @@ import love.yinlin.extension.LazyReference
 // 借 AWT 的屏幕信息：用来把"还原尺寸/最小尺寸"夹进屏幕工作区（全平台通用，见下面 workArea）
 import java.awt.Dimension
 import java.awt.GraphicsEnvironment
+
+// 借 AWT 的 Dock/任务栏图标接口与图片解码：macOS 的 Dock 图标要单独设一次（见 BeginContent）
+import java.awt.Taskbar
+import java.io.ByteArrayInputStream
+import javax.imageio.ImageIO
 
 // ============================================
 // 【自引用】Rachel 的固定开局三行，照抄即可，每个项目都一样
@@ -63,7 +76,98 @@ class TunerApplication : PlatformApplication<TunerApplication>(mApp, PlatformCon
     override val title: String = "歌词打轴器 · lyrics-tuner"   // 窗口标题
 
     // ============================================
+    // 【应用图标】用户 2026-10-03 报："icon 是不是该改一下？包括 Dock 显示的和左上角显示的。"
+    // 查清了原因：框架的 icon 插槽默认是 null，而 WindowController 对 null 的处理是
+    // `rememberVectorPainter(Icons.ComposeMultiplatform)` —— 也就是说，在此之前
+    // **标题栏和 Dock 上显示的是 Compose Multiplatform 的官方 logo**（不是我们的图标）。
+    // 现在换成工程自己的图标（ui 里那个"小房子 + 简谱 1 + 波形"，见 composeResources/drawable/）。
+    // 这一处同时喂给两处：框架把它交给 Compose 的 Window(icon=)，标题栏（默认版）也读它。
     // ============================================
+    override val icon: DrawableResource = Res.drawable.app_icon   // 应用图标（标题栏 / 窗口图标）
+
+    // ============================================
+    // 【屏幕工作区】= 当前显示器的尺寸 − 任务栏/Dock/菜单栏（AWT 的 maximumWindowBounds 就是"能摆窗口的区域"）
+    // 为什么用"工作区"而不是整块屏幕：整块屏幕会把窗口铺到任务栏底下，按钮被压住点不着。
+    // 为什么用 runCatching 兜住：无图形环境（headless，比如纯命令行跑测试）里这个方法会抛异常；
+    // 拿不到就返回 null → 后面退回 Constants 里的设计基准尺寸，绝不因为"问不到屏幕"就崩在启动阶段。
+    // 只问一次（进程活着的期间屏幕尺寸不会变），所以存成普通 val 就够，不需要可观察状态。
+    // ============================================
+    private val workArea: Dimension? = runCatching {   // 屏幕工作区尺寸（拿不到 = null）
+        GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds.size
+    }.getOrNull()
+
+    // 【属性覆写】初始窗口尺寸 —— 注意：启动时会立刻最大化（见下面的 BeginContent），
+    // 所以这个尺寸的实际身份是"用户点还原之后回到多大"。它必须夹进屏幕工作区：
+    // 在 1366×768 的笔记本上写死 1920×1080，一还原就会得到一个比屏幕还大、
+    // 标题栏（连同还原/最大化按钮）够不着的窗口 —— 用户只能强杀进程。
+    override val initSize: DpSize = DpSize(   // 初始窗口尺寸 = 还原尺寸（夹进屏幕）
+        Constants.fitToScreen(Constants.WINDOW_WIDTH, workArea?.width ?: 0).dp,
+        Constants.fitToScreen(Constants.WINDOW_HEIGHT, workArea?.height ?: 0).dp,
+    )
+
+    // 【属性覆写】最小窗口尺寸（窗口缩不到比这更小）—— 同样夹进屏幕：
+    // "最小 1200×800"在小屏上等于"必然超出屏幕"，那会把窗口钉死成比屏幕还大。
+    override val minSize: DpSize = DpSize(   // 最小窗口尺寸（夹进屏幕）
+        Constants.fitToScreen(Constants.WINDOW_MIN_WIDTH, workArea?.width ?: 0).dp,
+        Constants.fitToScreen(Constants.WINDOW_MIN_HEIGHT, workArea?.height ?: 0).dp,
+    )
+
+    // ============================================
+    // 【默认最大化】用户要求（2026-10-03）："任何平台都改成默认全屏，就是屏幕全填充，
+    //   不一定要进到那个特殊的全屏状态"。
+    // 所以选【最大化】而不是独占全屏（WindowPlacement.Fullscreen）：
+    //   · 最大化 = 填满屏幕工作区，但仍然是普通窗口：任务栏/Dock 还在、能还原、能最小化，
+    //     多显示器与系统缩放由系统负责 —— 正是"屏幕全填充但不必进特殊全屏"要的效果；
+    //   · 独占全屏会盖掉任务栏，而本工程没有任何"退出全屏"的快捷键，
+    //     用户一旦进去只能靠标题栏按钮摸索 —— 风险大于收益，故不采用。
+    //
+    // 为什么放在 BeginContent、而不是 run() 之前：Rachel 框架在窗口内容的第一个 LaunchedEffect 里
+    // 调 Fixup.swingWindowMaximizeBounds 设置 maximizedBounds（修 Windows 上"最大化会盖住任务栏"
+    // 的 Swing 老 bug）。那个 LaunchedEffect 声明得比这里早，但"同一次组合里协程谁先跑"不该被依赖
+    // —— 所以这里先**等一帧**再最大化，保证 maximizedBounds 已经就位，Windows 上不会闪一下盖住任务栏的窗口。
+    //
+    // 幂等：只在没最大化时才切（避免和框架自带的最大化按钮/双击标题栏打架）。
+    // 还原路径完全沿用框架：标题栏的 CropSquare 按钮、或双击标题栏 → 回到 initSize 的窗口态。
+    // ============================================
+    @Composable
+    override fun BeginContent() {   // 窗口内容开始前的钩子：这里只做"启动即最大化" + macOS 的 Dock 图标
+        LaunchedEffect(Unit) {   // 只跑一次（换主题/重画都不会重跑）
+            withFrameNanos { }   // 等第一帧过去：让框架先设好 maximizedBounds（Windows 的任务栏修复）
+            if (!controller.maximize) controller.toggleMaximize()   // 没最大化就最大化（框架自带的切换）
+            setDockIconOnMac()   // macOS：Dock 图标要单独设一次（见下面的说明）
+            // 启动日志打一行：跟 GESTURE_BUILD 同样的用途 —— 确认跑的确实是新代码（窗口行为肉眼容易看错）
+            println(
+                "[启动] 平台 = $platform · 窗口默认最大化（屏幕工作区 ${workArea?.width ?: 0}x${workArea?.height ?: 0}，" +
+                    "还原尺寸 ${initSize.width.value.toInt()}x${initSize.height.value.toInt()}）"
+            )
+        }
+    }
+
+    // ============================================
+    // 【macOS 的 Dock 图标】为什么不能只靠 override val icon：
+    //   icon 交给 Compose 的 Window(icon=) 之后，落到 AWT 的是"窗口图标"；
+    //   而 macOS 的 **Dock 图标是"应用程序图标"**，两者不是一个东西（各平台行为也不统一）。
+    //   所以这里按 macOS 的官方途径（java.awt.Taskbar）再显式设一次 —— 用户明确要看 Dock 上的图标。
+    // 三个细节：
+    //   · 读的是同一份资源（Res.readBytes），不再往仓库里塞第二张图；
+    //   · Taskbar 在没这个能力的环境（headless、部分 Linux）会抛异常 → runCatching 兜住，
+    //     图标设不上只是不好看，绝不能让程序起不来；
+    //   · LaunchedEffect 跑在 Compose 的主调度器上，桌面端就是 AWT 的 EDT，所以这里的
+    //     Taskbar 调用天然在 EDT 上（AWT 的规矩：这类调用要走 EDT）。
+    // ============================================
+    private suspend fun setDockIconOnMac() {
+        if (!Platform.contains(Platform.MacOS)) return   // 只有 macOS 需要（也是唯一有 Dock 的平台）
+        runCatching {
+            val bytes = Res.readBytes("drawable/app_icon.png")   // 同一份图标资源
+            val image = ImageIO.read(ByteArrayInputStream(bytes))
+            // isSupported 是【实例方法】（不是静态方法）：先拿到 Taskbar 再问它支不支持设图标
+            val taskbar = Taskbar.getTaskbar()
+            if (image != null && taskbar.isSupported(Taskbar.Feature.ICON_IMAGE)) {
+                taskbar.setIconImage(image)   // 设 Dock 图标
+            }
+        }.onFailure { println("[启动] Dock 图标设置失败（不影响使用）：${it.message}") }
+    }
+
     // 【界面插槽】框架画界面时会调用这个函数 —— 你唯一需要"填空"的地方
     // 真正的界面在 TunerScreen() 里（ui/TunerScreen.kt），这里只负责"接上去"
     @Composable
