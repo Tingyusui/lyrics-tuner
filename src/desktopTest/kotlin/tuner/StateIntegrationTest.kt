@@ -425,6 +425,53 @@ class StateIntegrationTest {
         tuner.app.CrashGuard.clearReportedCrash()
     }
 
+    // ============================================================
+    // 【运行期间类文件被替换 → 要说人话】
+    // 2026-10-03 实测踩到：一边开着 app、一边跑全量测试（Gradle 重编译会重写 build/libs 的 jar），
+    // 用户点「提取纯人声」时抛 NoClassDefFoundError: tuner/audio/VocalIsolator。
+    // 这种错看着像"代码坏了"，其实只是 JVM 懒加载类时类文件被换掉了 → 重启 app 即可。
+    // 这条测试钉住"它必须被翻译成人话"（状态栏 + crash.log 都要有），
+    // 免得以后有人把这段话删了、又让人对着堆栈猜。
+    // ============================================================
+    @Test
+    fun staleClassFailureIsExplainedInPlainChinese() {
+        // ① 自己包的类找不到 → 给出"重启 app"的诊断
+        val stale = NoClassDefFoundError("tuner/audio/VocalIsolator")
+        val diag = assertNotNull(tuner.app.CrashGuard.diagnoseStaleClasses(stale), "tuner.* 的类找不到应被诊断出来")
+        assertTrue(diag.contains("重启 app"), "诊断里要给出可操作的动作：$diag")
+
+        // ② 包在 Caused by 里的也算（真实堆栈就是 NoClassDefFoundError → ClassNotFoundException）
+        val wrapped = IllegalStateException("外层", ClassNotFoundException("tuner.audio.VocalIsolator"))
+        assertNotNull(tuner.app.CrashGuard.diagnoseStaleClasses(wrapped), "Caused by 链里也要能认出来")
+
+        // ③ 别的异常不许硬套这句话（第三方库缺依赖等原因不同，套了会把人带偏）
+        assertEquals(
+            null,
+            tuner.app.CrashGuard.diagnoseStaleClasses(IllegalStateException("普通业务错误")),
+            "无关异常不该被诊断成'类文件被替换'",
+        )
+        assertEquals(
+            null,
+            tuner.app.CrashGuard.diagnoseStaleClasses(NoClassDefFoundError("com/example/Other")),
+            "非 tuner.* 的类找不到不归这句话管",
+        )
+
+        // ④ 走一遍真的处理器：crash.log 与状态栏摘要里都要出现这句人话
+        val logFile = java.io.File("crash.log")
+        logFile.delete()
+        tuner.app.CrashGuard.install()
+        val handler = assertNotNull(Thread.getDefaultUncaughtExceptionHandler(), "install 之后应有处理器")
+        handler.uncaughtException(Thread.currentThread(), NoClassDefFoundError("tuner/audio/VocalIsolator"))
+        val text = logFile.readText()
+        assertTrue(text.contains("【诊断】"), "报告里应有【诊断】段：\n${text.take(400)}")
+        assertTrue(text.contains("重启 app"), "报告里应写出该怎么办")
+        val summary = assertNotNull(tuner.app.CrashGuard.lastCrash, "状态栏摘要也要给")
+        assertTrue(summary.contains("重启 app"), "状态栏摘要也要说人话：$summary")
+        println("[崩溃兜底] 类文件被替换的诊断 = $diag / 摘要 = $summary")
+
+        logFile.delete()
+        tuner.app.CrashGuard.clearReportedCrash()
+    }
     // ================================================================
     // 以下 4 个测试盯的是【顺序不变式】：
     // 用户原话："全部字帧一定是任何时候都是按时序从前到后依次对应歌词的一段前缀的，

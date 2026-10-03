@@ -63,11 +63,38 @@ object CrashGuard {
             // ② 打到 stderr（保留原有的可观测性）
             System.err.println(report)
             // ③ 给界面留个摘要（状态栏会显示）
-            lastCrash = "${error::class.simpleName}: ${error.message ?: "(无消息)"} · 详情见 crash.log"
-                .take(120)
+            // 【已知的环境型失败要说人话】否则状态栏只有一行吓人的
+            // "NoClassDefFoundError: tuner/audio/VocalIsolator"，用户根本不知道该怎么办
+            val summary = diagnoseStaleClasses(error)
+                ?: "${error::class.simpleName}: ${error.message ?: "(无消息)"}"
+            lastCrash = "$summary · 详情见 crash.log".take(160)
             // ④ 调用原来的处理器（保持默认行为，比如打印）
             previous?.uncaughtException(thread, error)
         }
+    }
+
+    // ============================================
+    // 【diagnoseStaleClasses】把"运行期间类文件被替换"翻译成人话（纯函数，可单测）
+    //
+    // 为什么需要它：2026-10-03 真踩了一次 —— 一边开着 app，一边跑全量测试（Gradle 会重编译
+    // 并重写 build/libs 下的 jar），用户点「提取纯人声」时就撞上：
+    //     NoClassDefFoundError: tuner/audio/VocalIsolator
+    // 这种报错**看着像代码坏了**（用户第一反应就是"怎么崩了"），实际只是"JVM 懒加载这个类时，
+    // 类文件已经被换掉了"—— 本工程的规矩本来就写着"app 运行时不许 clean"
+    // （AGENT.md 2.6），而**重编译同样会换掉它们**，这条以前没写明。
+    // 所以这里给出"是什么 + 怎么办"，别让人对着堆栈猜。
+    //
+    // 【为什么只认 tuner.* 开头】第三方库报同样的错另有原因（依赖没下全、jar 损坏、模块路径错），
+    // 套用这句话会把人带偏。
+    // ============================================
+    fun diagnoseStaleClasses(error: Throwable): String? {
+        val chain = generateSequence(error) { it.cause }.toList()   // 连 Caused by 链一起看
+        val stale = chain.any { t ->
+            (t is NoClassDefFoundError || t is ClassNotFoundException) &&
+                (t.message ?: "").replace('/', '.').trim().startsWith("tuner.")
+        }
+        return if (!stale) null else
+            "运行期间类文件被替换了（多半是 app 还开着就跑了构建/clean）→ 重启 app 即可，代码没坏"
     }
 
     // ============================================
@@ -84,6 +111,11 @@ object CrashGuard {
             appendLine("线程：${thread.name}（isDaemon=${thread.isDaemon}）")
             appendLine("异常：${error::class.qualifiedName}")
             appendLine("消息：${error.message}")
+            // 【诊断】已知的"环境型"失败在这里说人话：排障的人（包括以后的我）一眼就知道去哪儿
+            diagnoseStaleClasses(error)?.let {
+                appendLine()
+                appendLine("【诊断】$it")
+            }
             appendLine()
             appendLine("【环境】")
             appendLine("Java：${System.getProperty("java.version")} @ ${System.getProperty("java.home")}")
