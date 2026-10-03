@@ -131,9 +131,15 @@ kotlin {
             // OOM（实测报 Java heap space @ androidx.compose.ui.node.NodeChain.updateFrom）。
             // 3G 对 15G 内存的开发机很宽松；普通机器跑测试也不至于吃不消。
             maxHeapSize = "3g"
-            // 测试里要解码真实 FLAC + 等播放时钟推进，默认超时可能偏紧，给足 5 分钟
+            // 测试里要解码真实 FLAC + 等播放时钟推进，默认超时可能偏紧，给足 20 分钟。
+            // 【为什么从 5 分钟放宽】2026-10-04 实测：全量跑（183 用例）会被这个 5 分钟掐断 ——
+            // Gradle 只报了"143 个用例完成"就收尾，**排在后面的三个测试类（TunerCoreTest /
+            // UiRenderTest / VocalIsolateTest，共 34 条）根本没跑**，而人看到的只是"任务失败"。
+            // 静默漏跑比跑得慢危险得多，所以这里放宽（那一批之所以变慢，是因为 MOD 测试
+            // 现在真的会去找 ~/Mods 并解码 67MB 的 24bit/48kHz 原曲 —— 以前它们静默跳过）。
+            // 卡死风险另有兜底：jflac 那条路有 120 秒的子进程超时 + afconvert/ffmpeg 两级前置。
             // （Duration 是 Gradle 脚本里可用的类型，不用写全限定名）
-            timeout.set(Duration.ofMinutes(5))
+            timeout.set(Duration.ofMinutes(20))
             // 让测试输出（println）直接打到控制台，方便看诊断信息
             testLogging {
                 events("passed", "failed", "skipped")
