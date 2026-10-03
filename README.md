@@ -8,7 +8,7 @@
 ```bash
 cd lyrics-tuner
 ./run.sh              # 启动窗口程序（默认自动载入四万秋中古汉语-f.flac）
-./run.sh desktopTest  # 只跑测试，不开窗口（173 个用例，含 49 条冒烟清单）
+./run.sh desktopTest  # 只跑测试，不开窗口（182 个用例，含 58 条冒烟清单）
 ./run.sh clean        # 清理构建产物
 ```
 
@@ -105,7 +105,7 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 ## 冒烟测试清单（每次改动的验收底线）
 
 **[docs/冒烟测试清单.md](docs/冒烟测试清单.md)** 是一张"点一遍就知道有没有坏"的清单：
-49 条（S01~S49）覆盖所有用户可见功能，每条都写明**怎么点 → 应该看到什么 → 哪条自动化测试守着它**。
+58 条（S01~S58）覆盖所有用户可见功能，每条都写明**怎么点 → 应该看到什么 → 哪条自动化测试守着它**。
 
 规矩：**每实现一个功能、或修掉一个 bug，必须往清单里加一行冒烟测试**。
 这条规矩不是靠自觉 —— `SmokeTest.smokeChecklistIsInSync` 会读清单里"自动化测试"那一列的函数名，
@@ -119,7 +119,7 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 [冒烟] ✔ S05 单击空白=定位，播放条与音频都到 800909 附近
 [冒烟] ✔ S06 手抖 1~4px 落点全部等于干净单击（481818 帧）
 ...
-[冒烟] ✔ 清单一致性：53 条冒烟项都能在测试源码里找到对应用例
+[冒烟] ✔ 清单一致性：58 条冒烟项都能在测试源码里找到对应用例
 ```
 
 > ⚠️ **改了鼠标交互后必须重启 app 再验**：Compose Hot Reload **不会**可靠替换
@@ -141,7 +141,7 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 ## 界面布局
 
 ```
-┌ Rachel 标题栏 ────────────────────────────────────────────────┐
+┌ 标题栏（平台各异）────────────────────────────────────────────┐
 ├ 传输条: ⏮ ▶/⏸ ⏭ | 0.5x 0.75x 1.0x | 时间 | 操作提示 ─────────┤
 ├ 控制条: 🎹 音量/静音   🔊 音量/静音        调 [C][C#/Db]…[B] ┤
 ├────────────────┬──────────────────────────────────────────────┤
@@ -157,13 +157,38 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 └ 状态栏: 文件 · 采样率 · 时长 · 缩放 · 选中字帧 · 音频/MIDI 设备 ┘
 ```
 
-初始窗口 **1600×1000**（最小 1200×800）。用户要求"窗口大一些，让钢琴窗能显示两个八度，
-其余 UI 该拉伸拉伸，所有字体都应该大 2px，UI 对应放大"：
+**标题栏三平台统一**（2026-10-03）：和 ylcs 主程序保持一致 —— 框架默认那套
+（左上角图标 + 标题，右上角最小化 / 最大化 / 关闭）。当初给 macOS 单独做过一版
+"左上角红黄绿三个圆点"（对齐 macOS 规格、带测试），但为了生态统一，那套挪到了
+**分支 `feat/macos-native-ui`**（连同"能不能用系统原生按钮"的调研，见该分支说明）。
+> 结论先记在这：**原生交通灯拿不到** —— Rachel 的 `PlatformApplication.desktop.kt` 把
+> `undecorated = true, transparent = true` 写死了（上游 main 也只是换成了新 API
+> `WindowDecoration.Undecorated()`，语义没变），AWT/Compose 都没有"无边框窗口 + 原生红黄绿"
+> 的开关。自绘是唯一的下游办法；要真原生只能改上游（一行）。
 
-- 四条轨道按 `weight` 分高度，钢琴窗比例调到 1.9 → 实测轨高 367px / 24 行 ≈ **每行 15px**；
-- 字号集中在 `ui/Typography.kt`（`Font.tiny/small/normal/body/title` = 12/13/14/15/16sp，
-  全部比原来 +2）；装字的容器用 `Font.scaled(dp)` 跟着放大同样的系数（1.15）；
-- 这些数字有测试钉着（`windowAndFontScaleMatchTheRequest` + 离屏渲染量出来的轨道高度）。
+**应用图标**：Dock 与标题栏用的是本工程自己的图标 —— 深色圆角方 + 琥珀色"小房子"（就是字帧那个字形）
+里写着简谱 `1` + 背后一道青色波形（音频）。图标本体在
+`src/desktopMain/composeResources/drawable/app_icon.png`（1024×1024，按 macOS 的图标栅格画的：
+824 圆角方 + 圆角 185）。macOS 的 Dock 图标要**单独设一次**（`java.awt.Taskbar`，见 `Main.kt`）——
+"窗口图标"和"Dock 图标"不是同一个东西。
+
+**启动即最大化**（2026-10-03 用户要求："任何平台都改成默认全屏，就是屏幕全填充，不一定要进到那个
+特殊的全屏状态"）：窗口一开就填满**屏幕工作区**（任务栏/Dock/菜单栏不会被盖住），但它仍然是**普通窗口**
+—— 点标题栏的最大化/还原按钮（macOS 上是绿点）、或双击标题栏，就回到 **1920×1080**
+（设计基准尺寸，最小 1200×800）。
+
+- 为什么用"最大化"而不是"独占全屏"：独占全屏会盖掉任务栏，而本工程没有任何"退出全屏"的快捷键，
+  用户进去就只能靠标题栏按钮摸索 —— 最大化既满足"屏幕全填充"，又保留了还原/最小化/多显示器/系统缩放。
+- **尺寸会夹进屏幕**：还原尺寸与最小尺寸都过一遍纯函数 `Constants.fitToScreen`，
+  所以 1366×768 的笔记本上不会出现"比屏幕还大、标题栏（连同还原按钮）够不着"的窗口。
+- 启动日志会打一行 `[启动] 窗口默认最大化（屏幕工作区 …，还原尺寸 …）`，用来确认跑的是新代码
+  （和 `手势版本` 同一个用途）。
+- 用户还要求过"窗口大一些，让钢琴窗能显示两个八度，其余 UI 该拉伸拉伸，所有字体都应该大 2px"：
+  - 四条轨道按 `weight` 分高度，钢琴窗比例调到 1.9 → 实测轨高 367px / 24 行 ≈ **每行 15px**；
+  - 字号集中在 `ui/Typography.kt`（`Font.tiny/small/normal/body/title` = 12/13/14/15/16sp，
+    全部比原来 +2）；装字的容器用 `Font.scaled(dp)` 跟着放大同样的系数（1.15）；
+  - 这些数字有测试钉着（`windowAndFontScaleMatchTheRequest`、`windowSizeIsClampedIntoTheScreen`
+    + 离屏渲染量出来的轨道高度）。
 
 所有轨道共用同一个 `Timeline`（左边缘 + 每像素帧数），所以播放线跨轨天然对齐。
 
@@ -728,6 +753,36 @@ gradle :run
 > 真机上的手感（窗口、音频设备、文件对话框）还需要你在那台机器上跑一次确认。
 > 如果那边报"原生库加载不了"，先看 `build.gradle.kts` 里挑的是不是对应平台那一份。
 
+### macOS：`.app` 双击没反应 / "应用程序无法打开" 的排查顺序（实测踩过）
+
+2026-10-03 排查茶舍官方 `ylcs.app` 打不开时，一步步试出来的顺序（**从上往下**，
+每步都能定位到不同的病因，别跳步）：
+
+```bash
+A=/Applications/ylcs.app                      # 换成你的 .app
+
+# ① 是不是"下载隔离"？→ 报错形如"无法打开，因为它来自身份不明的开发者"
+xattr -l "$A" | grep quarantine               # 有这条就是被隔离了
+xattr -dr com.apple.quarantine "$A"
+
+# ② 签名还完整吗？→ 这条会【点名】被改动过的文件（seal 断了的根因）
+codesign --verify --verbose=4 "$A"
+#   如果列出一堆 "file modified: …" → 重新做 ad-hoc 签名（务必保留 JVM 的 entitlements！）
+codesign -d --entitlements - "$A"             # 先记下现有 entitlements
+codesign --force --sign - --preserve-metadata=entitlements,flags,runtime "$A"
+codesign --verify --verbose=2 "$A"            # 期望：valid on disk / satisfies its Designated Requirement
+
+# ③ ★ 真凶常在这里：整包 Mach-O 的【可执行位】被解压工具吃掉了
+#    症状 = open 报 "Launchd job spawn failed / Unknown error: 111"
+ls -l "$A/Contents/MacOS/"                    # 正常应是 -rwxr-xr-x，若是 -rw-rw-r-- 就是它
+find "$A/Contents" -type f -exec sh -c 'file -b "$1" | grep -q Mach-O && chmod +x "$1"' _ {} \;
+```
+
+> **为什么会这样**：`ylcs.app` 拿到手时 35 个 Mach-O 文件**全部**没有 x 权限（用不保留权限的方式
+> 解压/传输就会这样），再加上下载隔离和断掉的签名封印，三层叠在一起。修完 `open` 立刻成功。
+> 教训：以后我们自己的 app 用 jpackage 打包装箱发给别人时，让对方先用第 ③ 步检查权限 ——
+> 这类"打不开"十有八九不是代码问题。
+
 ## 目录结构
 
 ```
@@ -771,29 +826,44 @@ src/desktopMain/kotlin/tuner/
     ├── PianoRollView.kt    钢琴窗（两个八度 24 行 · 只显示槽的简谱 · 滚轮上下滚 · 点块选中槽）
     └── PitchKeyframeTrack.kt 升降调关键帧阶梯曲线
 
+src/desktopMain/composeResources/drawable/
+└── app_icon.png      应用图标 1024×1024（Dock + 标题栏；访问器是生成的 Res.drawable.app_icon）
+
+
 AGENT.md                      开发工作指南（铁律/文件地图/SOP/坑速查 —— 给接手的 AI 或新成员）
 
-src/desktopTest/kotlin/tuner/
-├── TunerCoreTest.kt            9 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取）
+src/desktopTest/kotlin/tuner/          （共 182 个用例，= 各文件 @Test 之和）
+├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
 ├── AudioIntegrationTest.kt     5 个音频链路用例（真解码真 FLAC / 合成器可用）
 ├── AudioWriteContinuityTest.kt 3 个播放写入用例（内容连续 / 跳转 / 字节级一致）
-├── StateIntegrationTest.kt    11 个状态机用例（UI 真正调用的那些方法）
+├── StateIntegrationTest.kt    13 个状态机用例（UI 真正调用的那些方法 / 崩溃诊断）
 ├── KeyInputTest.kt             4 个键盘与焦点用例
 ├── MixerTest.kt                7 个混音与 MIDI 触发用例
 ├── RobustnessTest.kt           4 个鲁棒性用例（随机轰炸 / 边界 / 规模 / 崩溃兜底）
-├── SlotAndKeyTest.kt          16 个用例（任意位置建槽 / 暂停回位 / 定调性 / 乐理换算与试听 / 版式）
-├── UiRenderTest.kt            13 个离屏渲染用例（真画界面再断像素；含选中/抖动/擦洗）
-├── SmokeTest.kt               22 个冒烟用例（= docs/冒烟测试清单.md 的自动化版 + 清单一致性检查）
+├── SlotAndKeyTest.kt          19 个用例（任意位置建槽 / 暂停回位 / 定调性 / 乐理换算与试听 / 版式）
+├── UiRenderTest.kt            17 个离屏渲染用例（真画界面再断像素；含选中/抖动/擦洗）
+├── SmokeTest.kt               25 个冒烟用例（= docs/冒烟测试清单.md 的自动化版 + 清单一致性检查）
 ├── EditWhilePlayingAndNavTest.kt  5 个用例（播放中编辑自动暂停 / ←→ 环形切换 / Home-End / Ctrl+方向键逐帧）
 ├── PianoTrackTest.kt          8 个离线烘轨用例（采样级对齐 / 端到端发声 / 失效重渲 / 导出 WAV / 子 JVM 兜底）
-├── LyricsImportTest.kt        10 个导入用例（真 QRC 解密与逐字时间 / 音游谱面 scale 与滑音映射 / LRC / 编码兜底 / 导入到工程）
+├── LyricsImportTest.kt        11 个导入用例（真 QRC 解密与逐字时间 / 音游谱面 scale 与滑音映射 / LRC / 编码兜底 / 导入到工程）
+├── AutoTuneTest.kt              23 个自动打轴用例（起音检测 / 铺稿按段分名额 / 音高互逆 / 填谱拆多音 / 结尾吸附 / 测调性）
 ├── SpectrogramTest.kt         12 个谱图用例（FFT / 时频定位 / 帧率与分辨率 / 阈值可调 / 换音区不拉伸 / **音域夹取** / **八度越界警告** / 画进钢琴窗）
-└── TestAudio.kt                共用的"只解码一次"素材（路径走 Constants.DEFAULT_AUDIO，三平台通用）
+├── ModLoadTest.kt               6 个 MOD 加载用例（槽位扫描 / base.rachel 归档 / 谱面时间语义 / 24bit FLAC）
+├── VocalIsolateTest.kt          4 个纯人声用例（原曲−伴奏 / 偏移对齐 / 增益匹配）
+├── RealOnsetProbeTest.kt        3 个真实素材探针（诊断用）
+├── TestAudio.kt                共用的"只解码一次"素材（路径走 Constants.DEFAULT_AUDIO，三平台通用）
+└── TestMods.kt                MOD 工作目录的相对查找（帮助类，没有 @Test；写死路径会让整组测试静默跳过）
 ```
 
 ## 测试
 
-`172 个用例全绿`（约 2 分钟）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
+`182 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
+
+⚠️ **前提：测试素材不在仓库里**。180 秒的 `四万秋中古汉语-f.flac` 是大文件，已从 git 索引移除，
+所以新机器上先把它放到工程目录、上一级目录或 `~/音乐`（查找逻辑见 `Constants.DEFAULT_AUDIO`），
+否则需要音频的那批用例会一起报 `找不到测试素材：…`。
+纯逻辑那批不碰素材，可以单独跑，例如：
+`./run.sh desktopTest --tests 'tuner.SlotAndKeyTest.windowSizeIsClampedIntoTheScreen'`。
 
 ### 这一轮专门盯的一类 bug："没播放就不刷新"
 
@@ -862,7 +932,15 @@ CharFrame 的字段是普通 var —— Compose 只认"快照状态"的读写，
 
 ## 音频链路：数据是怎么从磁盘到声卡的
 
+**FLAC 解码是三级链**（2026-10-03 加的"afconvert"一级，起因见本节末尾的报障）：
+
 ```
+.flac ─▶ ① ffmpeg          （PATH 里有就用；输出 s16le 裸 PCM —— 结果最可预期）
+      ─▶ ② afconvert       （macOS 系统自带 /usr/bin/afconvert；转成 16bit WAV 再原生读）
+      ─▶ ③ jflac 子进程     （最小 classpath；卡死 120 秒强杀 —— 最后手段，24bit 大文件会挂）
+        ▼
+   统一归一成 PCM_SIGNED 16bit（位深/采样率跟源；LoadedAudio.format 与 pcm 永远一致）
+        ▼
 FLAC ──jflac SPI──▶ PCM_SIGNED 16bit/40kHz/立体声 ──▶ ShortArray 常驻内存
                                                           │
                                      峰值金字塔（画波形）◀──┤
@@ -886,6 +964,33 @@ FLAC ──jflac SPI──▶ PCM_SIGNED 16bit/40kHz/立体声 ──▶ ShortAr
    否则清空缓冲的瞬间，写线程手上那块"上一段"的残余会落进刚清空的缓冲区，
    跳转后先响 25ms 旧音频。
 
+### 第三个坑：同一个 MOD，Linux 能加载、macOS 报"这个 FLAC 解不了"
+
+用户报障原话：**"我 linux 上运行好好的，mac 上怎么回事？？？"**（加载 1252《眉南边》时
+状态栏报 `MOD 加载失败：解码子进程也超时（120 秒），这个 FLAC 解不了`）。
+
+根因不在 macOS，而在**解码器可用性不同**：
+
+| | Linux 开发机 | macOS（默认） |
+|---|---|---|
+| ffmpeg | 装了 → 24bit/48kHz 原曲直接解 | **没有** → 跳过第一级 |
+| afconvert | 无此工具 | 系统自带（当时还没接进来） |
+| 结果 | 正常 | 退到 jflac → **1.5.2 对 24bit/48kHz 死循环** → 120 秒超时 |
+
+所以那句报错把"**缺解码器**"说成了"**文件坏了**"，很有误导性（文件本身完好：afconvert 实测
+0.36 秒解完 9654085 帧 / 48kHz / 立体声，与源完全一致）。现在的修法是把 macOS 自带的
+`afconvert` 接成第二级，并把报错改成可操作的说法。
+
+> **为什么这个 bug 拖了这么久才暴露**：覆盖它的那条测试（`ModLoadTest.mod1252LoadsWithoutAnimation`）
+> 当时把 MOD 目录**写死**成了开发机路径 `/home/atlantis/...`，换到 mac 就是"本机没有 MOD（跳过）"
+> —— **整组测试静默不跑**。现在 MOD 与素材都走相对查找（`TestMods` / `Constants.DEFAULT_AUDIO`），
+> 找不到也只是跳过，找到就真的跑。教训：测试里的"跳过"必须是"本机确实没有这份素材"，
+> 而不是"路径只在我那台机器上对"。
+
+**MOD 放哪**：「加载 MOD（文件夹）」的文件对话框会**记住上次的位置** —— 首次开在 MOD 收容目录
+（`~/Mods`、`~/mods`，或工作目录下的同名目录；查找逻辑是纯函数 `Constants.findModRoot`），
+选过一次之后开在**上次那个 MOD 的父目录**，所以第二次能直接看到 `1201` / `1252` 这些兄弟目录。
+
 自测：`./run.sh desktopTest` 里的 `AudioWriteContinuityTest` 会断言
 "写出去的源帧区间严格首尾相接"、"跳转后从目标帧精确开始"、
 以及"实际送出去的字节流与源 PCM 逐字节一致"。
@@ -900,6 +1005,9 @@ app 里做了崩溃兜底（`app/CrashGuard.kt`）：任何线程的未捕获异
 1. **写一份完整报告到工程根目录的 `crash.log`**（含堆栈 + Java/系统/工作目录等环境信息）
 2. 在**状态栏显示一行摘要**（`⚠ NoClassDefFoundError: ... · 详情见 crash.log`）
 3. 同时照旧打到 stderr
+4. **已知的环境型失败会翻译成人话**：比如"运行期间类文件被替换"
+   （= app 还开着就跑了构建/clean），状态栏直接写"重启 app 即可，代码没坏"，
+   而不是甩一行 `NoClassDefFoundError` 让人猜（`CrashGuard.diagnoseStaleClasses`）
 
 所以万一再出问题，**把 `crash.log` 发过来就行**，不用靠回忆描述现象。
 

@@ -123,6 +123,26 @@
 - **播放中编辑字帧 → 自动暂停 + 立刻重渲钢琴轨**（`PianoBaker.invalidate()` → `pauseForPianoEdit()`，不动播放线）。
 - 钢琴窗**只显示不能键盘输入**；点钢琴窗里的块 = 选中对应槽（"跳"类入口，和 chip 一致，会 seek）。
 - 歌词框聚焦时全局快捷键**全部让位**（包括 Ctrl+A/C/V）；Ctrl+字母组合永远不消费（保险丝）。
+- **窗口默认最大化**（用户 2026-10-03 要求："任何平台都改成默认全屏，就是屏幕全填充，不一定要进到
+  那个特殊的全屏状态"）：启动时 `controller.toggleMaximize()`（`Main.kt` 的 `BeginContent`，**先等一帧**
+  再切 —— 框架的 `Fixup.swingWindowMaximizeBounds` 要先设好 `maximizedBounds`，否则 Windows 上最大化
+  会盖住任务栏）。★ **不要改成 `WindowPlacement.Fullscreen`**：独占全屏会盖掉任务栏，而本工程没有
+  任何"退出全屏"的快捷键，用户进去就出不来。`Constants.WINDOW_*` 现在的身份是
+  "设计基准 / 还原尺寸 / 兜底尺寸"，且都必须过 `Constants.fitToScreen` 夹进屏幕工作区
+  （否则 1366×768 的笔记本上一还原就是"比屏幕还大、标题栏够不着"的窗口）。冒烟项 S54。
+- **标题栏三平台统一**（用户 2026-10-04 决定："对于这个主分支你改回像 ylcs 主程序那样的 ui 就好，
+  保持统一"）：master 上就是框架默认那套（`DefaultTopBar`：左上角图标 + 标题、右上角三个按钮），
+  **不要**在 master 上给某个平台单独换标题栏。
+  · 给 macOS 做过的"左上角红黄绿三个圆点"（`ui/MacTopBar.kt` + `MacTopBarTest`）在分支
+    **`feat/macos-native-ui`** 上，那条分支还带"真原生"的可行性调研 —— 要动这块去那条分支，别在 master 改。
+  · ★ 结论（省得再查一遍）：**系统原生交通灯拿不到**。Rachel 把
+    `undecorated = true, transparent = true` 写死在 `PlatformApplication.desktop.kt` 里
+    （上游 main 也只是换成新 API `WindowDecoration.Undecorated()`），AWT/Compose 都没有
+    "无边框窗口 + 原生红黄绿"的开关（JBR 的 `apple.awt.fullWindowContent` 只对有装饰的窗口生效）。
+- **应用图标**：`Main.kt` 里 `override val icon = Res.drawable.app_icon`。**不覆写的话框架会给
+  `Icons.ComposeMultiplatform`** —— 也就是标题栏和 Dock 上显示的是 Compose 官方 logo（改之前就是这样）。
+  macOS 的 Dock 图标还要用 `java.awt.Taskbar` 单独设一次（"窗口图标" ≠ "Dock 图标"），见 `Main.kt` 的
+  `setDockIconOnMac`。冒烟项 S55。
 
 ### 2.5 导入 / 谱图（第十五轮新增，改动前必读）
 - **文字与字帧按下标对应**，所以导入时"**每个字都带时间才建字帧**"；只有部分字有时间时
@@ -143,7 +163,18 @@
 - 不许硬编码绝对路径（`/home/...`、`C:\...`）和魔法数（采样率等 → `Constants`）；有测试守着。
 - **改完手势/键位/渲染类代码要提醒用户重启 app**：Compose Hot Reload 不替换 `pointerInput` 协程、不传 jvmArgs。
 - **app 运行时不许 `clean`**（懒加载类会 NoClassDefFoundError，README 有真实事故）。
+  ★ **跑测试/构建也一样**：Gradle 会重编译并重写 `build/libs` 下的 jar，正在跑的 app 去懒加载该类时就炸
+  （2026-10-03 实测：一边开着 app 一边跑全量测试 → 用户点「提取纯人声」抛 `NoClassDefFoundError: tuner/audio/VocalIsolator`）。
+  现在 `CrashGuard.diagnoseStaleClasses` 会把这种错翻译成"重启 app 即可，代码没坏"（状态栏 + crash.log 都有）。
+  **要在 app 开着的时候改代码，就改完立刻重启它。**
 - 全平台（Win/mac/Linux）适配是硬要求：路径用 `File`、系统差异进 `build.gradle.kts`/`run.sh`。
+- **Compose 资源（应用图标）**：图片放 `src/desktopMain/composeResources/drawable/`，
+  配置在 `build.gradle.kts` 的 `compose.resources { … }`，**三条都不能省**：
+  · `packageOfResClass = "tuner.resources"` —— 不写包名会跟着**工程名**漂（改工程名 → 所有 import 断）；
+  · `generateResClass = always` —— 默认的 `auto` 在本工程**判定为不生成**（Res 类不存在，
+    所有 `import tuner.resources.Res` 一起 Unresolved reference；这个坑踩过）；
+  · `publicResClass = true` —— 否则 desktopMain 之外的代码（测试）用不了 Res。
+  桌面端还要显式依赖 `implementation(compose.components.resources)`（离线缓存里有，别去联网下别的版本）。
 
 ## 3. 架构与文件地图（改什么去哪个文件）
 
@@ -161,7 +192,8 @@ src/desktopMain/kotlin/tuner/
 │   ├── LrcLyricsParser.kt    LRC → 只载歌词文本（它没有逐字时间）
 │   └── RhymeLyricsParser.kt  茶舍音游谱面 RhymeLyricsConfig → 时间+简谱+滑音
 ├── audio/                    ★ 音频层（Java Sound；不碰 Compose UI）
-│   ├── FlacLoader.kt         FLAC/WAV → PCM（jflac SPI），全曲常驻内存，30 分钟上限
+│   ├── FlacLoader.kt         FLAC/WAV → PCM。★ FLAC 走三级解码：ffmpeg → afconvert(macOS 自带)
+│   │                         → jflac 子进程；WAV 走 AudioSystem 原生读。全曲常驻内存，30 分钟上限
 │   ├── WaveformPeaks.kt      峰值金字塔（画波形数据源，任意缩放流畅）
 │   ├── Spectrogram.kt        旋律谱图：自写 radix-2 FFT + 对数频率分箱（钢琴窗衬底）
 │   ├── AudioPlayer.kt        播放引擎：写线程+游标（内容绝不靠墙钟！）+ 混入烘焙钢琴轨
@@ -187,7 +219,7 @@ src/desktopMain/kotlin/tuner/
     ├── CharGlyph.kt          "小房子"字形几何（纯数学，绘制层与文字层共用）
     ├── PianoRollView.kt      钢琴窗：24 行两八度、绝对音高行名、滚轮换音区、点块选中、谱图叠加
     ├── SpectrogramLayer.kt   谱图 → 热力位图 + 音高↔频率格映射 + 一层 drawImage
-    └── PitchKeyframeTrack.kt 变调关键帧阶梯曲线（左键加/竖拖改值/右键删）
+    ├── PitchKeyframeTrack.kt 变调关键帧阶梯曲线（左键加/竖拖改值/右键删）
 ```
 
 依赖方向：`ui → app → model`；`app → audio`；`ui/audio/model` 互不依赖。**永远不许反向依赖**。
@@ -198,7 +230,11 @@ src/desktopMain/kotlin/tuner/
 2. **加测试**：对应测试文件（见 README 目录结构），复用 `TestAudio`（全曲只解码一次）；
    UI 验收用 `ImageComposeScene` 离屏渲染（UiRenderTest 模式），别用截屏工具。
 3. **冒烟清单 +1 行**（2.5 铁律），改动记录表 +1 行（日期/轮次/改了什么/新增冒烟项）。
-4. **跑全量**：`./run.sh desktopTest`（约 95 秒，108+ 用例）。全绿才算完。
+4. **跑全量**：`./run.sh desktopTest`（约 26 秒~2 分钟，182 用例）。全绿才算完。
+   ⚠️ **测试素材不在仓库里**：`四万秋中古汉语-f.flac` 是大文件，已从 git 索引移除。
+   新机器上先把它放到工程目录 / 上一级目录 / `~/音乐`（查找逻辑见 `Constants.DEFAULT_AUDIO`），
+   否则需要音频的那批用例会**齐刷刷**报 `找不到测试素材：…`（`TestAudio` 的"早失败"，不是代码坏了）。
+   纯逻辑那批不碰素材，可以单跑：`./run.sh desktopTest --tests 'tuner.SlotAndKeyTest.*'`。
 5. **文档同步**：README/工程大纲里凡是写了"N 个用例 / S01~Sxx"的地方一起改。
 6. **交付提醒**：涉及手势/键位/渲染的改动，告诉用户**重启 app** 再验。
 
@@ -234,6 +270,8 @@ src/desktopMain/kotlin/tuner/
 | 新绘制层会打破"按颜色探测"的测试 | 谱图叠上钢琴窗后，`test15` 按行色数 24 行会一行都数不出来 —— 加绘制层时要检查依赖像素的测试 | SmokeTest.test15 |
 | 用户可见的"范围"要有唯一口径 | 音域这种限制（钢琴窗能滚到哪、八度点能加到哪）必须由**一个**来源定义（这里是 `TunerState.visiblePitchRange` ← 谱图频段），否则 UI 夹一套、命令层校验另一套，迟早对不上 | pianoRollIsClampedToSpectrogramPitchRange |
 | 命中判定要按"意图"分流 | 同一个 hitTest 服务多种操作时（选中/拖动/删除），别用一套判定：单击要严格（否则密集字帧吞掉定位）、拖动/右键要宽松 | clickSeeksThroughDenseCharFrames |
+| macOS 上 MOD 加载失败（"解码子进程也超时 120 秒"） | macOS 默认**没有 ffmpeg** → 退到会死循环的 jflac；现在按 ffmpeg → **afconvert（mac 自带）** → jflac 子进程 三级解码 | ModLoadTest.mod1252LoadsWithoutAnimation |
+| 测试里写死机器路径 | 一律走 `Constants.DEFAULT_AUDIO` / `TestMods`（相对查找）。写死的后果不是"更慢"，而是**整套测试静默跳过**（macOS 上"24bit 解不了"因此拖了很久才暴露） | 只有 main 源码有守（`mainSourcesHaveNoHardcodedAbsolutePaths`） |
 | 后台任务变快会翻出时序假设 | 谱图生成加速后，"渲染时谱图还没算好"这个隐含假设失效 → 原本偶然通过的测试开始失败。异步结果的测试要显式关闭/等待，别赌时序 | SmokeTest.test15 |
 
 ## 7. 上游同步（Rachel 框架）
@@ -245,6 +283,10 @@ src/desktopMain/kotlin/tuner/
   main 分支有未发布提交（Kotlin→2.5.0-Beta1、新增 Linux/macOS miniaudio 音频播放等）。
   其中 **miniaudio 音频**值得关注：若未来发布，可能替代 `AudioPlayer` 的 javax.sound 输出线
   （更低的缓冲延时是用户要过的方向），到那时只动 `audio/AudioPlayer.kt` 一个文件。
+- **第二个值得盯的上游点：窗口装饰**。`PlatformApplication.desktop.kt` 里
+  `undecorated = true, transparent = true` 是写死的，所以 macOS 上拿不到系统原生的红黄绿按钮。
+  **若上游哪天把它开放成可覆写的属性**（建议 PR：改成 `protected open val decoration`），
+  分支 `feat/macos-native-ui` 上那套自绘圆点就可以直接退役、换成 `WindowDecoration.SystemDefault()`。
 - **本轮从上游移植/参考的东西**（升级依赖或对方改格式时，对着这几处核对）：
   | 移植了什么 | 上游路径 | 本工程落点 |
   |---|---|---|
@@ -258,4 +300,4 @@ src/desktopMain/kotlin/tuner/
 - **TunerState 是外观**：1159 行 → 1000 出头，钢琴轨状态机已拆 `PianoBaker`（内部协作者，
   `host` 引用 + internal 小接口）。对外 API（`state.pianoState` 等）是稳定转发，测试零改动。
 - **UI 只读不写**：状态全在 state；UI 文件之间不共享数据。加新轨道 = 新 @Composable 文件 + 在 TunerScreen 加 weight。
-- **测试是资产**：108+ 用例覆盖每条用户规则；改行为先看有没有测试钉着，改了行为必须改对应测试。
+- **测试是资产**：182 用例覆盖每条用户规则；改行为先看有没有测试钉着，改了行为必须改对应测试。
