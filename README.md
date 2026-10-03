@@ -508,6 +508,12 @@ RhymeAction.Slur  { ch, end, scale: List<Byte> }  ← 连音符（一字多音�
 
 ## 低延时同步：把钢琴"烘"进同一路音频（DAW 的 freeze/bounce 思路）
 
+> **★ 2026-10-04 更新（先读这一句）**：钢琴波形现在由**纯 Kotlin 合成器**（`audio/PianoSynth.kt`）计算，
+> 离线烘轨不再用 Gervill、**不需要 `--add-exports`、也没有子 JVM 兜底**（那套机制与参数已删除）。
+> 采样级同步的做法没变：钢琴渲成单声道 PCM，在 `AudioPlayer.renderChunk` 里与伴奏**逐源帧相加**。
+> 本节下面关于 Gervill 拉模式、能力探测、子 JVM 的部分**是历史记录**（讲清当初为什么那么做），
+> 现状请看 `PianoSynth.kt` 的文件头。
+
 用户提的问题：
 
 > "能不能做到特别低的延时，就是播放条经过音符瞬间发声？或者如果延时不可控能不能做成一键渲染，
@@ -805,9 +811,9 @@ src/desktopMain/kotlin/tuner/
 │   ├── WaveformPeaks.kt    峰值金字塔（每 256 帧一块，逐级 ×2），保证任意缩放都流畅
 │   ├── Spectrogram.kt      旋律谱图：自写 radix-2 FFT + 对数频率分箱（钢琴窗衬底）
 │   ├── AudioPlayer.kt      SourceDataLine 播放 + 自算播放时钟（line 的位置计数器不可靠）
-│   ├── NoteSynth.kt        Gervill MIDI 试听（GM 0 号钢琴，带 120ms 延迟补偿）
-│   ├── PianoRenderer.kt    钢琴轨离线渲染（Gervill 拉模式 + 起振校准 + 子 JVM 兜底）
-│   ├── PianoRenderCli.kt   子 JVM 渲染入口（文本请求 → 裸 PCM）
+│   ├── PianoSynth.kt       ★纯 Kotlin 钢琴合成器（加法合成 + 分段衰减 + 槌击簇；按音高缓存）
+│   ├── NoteSynth.kt        试听 / 实时兜底：自己开输出线 + 混音线程（音量静音都是乘系数）
+│   ├── PianoRenderer.kt    钢琴轨离线渲染的对外壳（波形来自 PianoSynth，采样级对齐）
 │   └── WavWriter.kt        写标准 16bit WAV（一键渲染导出）
 ├── app/
 │   ├── TunerState.kt       单一数据源：载入/播放/字帧编辑全部走这里
@@ -846,7 +852,7 @@ src/desktopTest/kotlin/tuner/          （共 182 个用例，= 各文件 @Test 
 ├── UiRenderTest.kt            17 个离屏渲染用例（真画界面再断像素；含选中/抖动/擦洗）
 ├── SmokeTest.kt               25 个冒烟用例（= docs/冒烟测试清单.md 的自动化版 + 清单一致性检查）
 ├── EditWhilePlayingAndNavTest.kt  5 个用例（播放中编辑自动暂停 / ←→ 环形切换 / Home-End / Ctrl+方向键逐帧）
-├── PianoTrackTest.kt          8 个离线烘轨用例（采样级对齐 / 端到端发声 / 失效重渲 / 导出 WAV / 子 JVM 兜底）
+├── PianoTrackTest.kt          8 个离线烘轨用例（采样级对齐 / 端到端发声 / 失效重渲 / 导出 WAV / 纯 Kotlin 无 JVM 参数）
 ├── LyricsImportTest.kt        11 个导入用例（真 QRC 解密与逐字时间 / 音游谱面 scale 与滑音映射 / LRC / 编码兜底 / 导入到工程）
 ├── AutoTuneTest.kt              23 个自动打轴用例（起音检测 / 铺稿按段分名额 / 音高互逆 / 填谱拆多音 / 结尾吸附 / 测调性）
 ├── SpectrogramTest.kt         12 个谱图用例（FFT / 时频定位 / 帧率与分辨率 / 阈值可调 / 换音区不拉伸 / **音域夹取** / **八度越界警告** / 画进钢琴窗）

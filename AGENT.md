@@ -197,9 +197,9 @@ src/desktopMain/kotlin/tuner/
 │   ├── WaveformPeaks.kt      峰值金字塔（画波形数据源，任意缩放流畅）
 │   ├── Spectrogram.kt        旋律谱图：自写 radix-2 FFT + 对数频率分箱（钢琴窗衬底）
 │   ├── AudioPlayer.kt        播放引擎：写线程+游标（内容绝不靠墙钟！）+ 混入烘焙钢琴轨
-│   ├── NoteSynth.kt          Gervill 实时 MIDI 兜底（延迟补偿、CC7/静音、试听）
-│   ├── PianoRenderer.kt      钢琴离线渲染（Gervill 拉模式，反射+校准+子 JVM 兜底）
-│   ├── PianoRenderCli.kt     子 JVM 渲染入口（协议：文本请求 → 裸 PCM）
+│   ├── PianoSynth.kt         ★纯 Kotlin 钢琴合成器（加法合成+分段衰减；缓存每个音高）
+│   ├── NoteSynth.kt          试听/实时兜底：自己开输出线 + 混音线程（不再走 MIDI）
+│   ├── PianoRenderer.kt      钢琴离线渲染的对外壳（真正的波形在 PianoSynth.kt）
 │   └── WavWriter.kt          写标准 16bit WAV（导出用）
 ├── app/                      ★ 状态与命令层（单一数据源）
 │   ├── TunerState.kt         单一数据源外观：状态字段 + 载入/播放/编辑/导入命令
@@ -258,7 +258,7 @@ src/desktopMain/kotlin/tuner/
 | 改了数据不重画 | 模型字段必须 Compose 快照状态；editRevision 做第二道保险 | everyEditBumpsEditRevision |
 | 滚轮暂停时没反应 | Timeline 字段是 mutableStateOf + key() 包绘制层 | UiRenderTest |
 | 空态打轴堆在 0:00 | 时间轴长度为 0 → `requireTimeline()` 拦 | SmokeTest S02 |
-| Hot Reload 不换手势/jvmArgs | 提醒用户重启；钢琴渲染自动子 JVM 兜底 | PianoTrackTest |
+| Hot Reload 不换手势/jvmArgs | 提醒用户重启（钢琴渲染已不需要 jvmArgs —— 纯 Kotlin 合成，见 S20） | PianoTrackTest |
 | px 当 dp 用 | 文字层定位必须 LocalDensity 换算（125% 缩放会漂） | UiRenderTest |
 | 文本框内容消失 | InputState 要 remember 只建一次；焦点时快捷键全让位 | lyricsBoxKeepsItsText… |
 | 崩溃日志覆盖写 | 已改追加（crash.log 保留多次崩溃） | crashGuardWritesReport |
