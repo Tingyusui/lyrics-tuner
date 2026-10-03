@@ -92,7 +92,7 @@ class PianoTrackTest {
     @Test
     fun bakedPianoSoundsExactlyAtTheNoteFrame() {
         if (!PianoRenderer.available) { println("[钢琴轨] 跳过（本机不支持离线渲染）"); return }
-        val s = TestAudio.state()
+        val s = TestAudio.syntheticState()   // 不依赖外部素材：这几条只需要"有音频"
         try {
             s.applyLyrics("测")
             s.placeCharAt(ms(1000))                    // 1s 处一个槽
@@ -141,7 +141,7 @@ class PianoTrackTest {
     @Test
     fun editingInvalidatesAndRebuildsThePianoTrack() {
         if (!PianoRenderer.available) { println("[钢琴轨] 跳过"); return }
-        val s = TestAudio.state()
+        val s = TestAudio.syntheticState()   // 不依赖外部素材：这几条只需要"有音频"
         try {
             s.applyLyrics("测")
             s.placeCharAt(ms(1000))
@@ -174,7 +174,7 @@ class PianoTrackTest {
     // ============================================================
     @Test
     fun exportWritesAPlayableWav() {
-        val s = TestAudio.state()
+        val s = TestAudio.syntheticState()   // 不依赖外部素材：这几条只需要"有音频"
         var out: File? = null
         try {
             s.applyLyrics("测")
