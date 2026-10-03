@@ -15,6 +15,7 @@ package tuner
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -218,35 +219,80 @@ class PianoTrackTest {
     }
 
     // ============================================================
-    // 【测试 6·五】★ 子 JVM 兜底：当前 JVM 缺 --add-exports 时也要能渲染
+    // 【测试 6·五】★纯 Kotlin 合成器：钢琴渲染**不再依赖 JDK 内部 API，也没有子进程**
     //
-    // 【为什么专门测它】用户的 IDEA 用 Compose Hot Reload 启动，那条路**不传**
-    // compose.desktop.application.jvmArgs（实测 argfile 里一个 -D 都没有），
-    // 所以主程序拿不到 Gervill 拉模式 —— 这时必须靠"自己拉一个带参数的子 JVM"救回来。
-    // 测试 JVM 自己是带参数的（进程内可用），所以这里用 forceChildJvm 强制走子进程那条路。
+    // 【这条守的是什么】用户 2026-10-04 的判断："依赖 Java 库导致跨平台做得不好，
+    // 就要想办法自己搞 Kotlin 的库"。钢琴这条线原来三处痛，全都要 Java 侧兜住：
+    //   ① Gervill 拉模式在 JDK 内部包 com.sun.media.sound → 必须 --add-exports；
+    //   ② IDEA / 热重载不传 jvmArgs → 必须自己拉子 JVM（PianoRenderCli）；
+    //   ③ 能力探测 / 起振校准 / 超时回退一大堆。
+    // 现在全没了。这条测试用"读工程文件"的方式把它钉住：以后谁再把 --add-exports 或子进程
+    // 那套加回来，这里立刻红 —— 而不是等某个平台上的用户听不到声音才发现。
     // ============================================================
     @Test
-    fun childJvmFallbackRendersWhenParentLacksTheFlag() {
-        if (!PianoRenderer.availableInProcess) { println("[钢琴轨] 跳过（本机进程内也不可用）"); return }
-        PianoRenderer.forceChildJvm = true                 // 强制走子 JVM（模拟用户那种启动方式）
-        try {
-            val total = ms(3000)
-            val notes = listOf(NoteEvent(60, ms(1000), ms(1300)))
-            val t0 = System.currentTimeMillis()
-            val pcm = assertNotNull(
-                PianoRenderer.render(notes, total, SR),
-                "★ 子 JVM 兜底必须能渲出钢琴轨（这条路不通，用户在 IDEA 里就只能听实时 MIDI）",
-            )
-            val cost = System.currentTimeMillis() - t0
-            val onset = firstLoud(pcm, from = (ms(1000) - ms(100)).toInt())
-            println("[钢琴轨] 子 JVM 兜底：渲出 ${pcm.size} 帧，耗时 ${cost}ms，起振帧 $onset（期望 ${ms(1000)}）")
-            assertTrue(
-                kotlin.math.abs(onset - ms(1000)) <= 40,
-                "子 JVM 渲出来的起振点也要落在音符帧上（差 ${onset - ms(1000)} 帧）",
-            )
-        } finally {
-            PianoRenderer.forceChildJvm = false
-        }
+    fun pureKotlinSynthNeedsNoJvmFlagsAndNoChildProcess() {
+        // ① 渲染能力：永远可用（纯计算，没有"本机不支持"这回事）
+        assertTrue(PianoRenderer.available, "纯 Kotlin 合成器应当永远可用")
+        assertTrue(PianoRenderer.availableInProcess, "不再区分进程内 / 子进程")
+        assertTrue(PianoRenderer.mode().contains("Kotlin"), "渲染方式应写明是 Kotlin 合成器：${PianoRenderer.mode()}")
+
+        // ② 构建脚本里不许再给 JDK 内部 API 开 --add-exports
+        val build = java.io.File("build.gradle.kts").readText()
+        val offending = build.lines().filter { it.contains("add-exports") && !it.trim().startsWith("//") }
+        assertEquals(emptyList(), offending, "不该再出现 --add-exports（钢琴已改纯 Kotlin 合成）")
+
+        // ③ 子 JVM 渲染入口必须已经删掉
+        assertFalse(
+            java.io.File("src/desktopMain/kotlin/tuner/audio/PianoRenderCli.kt").exists(),
+            "PianoRenderCli.kt（子 JVM 渲染入口）应该已经删除",
+        )
+
+        // ④ 没有那些参数也照样渲得出、起振照样准（上面三条的"行为证据"）
+        val total = ms(3000)
+        val notes = listOf(NoteEvent(60, ms(1000), ms(1300)))
+        val pcm = assertNotNull(PianoRenderer.render(notes, total, SR), "纯 Kotlin 渲染不该返回 null")
+        val onset = firstLoud(pcm, from = (ms(1000) - ms(100)).toInt())
+        println("[钢琴轨] 纯 Kotlin 合成：${pcm.size} 帧，起振帧 $onset（期望 ${ms(1000)}），方式 = ${PianoRenderer.mode()}")
+        assertTrue(
+            kotlin.math.abs(onset - ms(1000)) <= 40,
+            "起振点要落在音符帧上（差 ${onset - ms(1000)} 帧）",
+        )
+    }
+
+
+    // ============================================================
+    // 【测试 7·五】合成器本身的正确性：会衰减、不削顶、没有直流偏移
+    // 这几条是"自己写合成器"最容易被忽略、又最容易被耳朵发现的问题：
+    //   · 不衰减 → 音符断了以后声音还在（听起来像卡住的风琴）；
+    //   · 削顶   → 和弦一起响时爆音（16bit 溢出会翻成反向的尖刺，非常刺耳）；
+    //   · 直流偏移 → 波形整体偏上/偏下（听感是"嗡"，还会吃掉动态余量）。
+    // ============================================================
+    @Test
+    fun synthDecaysNeverClipsAndHasNoDcOffset() {
+        // ① 衰减：单个音 2.5 秒，前 100ms 的峰值必须显著大于最后 100ms
+        val total = ms(2500)
+        val one = assertNotNull(PianoRenderer.render(listOf(NoteEvent(60, 0L, total)), total, SR))
+        val headPeak = (0 until ms(100).toInt()).maxOf { kotlin.math.abs(one[it].toInt()) }
+        val tailPeak = (ms(2400).toInt() until ms(2500).toInt()).maxOf { kotlin.math.abs(one[it].toInt()) }
+        println("[合成器] 峰值：前 100ms = $headPeak，最后 100ms = $tailPeak")
+        assertTrue(headPeak > 1000, "起音段应该有声（实际峰值 $headPeak）")
+        assertTrue(tailPeak < headPeak / 4, "★ 钢琴音必须衰减：最后 100ms 峰值 $tailPeak 应远小于起音 $headPeak")
+
+        // ② 不削顶：六个音同时响（C 大调和弦 + 八度）。
+        // 【为什么这条重要】线性叠加会到 1.8 倍满幅，直接转 16bit 就是硬削顶（破音）。
+        // 合成器里做了软限幅（见 PianoSynth.softLimit）：单音完全保真，和弦被"轻轻压住"，
+        // 峰值停在上限之下 —— 所以这里断言"没有任何采样贴到 16bit 边界"。
+        // 【这条测试是怎么来的】第一版就是被它抓出来的：当时六音和弦峰值 = 32767（削平了）。
+        val chord = listOf(60, 64, 67, 72, 76, 79).map { NoteEvent(it, 0L, ms(1200)) }
+        val mix = assertNotNull(PianoRenderer.render(chord, ms(1200), SR))
+        val peak = mix.maxOf { kotlin.math.abs(it.toInt()) }
+        println("[合成器] 六音和弦峰值 = $peak（16bit 上限 32767）")
+        assertTrue(peak < 32000, "★ 和弦不许削顶（否则会破音）：实际峰值 $peak，应留有余量")
+
+        // ③ 直流偏移：整体均值应接近 0
+        val mean = mix.sumOf { it.toLong() }.toDouble() / mix.size
+        println("[合成器] 和弦直流均值 = ${"%.2f".format(mean)}")
+        assertTrue(kotlin.math.abs(mean) < 100.0, "不该有明显直流偏移（实测均值 $mean）")
     }
 
     // ============================================================
