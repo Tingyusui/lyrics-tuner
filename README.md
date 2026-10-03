@@ -166,11 +166,13 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 > `WindowDecoration.Undecorated()`，语义没变），AWT/Compose 都没有"无边框窗口 + 原生红黄绿"
 > 的开关。自绘是唯一的下游办法；要真原生只能改上游（一行）。
 
-**应用图标**：Dock 与标题栏用的是本工程自己的图标 —— 深色圆角方 + 琥珀色"小房子"（就是字帧那个字形）
-里写着简谱 `1` + 背后一道青色波形（音频）。图标本体在
-`src/desktopMain/composeResources/drawable/app_icon.png`（1024×1024，按 macOS 的图标栅格画的：
-824 圆角方 + 圆角 185）。macOS 的 Dock 图标要**单独设一次**（`java.awt.Taskbar`，见 `Main.kt`）——
-"窗口图标"和"Dock 图标"不是同一个东西。
+**应用图标**：Dock 与标题栏用的是本工程的图标 —— **茶舍的角色立绘**为底（保留生态一致性）
++ 右下角**本工程特征的角标**：琥珀色"小房子"（就是字帧那个字形）里写着简谱 `1`，下面一道青色波形（音频）。
+底图取上游仓库里 `ylcs-app/android-app/.../mipmap-xxxhdpi/icon.webp`（256×256，比他们打包用的
+`config/icon.png` 128 清晰一倍；**上游没有 SVG** —— 全仓 3129 个文件里一个都没有）。
+合成出来是 512×512（角色放大铺满 + 矢量角标），图标本体在
+`src/desktopMain/composeResources/drawable/app_icon.png`。
+macOS 的 Dock 图标要**单独设一次**（`java.awt.Taskbar`，见 `Main.kt`）——"窗口图标"和"Dock 图标"不是同一个东西。
 
 **启动即最大化**（2026-10-03 用户要求："任何平台都改成默认全屏，就是屏幕全填充，不一定要进到那个
 特殊的全屏状态"）：窗口一开就填满**屏幕工作区**（任务栏/Dock/菜单栏不会被盖住），但它仍然是**普通窗口**
