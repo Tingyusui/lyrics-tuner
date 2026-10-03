@@ -8,7 +8,7 @@
 ```bash
 cd lyrics-tuner
 ./run.sh              # 启动窗口程序（默认自动载入四万秋中古汉语-f.flac）
-./run.sh desktopTest  # 只跑测试，不开窗口（182 个用例，含 58 条冒烟清单）
+./run.sh desktopTest  # 只跑测试，不开窗口（185 个用例，含 59 条冒烟清单）
 ./run.sh clean        # 清理构建产物
 ```
 
@@ -105,7 +105,7 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 ## 冒烟测试清单（每次改动的验收底线）
 
 **[docs/冒烟测试清单.md](docs/冒烟测试清单.md)** 是一张"点一遍就知道有没有坏"的清单：
-58 条（S01~S58）覆盖所有用户可见功能，每条都写明**怎么点 → 应该看到什么 → 哪条自动化测试守着它**。
+59 条（S01~S59）覆盖所有用户可见功能，每条都写明**怎么点 → 应该看到什么 → 哪条自动化测试守着它**。
 
 规矩：**每实现一个功能、或修掉一个 bug，必须往清单里加一行冒烟测试**。
 这条规矩不是靠自觉 —— `SmokeTest.smokeChecklistIsInSync` 会读清单里"自动化测试"那一列的函数名，
@@ -119,7 +119,7 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 [冒烟] ✔ S05 单击空白=定位，播放条与音频都到 800909 附近
 [冒烟] ✔ S06 手抖 1~4px 落点全部等于干净单击（481818 帧）
 ...
-[冒烟] ✔ 清单一致性：58 条冒烟项都能在测试源码里找到对应用例
+[冒烟] ✔ 清单一致性：59 条冒烟项都能在测试源码里找到对应用例
 ```
 
 > ⚠️ **改了鼠标交互后必须重启 app 再验**：Compose Hot Reload **不会**可靠替换
@@ -157,20 +157,25 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 └ 状态栏: 文件 · 采样率 · 时长 · 缩放 · 选中字帧 · 音频/MIDI 设备 ┘
 ```
 
-**标题栏三平台统一**（2026-10-03）：和 ylcs 主程序保持一致 —— 框架默认那套
-（左上角图标 + 标题，右上角最小化 / 最大化 / 关闭）。当初给 macOS 单独做过一版
-"左上角红黄绿三个圆点"（对齐 macOS 规格、带测试），但为了生态统一，那套挪到了
-**分支 `feat/macos-native-ui`**（连同"能不能用系统原生按钮"的调研，见该分支说明）。
-> 结论先记在这：**原生交通灯拿不到** —— Rachel 的 `PlatformApplication.desktop.kt` 把
-> `undecorated = true, transparent = true` 写死了（上游 main 也只是换成了新 API
-> `WindowDecoration.Undecorated()`，语义没变），AWT/Compose 都没有"无边框窗口 + 原生红黄绿"
-> 的开关。自绘是唯一的下游办法；要真原生只能改上游（一行）。
+**标题栏分平台（本分支）**：macOS 上是**左上角三个红黄绿圆点**（关闭 / 最小化 / 缩放）——
+12dp 圆点、圆心距 20dp、第一个圆心离左边缘 20px（都是 macOS 的规格）；**鼠标移上去才浮现**
+`× − ⤢` 字形，**窗口失焦时三个点变灰**，标题居中。Windows/Linux 仍是框架默认那套
+（左上角图标 + 标题、右上角三个按钮）。
+> ⚠️ 这是**分支 `feat/macos-native-ui` 的实验**；master 上三平台统一用框架默认标题栏
+> （用户 2026-10-04 的决定：与 ylcs 主程序保持统一）。要合回 master 前先问清楚要不要打破统一。
+>
+> **为什么是自绘而不是系统原生按钮**：Rachel 的 `PlatformApplication.desktop.kt` 把
+> `undecorated = true, transparent = true` 写死了（上游 main 也只是换成新 API
+> `WindowDecoration.Undecorated()`，语义没变），所以拿不到 macOS 原生交通灯。
+> 本分支里另有一次"真原生"的可行性验证（见 `docs/macos-native-window.md`）。
 
-**应用图标**：Dock 与标题栏用的是本工程自己的图标 —— 深色圆角方 + 琥珀色"小房子"（就是字帧那个字形）
-里写着简谱 `1` + 背后一道青色波形（音频）。图标本体在
-`src/desktopMain/composeResources/drawable/app_icon.png`（1024×1024，按 macOS 的图标栅格画的：
-824 圆角方 + 圆角 185）。macOS 的 Dock 图标要**单独设一次**（`java.awt.Taskbar`，见 `Main.kt`）——
-"窗口图标"和"Dock 图标"不是同一个东西。
+**应用图标**：Dock 与标题栏用的是本工程的图标 —— **茶舍的角色立绘**为底（保留生态一致性）
++ 右下角**本工程特征的角标**：琥珀色"小房子"（就是字帧那个字形）里写着简谱 `1`，下面一道青色波形（音频）。
+底图取上游仓库里 `ylcs-app/android-app/.../mipmap-xxxhdpi/icon.webp`（256×256，比他们打包用的
+`config/icon.png` 128 清晰一倍；上游没有 SVG，全仓 3129 个文件里一个都没有）。
+合成脚本是 512×512（角色放大铺满 + 矢量角标），图标本体在
+`src/desktopMain/composeResources/drawable/app_icon.png`。
+macOS 的 Dock 图标要**单独设一次**（`java.awt.Taskbar`，见 `Main.kt`）——"窗口图标"和"Dock 图标"不是同一个东西。
 
 **启动即最大化**（2026-10-03 用户要求："任何平台都改成默认全屏，就是屏幕全填充，不一定要进到那个
 特殊的全屏状态"）：窗口一开就填满**屏幕工作区**（任务栏/Dock/菜单栏不会被盖住），但它仍然是**普通窗口**
@@ -824,7 +829,8 @@ src/desktopMain/kotlin/tuner/
     ├── CharFrameOverlay.kt 字帧文字标签（Text 叠加层）+ 点击命中判定（从 WaveformView 拆出）
     ├── CharGlyph.kt        "小房子"字形几何（绘制层与文字层共用同一套数字）
     ├── PianoRollView.kt    钢琴窗（两个八度 24 行 · 只显示槽的简谱 · 滚轮上下滚 · 点块选中槽）
-    └── PitchKeyframeTrack.kt 升降调关键帧阶梯曲线
+    ├── PitchKeyframeTrack.kt 升降调关键帧阶梯曲线
+    └── MacTopBar.kt      macOS 标题栏（自绘左上角红黄绿三个圆点；本分支专用）
 
 src/desktopMain/composeResources/drawable/
 └── app_icon.png      应用图标 1024×1024（Dock + 标题栏；访问器是生成的 Res.drawable.app_icon）
@@ -832,7 +838,7 @@ src/desktopMain/composeResources/drawable/
 
 AGENT.md                      开发工作指南（铁律/文件地图/SOP/坑速查 —— 给接手的 AI 或新成员）
 
-src/desktopTest/kotlin/tuner/          （共 182 个用例，= 各文件 @Test 之和）
+src/desktopTest/kotlin/tuner/          （共 185 个用例，= 各文件 @Test 之和）
 ├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
 ├── AudioIntegrationTest.kt     5 个音频链路用例（真解码真 FLAC / 合成器可用）
 ├── AudioWriteContinuityTest.kt 3 个播放写入用例（内容连续 / 跳转 / 字节级一致）
@@ -852,12 +858,13 @@ src/desktopTest/kotlin/tuner/          （共 182 个用例，= 各文件 @Test 
 ├── VocalIsolateTest.kt          4 个纯人声用例（原曲−伴奏 / 偏移对齐 / 增益匹配）
 ├── RealOnsetProbeTest.kt        3 个真实素材探针（诊断用）
 ├── TestAudio.kt                共用的"只解码一次"素材（路径走 Constants.DEFAULT_AUDIO，三平台通用）
+├── MacTopBarTest.kt            3 个 macOS 标题栏用例（圆点位置/颜色/间距 / 悬停字形 / 三个动作接线）
 └── TestMods.kt                MOD 工作目录的相对查找（帮助类，没有 @Test；写死路径会让整组测试静默跳过）
 ```
 
 ## 测试
 
-`182 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
+`185 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
 
 ⚠️ **前提：测试素材不在仓库里**。180 秒的 `四万秋中古汉语-f.flac` 是大文件，已从 git 索引移除，
 所以新机器上先把它放到工程目录、上一级目录或 `~/音乐`（查找逻辑见 `Constants.DEFAULT_AUDIO`），

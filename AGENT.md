@@ -130,15 +130,16 @@
   任何"退出全屏"的快捷键，用户进去就出不来。`Constants.WINDOW_*` 现在的身份是
   "设计基准 / 还原尺寸 / 兜底尺寸"，且都必须过 `Constants.fitToScreen` 夹进屏幕工作区
   （否则 1366×768 的笔记本上一还原就是"比屏幕还大、标题栏够不着"的窗口）。冒烟项 S54。
-- **标题栏三平台统一**（用户 2026-10-04 决定："对于这个主分支你改回像 ylcs 主程序那样的 ui 就好，
-  保持统一"）：master 上就是框架默认那套（`DefaultTopBar`：左上角图标 + 标题、右上角三个按钮），
-  **不要**在 master 上给某个平台单独换标题栏。
-  · 给 macOS 做过的"左上角红黄绿三个圆点"（`ui/MacTopBar.kt` + `MacTopBarTest`）在分支
-    **`feat/macos-native-ui`** 上，那条分支还带"真原生"的可行性调研 —— 要动这块去那条分支，别在 master 改。
-  · ★ 结论（省得再查一遍）：**系统原生交通灯拿不到**。Rachel 把
-    `undecorated = true, transparent = true` 写死在 `PlatformApplication.desktop.kt` 里
-    （上游 main 也只是换成新 API `WindowDecoration.Undecorated()`），AWT/Compose 都没有
-    "无边框窗口 + 原生红黄绿"的开关（JBR 的 `apple.awt.fullWindowContent` 只对有装饰的窗口生效）。
+- **标题栏分平台（本分支）**：macOS 走 `ui/MacTopBar.kt`（红黄绿圆点：12dp、间距 8dp、
+  第一个圆心离左边缘 20dp、**悬停才浮现** `× − ⤢`、**失焦变灰**、标题居中），
+  Windows/Linux 走 `DefaultTopBar`。分叉在 `Main.kt` 的 `TopBar` 覆写，判据
+  `Platform.contains(Platform.MacOS)`。冒烟项 S59，测试 `MacTopBarTest`（3 条）。
+  ★ **别再试图拿"系统原生"交通灯**（除非上游改）：Rachel 把
+  `undecorated = true, transparent = true` 写死在 `PlatformApplication.desktop.kt` 里
+  （上游 main 也只是换成新 API `WindowDecoration.Undecorated()`），AWT/Compose 都没有
+  "无边框窗口 + 原生红黄绿"的开关（JBR 的 `apple.awt.fullWindowContent` 只对有装饰的窗口生效）。
+  真原生的两条路（自己 new 一个窗口绕开框架 / 上游改一行）都写在 `docs/macos-native-window.md`。
+  ⚠️ 本分支是实验场；master 上三平台统一用框架默认栏（用户 2026-10-04 决定）。
 - **应用图标**：`Main.kt` 里 `override val icon = Res.drawable.app_icon`。**不覆写的话框架会给
   `Icons.ComposeMultiplatform`** —— 也就是标题栏和 Dock 上显示的是 Compose 官方 logo（改之前就是这样）。
   macOS 的 Dock 图标还要用 `java.awt.Taskbar` 单独设一次（"窗口图标" ≠ "Dock 图标"），见 `Main.kt` 的
@@ -220,6 +221,7 @@ src/desktopMain/kotlin/tuner/
     ├── PianoRollView.kt      钢琴窗：24 行两八度、绝对音高行名、滚轮换音区、点块选中、谱图叠加
     ├── SpectrogramLayer.kt   谱图 → 热力位图 + 音高↔频率格映射 + 一层 drawImage
     ├── PitchKeyframeTrack.kt 变调关键帧阶梯曲线（左键加/竖拖改值/右键删）
+    └── MacTopBar.kt     macOS 标题栏：自绘红黄绿三点（本分支专用）
 ```
 
 依赖方向：`ui → app → model`；`app → audio`；`ui/audio/model` 互不依赖。**永远不许反向依赖**。
@@ -230,7 +232,7 @@ src/desktopMain/kotlin/tuner/
 2. **加测试**：对应测试文件（见 README 目录结构），复用 `TestAudio`（全曲只解码一次）；
    UI 验收用 `ImageComposeScene` 离屏渲染（UiRenderTest 模式），别用截屏工具。
 3. **冒烟清单 +1 行**（2.5 铁律），改动记录表 +1 行（日期/轮次/改了什么/新增冒烟项）。
-4. **跑全量**：`./run.sh desktopTest`（约 26 秒~2 分钟，182 用例）。全绿才算完。
+4. **跑全量**：`./run.sh desktopTest`（约 26 秒~2 分钟，185 用例）。全绿才算完。
    ⚠️ **测试素材不在仓库里**：`四万秋中古汉语-f.flac` 是大文件，已从 git 索引移除。
    新机器上先把它放到工程目录 / 上一级目录 / `~/音乐`（查找逻辑见 `Constants.DEFAULT_AUDIO`），
    否则需要音频的那批用例会**齐刷刷**报 `找不到测试素材：…`（`TestAudio` 的"早失败"，不是代码坏了）。
@@ -300,4 +302,4 @@ src/desktopMain/kotlin/tuner/
 - **TunerState 是外观**：1159 行 → 1000 出头，钢琴轨状态机已拆 `PianoBaker`（内部协作者，
   `host` 引用 + internal 小接口）。对外 API（`state.pianoState` 等）是稳定转发，测试零改动。
 - **UI 只读不写**：状态全在 state；UI 文件之间不共享数据。加新轨道 = 新 @Composable 文件 + 在 TunerScreen 加 weight。
-- **测试是资产**：182 用例覆盖每条用户规则；改行为先看有没有测试钉着，改了行为必须改对应测试。
+- **测试是资产**：185 用例覆盖每条用户规则；改行为先看有没有测试钉着，改了行为必须改对应测试。

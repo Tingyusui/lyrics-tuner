@@ -26,7 +26,12 @@ import androidx.compose.runtime.withFrameNanos
 // 借 Rachel 的应用基类：★核心★ 你的应用类必须继承它（框架"反过来调用你"）
 import love.yinlin.compose.PlatformApplication
 
-// 借平台判断：macOS 的 Dock 图标要单独设一次，所以得知道自己在哪个平台
+// 借 Rachel 的窗口控制器与默认标题栏：controller 是下游控制窗口的唯一入口；
+// DefaultTopBar 是框架自带的那套（Windows/Linux 继续用它），本分支在 macOS 上换成自绘的圆点版
+import love.yinlin.compose.DefaultTopBar
+import love.yinlin.compose.WindowController
+
+// 借平台判断：macOS 的 Dock 图标要单独设一次、标题栏也要分平台，所以得知道自己在哪个平台
 // （框架给的 platform 值，内部按 os.name 判定，不是自己再解析一遍系统信息）
 import love.yinlin.platform.Platform
 import love.yinlin.platform.platform
@@ -74,6 +79,24 @@ class TunerApplication : PlatformApplication<TunerApplication>(mApp, PlatformCon
 
     // 【属性覆写】窗口标题（框架留的平台配置插槽，不写就是空标题）
     override val title: String = "歌词打轴器 · lyrics-tuner"   // 窗口标题
+
+    // ============================================
+    // 【标题栏分平台】macOS 用左上角三个圆点（ui/MacTopBar.kt），Windows/Linux 用框架默认的那套
+    //
+    // 【为什么这条分支存在】master 上三平台统一用框架默认标题栏（与 ylcs 主程序一致，用户 2026-10-04 的决定）。
+    // 本分支是"给 macOS 单独做一版苹果观感"的实验场，供评审；要合回 master 之前先问清楚要不要打破统一。
+    //
+    // 【为什么不是"系统原生"那三个点】Rachel 把 `undecorated = true, transparent = true` 写死在
+    // PlatformApplication.desktop.kt 里（上游 main 只是换成新 API `WindowDecoration.Undecorated()`），
+    // AWT/Compose 都没有"无边框窗口 + 原生红黄绿"的开关 —— 所以这里只能是自绘一套像的
+    // （尺寸/间距/颜色/悬停字形/失焦变灰都照 macOS 规格，MacTopBarTest 守着）。
+    // 判据用框架给的 platform 值（love.yinlin.platform.platform），不是自己再解析一遍 os.name。
+    // ============================================
+    @Composable
+    override fun TopBar(controller: WindowController, onExit: () -> Unit) {   // 标题栏插槽：框架画顶栏时调这里
+        if (Platform.contains(Platform.MacOS)) tuner.ui.MacTopBar(controller, onExit)   // macOS：左上角红黄绿
+        else DefaultTopBar(controller, onExit)   // Windows/Linux：框架默认（右上角最小化/最大化/关闭）
+    }
 
     // ============================================
     // 【应用图标】用户 2026-10-03 报："icon 是不是该改一下？包括 Dock 显示的和左上角显示的。"
@@ -138,7 +161,8 @@ class TunerApplication : PlatformApplication<TunerApplication>(mApp, PlatformCon
             // 启动日志打一行：跟 GESTURE_BUILD 同样的用途 —— 确认跑的确实是新代码（窗口行为肉眼容易看错）
             println(
                 "[启动] 平台 = $platform · 窗口默认最大化（屏幕工作区 ${workArea?.width ?: 0}x${workArea?.height ?: 0}，" +
-                    "还原尺寸 ${initSize.width.value.toInt()}x${initSize.height.value.toInt()}）"
+                    "还原尺寸 ${initSize.width.value.toInt()}x${initSize.height.value.toInt()}）· " +
+                    "标题栏 = ${if (Platform.contains(Platform.MacOS)) "macOS 圆点（左上角）" else "默认（右上角）"}"
             )
         }
     }
