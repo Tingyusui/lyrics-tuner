@@ -227,12 +227,10 @@ fun loadAudio(file: File): LoadedAudio {   // 读一个 FLAC（或 WAV）→ Loa
 }
 
 // ============================================================
-// 【decodeFlac】FLAC 解码入口：ffmpeg 优先、jflac 子进程兜底
+// 【decodeFlac】FLAC 解码入口：ffmpeg → afconvert(macOS 自带) → jflac 子进程
 // 【为什么 ffmpeg 优先】jflac 1.5.2 对某些 FLAC（1252 原曲，24bit/48kHz）会**稳定死循环**
 //   —— 实测 ffmpeg 对同一文件零错误完整解码；jflac 卡在 readNextFrame 找帧同步点上
-//   （任何 JVM/classpath/参数组合都复现）。ffmpeg 是系统的成熟解码器（本机实测通过）；
-//   没有 ffmpeg 的机器（Windows/macOS 未装）退回 jflac 子进程——子进程卡死可被
-//   destroyForcibly 强杀（120 秒超时），绝不无限等。
+//   （任何 JVM/classpath/参数组合都复现）。ffmpeg 是系统的成熟解码器（本机实测通过）。
 // ============================================================
 private fun decodeFlac(file: File): LoadedAudio {
     // ① 读 FLAC 头（jflac 只读 metadata，不做帧解码 —— 1252 的卡死发生在帧解码阶段，读头不卡）
@@ -240,9 +238,10 @@ private fun decodeFlac(file: File): LoadedAudio {
         AudioSystem.getAudioInputStream(file).use { it.format }
     }.getOrNull() ?: throw AudioLoadException("读不了这个 FLAC 的头：${file.name}")
     // ② ffmpeg 优先：输出 16bit little-endian PCM（自动处理 24bit→16bit、采样率/声道保持）
-    val ffmpeg = findFfmpeg()
-    if (ffmpeg != null) return decodeViaFfmpeg(file, src, ffmpeg)
-    // ③ 没有 ffmpeg → jflac 子进程（最小 classpath；卡死 120 秒强杀）
+    findFfmpeg()?.let { return decodeViaFfmpeg(file, src, it) }
+    // ③ ★ macOS 兜底：用系统自带的 afconvert（CoreAudio）—— 见 findAfconvert 的说明
+    findAfconvert()?.let { return decodeViaAfconvert(file, it) }
+    // ④ 最后才是 jflac 子进程（最小 classpath；卡死 120 秒强杀）
     return decodeViaSubprocess(file)
 }
 
@@ -251,6 +250,28 @@ private fun findFfmpeg(): File? {
     val names = if (System.getProperty("os.name").contains("win", ignoreCase = true)) {
         listOf("ffmpeg.exe")
     } else listOf("ffmpeg")
+    return findInPath(names)
+}
+
+// ============================================================
+// 【findAfconvert】找 macOS 自带的 afconvert（/usr/bin/afconvert）
+//
+// 【为什么必须加这一层】用户 2026-10-03 报障："我 linux 上运行好好的，mac 上怎么回事？？？"
+//   实测根因不是 macOS 有问题，而是**解码器可用性不同**：
+//     · Linux 那台机器装了 ffmpeg → 24bit/48kHz 的原曲走 ffmpeg，一切正常；
+//     · macOS 默认**没有** ffmpeg → 直接退到 jflac → jflac 1.5.2 对 24bit/48kHz 死循环
+//       → 子进程也卡死 → 120 秒后报"这个 FLAC 解不了"（把"缺解码器"说成了"文件坏"）。
+//   macOS 自带的 afconvert（CoreAudio）**认得 FLAC**，实测同一个文件 0.36 秒解完
+//   （9654085 帧 / 48kHz / 立体声，与源完全一致），所以它就是 macOS 上的 ffmpeg 替身 ——
+//   而且不需要用户装任何东西。
+// 【为什么放在 ffmpeg 之后】ffmpeg 是本工程已经实测过的路径（结果最可预期）；
+//   afconvert 是"没装 ffmpeg 时也能用"的兜底。装了 ffmpeg 的 macOS 用户行为不变。
+// 【其它系统】PATH 里找不到就是 null（Windows/Linux 上没有这个工具），自然跳过这一层。
+// ============================================================
+private fun findAfconvert(): File? = findInPath(listOf("afconvert"))
+
+/** 在 PATH 的每个目录里找这几个可执行文件名（找不到返回 null） */
+private fun findInPath(names: List<String>): File? {
     val path = System.getenv("PATH") ?: return null
     for (dir in path.split(File.pathSeparator)) {
         if (dir.isBlank()) continue
@@ -260,6 +281,48 @@ private fun findFfmpeg(): File? {
         }
     }
     return null
+}
+
+// ============================================================
+// 【decodeViaAfconvert】macOS：afconvert 转成 16bit WAV，再走"WAV 原生读"那条已验证的路
+//
+// 为什么转 WAV 而不是要裸 PCM：afconvert 只能写容器格式（WAVE/AIFF/CAF），没有 raw PCM 输出。
+// 转成 WAV 反而更省事：WAV 是 AudioSystem **原生**支持的（PCM 直读，完全不经过 jflac 的
+// FLACDecoder），所以后面直接复用 loadAudio 里那套"读流 → 统一归一成 16bit"的成熟逻辑，
+// 一行解包代码都不用重写，位深/采样率口径也天然和别的路径一致。
+//   · `-d LEI16` = 16bit 小端整数（与 decodeViaFfmpeg 的 s16le 口径一致）；
+//     不写采样率 → 跟源保持一致（实测 48kHz 原样保留）。
+//   · 超时同样 120 秒强杀，绝不无限等。
+// ★ 返回时 file 字段必须是**原文件**：状态栏显示、导出 WAV 的落点都跟着它走，
+//   不能让它指向临时文件（那个文件用完就删了）。
+// ============================================================
+private fun decodeViaAfconvert(file: File, afconvert: File): LoadedAudio {
+    val outFile = File.createTempFile("tuner-decode", ".wav")
+    outFile.deleteOnExit()
+    try {
+        val pb = ProcessBuilder(
+            afconvert.absolutePath,
+            "-f", "WAVE",      // 容器：WAV
+            "-d", "LEI16",     // 数据格式：16bit 小端整数（采样率/声道跟源）
+            file.absolutePath,
+            outFile.absolutePath,
+        )
+        println("[FlacLoader] ffmpeg 不在 → macOS afconvert 解码：${file.name}")
+        val proc = pb.start()
+        if (!proc.waitFor(120, java.util.concurrent.TimeUnit.SECONDS)) {
+            proc.destroyForcibly()
+            throw AudioLoadException("afconvert 解码超时（120 秒）：${file.name}")
+        }
+        val err = proc.errorStream.readBytes().toString(Charsets.UTF_8)
+        if (proc.exitValue() != 0) {
+            throw AudioLoadException("afconvert 解码失败：${err.take(200)}")
+        }
+        // 复用 loadAudio 读 WAV（原生 PCM，不碰 jflac）；注意把 file 换回原文件
+        val decoded = loadAudio(outFile)
+        return LoadedAudio(file = file, format = decoded.format, frames = decoded.frames, pcm = decoded.pcm)
+    } finally {
+        outFile.delete()   // 【用完即删】长跑 app 反复加载不积累临时文件
+    }
 }
 
 /** ffmpeg 子进程解码：s16le 原始 PCM（与 FlacLoader 的"统一 16bit"口径一致） */
@@ -338,7 +401,12 @@ private fun decodeViaSubprocess(file: File): LoadedAudio {
     val proc = pb.start()
     if (!proc.waitFor(120, java.util.concurrent.TimeUnit.SECONDS)) {
         proc.destroyForcibly()
-        throw AudioLoadException("解码子进程也超时（120 秒），这个 FLAC 解不了")
+        // 【报错要说清"是缺解码器"而不是"文件坏"】这个文件本身没问题（ffmpeg/afconvert 都能解），
+        // 卡住的是 jflac 1.5.2 自己（24bit/48kHz 会死循环）。所以提示要给出可操作的办法。
+        throw AudioLoadException(
+            "这个 FLAC 用 jflac 解不了（24bit 大文件会死循环）：装个 ffmpeg 就能解" +
+                "（macOS 上会优先用系统自带的 afconvert，找不到它才会走到这里）"
+        )
     }
     val err = proc.errorStream.readBytes().toString(Charsets.UTF_8)
     if (proc.exitValue() != 0) {
