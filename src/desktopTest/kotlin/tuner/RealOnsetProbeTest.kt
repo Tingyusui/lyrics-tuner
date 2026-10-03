@@ -17,7 +17,7 @@ class RealOnsetProbeTest {
 
     @Test
     fun probeOnsets() {
-        val f = File("/home/atlantis/ylcsworkplace/四万秋中古汉语-f.flac")
+        val f = Constants.DEFAULT_AUDIO
         val audio = loadAudio(f)
         val sr = audio.format.sampleRate.toInt()
         val spec = Spectrogram.build(audio.pcm, audio.format.channels, sr)!!
@@ -38,7 +38,7 @@ class RealOnsetProbeTest {
     // 目的：确认 80% 阈值下后半段到底有没有起音（如果有，就是裁剪把它们丢了）
     @Test
     fun probeCoverage() {
-        val audio = loadAudio(File("/home/atlantis/ylcsworkplace/四万秋中古汉语-f.flac"))
+        val audio = loadAudio(Constants.DEFAULT_AUDIO)
         val sr = audio.format.sampleRate.toInt()
         val spec = Spectrogram.build(audio.pcm, audio.format.channels, sr)!!
         val durationSec = audio.frames * 1.0 / sr
@@ -72,7 +72,7 @@ class RealOnsetProbeTest {
     // 打印铺出来的第一个/最后一个字帧时间 —— 验证"第一个字帧必须在 22 秒附近"。
     @Test
     fun probeEndToEndCapture() {
-        val audio = loadAudio(File("/home/atlantis/ylcsworkplace/四万秋中古汉语-f.flac"))
+        val audio = loadAudio(Constants.DEFAULT_AUDIO)
         val peaks = tuner.audio.WaveformPeaks.build(audio.pcm, audio.format.channels)
         val s = tuner.app.TunerState().also { it.installAudio(audio, peaks) }
         val deadline = System.currentTimeMillis() + 60_000

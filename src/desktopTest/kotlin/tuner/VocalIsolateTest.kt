@@ -148,7 +148,7 @@ class VocalIsolateTest {
     // ============================================
     @Test
     fun modVocalIsolateSwitchesSpectrogram() {
-        val modDir = File("/home/atlantis/ylcsworkplace/lyrics-tuner/1201")
+        val modDir = TestMods.dirOrPlaceholder("1201")   // 相对查找（别写死机器路径）
         if (!modDir.isDirectory) { println("[纯人声·端到端] 本机没有 1201 MOD（跳过）"); return }
         val s = TunerState()
         s.openMod(modDir.absolutePath)

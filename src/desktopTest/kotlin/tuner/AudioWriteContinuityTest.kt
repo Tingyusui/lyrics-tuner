@@ -19,7 +19,7 @@ import tuner.audio.loadAudio
 
 class AudioWriteContinuityTest {
 
-    private val flac = File("/home/atlantis/ylcsworkplace/四万秋中古汉语-f.flac")
+    private val flac = Constants.DEFAULT_AUDIO   // 相对查找（别写死机器路径，见 Constants.DEFAULT_AUDIO）
 
     // ============================================
     // 【测试 1】从 0 播放：写出去的每一块必须从上一块的结尾接着写

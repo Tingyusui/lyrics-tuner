@@ -21,7 +21,7 @@ import tuner.app.TunerState
 import tuner.model.orderViolation
 class StateIntegrationTest {
 
-    private val audioPath = "/home/atlantis/ylcsworkplace/四万秋中古汉语-f.flac"
+    private val audioPath = Constants.DEFAULT_AUDIO.absolutePath   // 相对查找，别写死机器路径
 
     // 等某个条件成立（异步载入要等；超时直接失败，不要假通过）
     // 【默认 120 秒】整套测试串行跑时，有好几个测试都要解码同一个 180 秒的 FLAC，
@@ -413,7 +413,6 @@ class StateIntegrationTest {
         val appended = logFile.readText()
         assertTrue(appended.contains("测试用的假崩溃"), "第二次崩溃后，第一次的报告必须还在（追加写，不覆盖）")
         assertTrue(appended.contains("第二次崩溃"), "第二次的报告也要写进去")
-
         val summary = tuner.app.CrashGuard.lastCrash
         assertNotNull(summary, "应留下给状态栏显示的摘要")
         assertTrue(summary!!.contains("IllegalStateException"), "摘要应含异常类型：$summary")
@@ -425,6 +424,7 @@ class StateIntegrationTest {
         // 却被 tick() 写进了"⚠ IllegalStateException: 第二次崩溃"）
         tuner.app.CrashGuard.clearReportedCrash()
     }
+
     // ================================================================
     // 以下 4 个测试盯的是【顺序不变式】：
     // 用户原话："全部字帧一定是任何时候都是按时序从前到后依次对应歌词的一段前缀的，

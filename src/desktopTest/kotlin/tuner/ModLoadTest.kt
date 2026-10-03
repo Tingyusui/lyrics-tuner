@@ -27,8 +27,10 @@ import tuner.lyrics.RhymeLyricsParser
 class ModLoadTest {
 
     // 用户下载的真实 MOD（工作目录形态）；不在时整组测试跳过（不红）
-    private val modDir = File("/home/atlantis/ylcsworkplace/lyrics-tuner/1201")
-    private fun assumeMod() { if (!modDir.isDirectory) println("[MOD] 本机没有 1201 MOD（跳过该测试）") }
+    // ★ 走 TestMods 的相对查找，**不许再写死某台机器的绝对路径**：
+    //   写死的代价实测过 —— macOS 上这组测试一直静默跳过，于是"24bit 原曲解不了"
+    //   （没装 ffmpeg → 退到死循环的 jflac）这个真 bug 迟迟没被发现。
+    private val modDir: File = TestMods.dirOrPlaceholder("1201")
     private fun hasMod(): Boolean = modDir.isDirectory
 
     // ============================================
@@ -189,13 +191,14 @@ class ModLoadTest {
     private fun abs(v: Double) = kotlin.math.abs(v)
 
 // ============================================
-// 【五】★ 1252《眉南边》端到端：缺 animation 也能加载、24bit 原曲走 ffmpeg 解码
+// 【五】★ 1252《眉南边》端到端：缺 animation 也能加载、24bit 原曲必须能解码
 // （用户报障"1252 加载不出来"—— 根因是 jflac 1.5.2 对这个 FLAC 死循环，
-//   与缺 animation.rachelres 无关；现在 FLAC 一律 ffmpeg 优先解码）
+//   与缺 animation.rachelres 无关；现在 FLAC 按 ffmpeg → macOS afconvert → jflac 子进程
+//   三级解码。这条用例就是"macOS 上 afconvert 那一级"的守护神：它红 = 用户在 mac 上装不了 MOD）
 // ============================================
 @Test
     fun mod1252LoadsWithoutAnimation() {
-    val dir = File("/home/atlantis/ylcsworkplace/lyrics-tuner/1252")
+    val dir = TestMods.dirOrPlaceholder("1252")
     if (!dir.isDirectory) { println("[1252] 本机没有 1252 MOD（跳过）"); return }
     val s = TunerState()
     s.openMod(dir.absolutePath)
@@ -206,7 +209,7 @@ class ModLoadTest {
     }
     println("[1252] ${s.statusMessage}")
     assertTrue(s.statusMessage.contains("已加载 MOD"), "★ 缺 animation 的 MOD 也要能加载：${s.statusMessage}")
-    val audio = assertNotNull(s.audio, "原曲应装进状态（ffmpeg 解码）")
+    val audio = assertNotNull(s.audio, "原曲应装进状态（ffmpeg 或 macOS 的 afconvert 解码）")
     assertEquals(48000f, audio.format.sampleRate, "1252 原曲是 48kHz")
     println("[1252] 原曲 ${audio.frames} 帧 @ ${audio.format.sampleRate}Hz ${audio.format.channels} 声道")
     assertTrue(audio.frames > audio.format.sampleRate * 60, "原曲应超过 1 分钟")

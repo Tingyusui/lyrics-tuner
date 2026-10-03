@@ -27,8 +27,9 @@ import tuner.audio.loadAudio
 // ============================================
 class AudioIntegrationTest {
 
-    // 工程默认素材（Constants.DEFAULT_AUDIO 指向同一个文件）
-    private val flacFile = File("/home/atlantis/ylcsworkplace/四万秋中古汉语-f.flac")
+    // 工程默认素材：走 Constants.DEFAULT_AUDIO 的相对查找（工作目录上溯 + 用户主目录常见位置）。
+    // ★ 不许写死 /home/atlantis/... —— 换台机器就整套测试找不到素材（踩过）
+    private val flacFile = Constants.DEFAULT_AUDIO
 
     // ============================================
     // 【测试 0】并发解码不许卡死（跑在测试 1 之前，因为它是最基础的健壮性）
