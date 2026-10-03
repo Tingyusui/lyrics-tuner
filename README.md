@@ -164,10 +164,15 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 > ⚠️ 这是**分支 `feat/macos-native-ui` 的实验**；master 上三平台统一用框架默认标题栏
 > （用户 2026-10-04 的决定：与 ylcs 主程序保持统一）。要合回 master 前先问清楚要不要打破统一。
 >
-> **为什么是自绘而不是系统原生按钮**：Rachel 的 `PlatformApplication.desktop.kt` 把
-> `undecorated = true, transparent = true` 写死了（上游 main 也只是换成新 API
-> `WindowDecoration.Undecorated()`，语义没变），所以拿不到 macOS 原生交通灯。
-> 本分支里另有一次"真原生"的可行性验证（见 `docs/macos-native-window.md`）。
+> **为什么默认是自绘**：Rachel 把 `undecorated = true, transparent = true` 写死在
+> `PlatformApplication.desktop.kt` 里（上游 main 也只是换成新 API `WindowDecoration.Undecorated()`），
+> 框架给的窗口天生没有系统标题栏。
+>
+> ✅ **但"真原生"这条路本分支已经验证走通了**：不改上游 —— **自己建一个窗口**
+> （`WindowDecoration.SystemDefault`），内容仍包在 Rachel 的 `ComposedLayout` 里。
+> 硬证据是启动日志里的 `window.isUndecorated = false`（有装饰 = 系统标题栏真的在）。
+> 想亲眼看：`./run.sh -Ptuner.nativeDecoration=true`。代价与差距清单（托盘/深链/收尾/标题栏高度）
+> 见 **`docs/macos-native-window.md`**；默认关闭，等那些差距处理完再决定要不要转正。
 
 **应用图标**：Dock 与标题栏用的是本工程的图标 —— **茶舍的角色立绘**为底（保留生态一致性）
 + 右下角**本工程特征的角标**：琥珀色"小房子"（就是字帧那个字形）里写着简谱 `1`，下面一道青色波形（音频）。

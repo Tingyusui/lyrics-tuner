@@ -138,7 +138,10 @@
   `undecorated = true, transparent = true` 写死在 `PlatformApplication.desktop.kt` 里
   （上游 main 也只是换成新 API `WindowDecoration.Undecorated()`），AWT/Compose 都没有
   "无边框窗口 + 原生红黄绿"的开关（JBR 的 `apple.awt.fullWindowContent` 只对有装饰的窗口生效）。
-  真原生的两条路（自己 new 一个窗口绕开框架 / 上游改一行）都写在 `docs/macos-native-window.md`。
+  ✅ **真原生已经验证走通**（不改上游）：自己建窗口（`WindowDecoration.SystemDefault`）+ 内容走
+  框架的 `ComposedLayout`，硬证据 `window.isUndecorated = false`；开关是
+  `-Ptuner.nativeDecoration=true`（默认关）。代价（托盘/深链/收尾/标题栏高度/实验 API）
+  见 `docs/macos-native-window.md`。另一条更"正统"的路是让上游把 `decoration` 开放成可覆写属性。
   ⚠️ 本分支是实验场；master 上三平台统一用框架默认栏（用户 2026-10-04 决定）。
 - **应用图标**：`Main.kt` 里 `override val icon = Res.drawable.app_icon`。**不覆写的话框架会给
   `Icons.ComposeMultiplatform`** —— 也就是标题栏和 Dock 上显示的是 Compose 官方 logo（改之前就是这样）。
