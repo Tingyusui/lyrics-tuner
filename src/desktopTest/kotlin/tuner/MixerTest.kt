@@ -117,7 +117,7 @@ class MixerTest {
     // 【测试 2】钢琴（MIDI）音量/静音：CC7 + 通道静音（MIDI 标准）
     // ============================================
     @Test
-    fun midiVolumeAndMuteUseStandardMidiControls() {
+    fun pianoVolumeAndMuteUseStandardMidiControls() {
         val s = state()
         try {
             val synth = s.noteSynth
@@ -143,7 +143,7 @@ class MixerTest {
             synth.previewOn(60)
             synth.previewOn(64)
             // 挂起的音符表应该为空（静音时根本不发 noteOn）
-            println("[混音] 静音时按试听键：available=${synth.available} midiMuted=${synth.muted}")
+            println("[混音] 静音时按试听键：available=${synth.available} pianoMuted=${synth.muted}")
             synth.setMuted(false)
 
             // ④ 非法音高也不崩
@@ -159,22 +159,22 @@ class MixerTest {
     // 【测试 3】两条线互相独立：静音伴奏不影响钢琴，反之亦然
     // ============================================
     @Test
-    fun audioAndMidiLinesAreIndependent() {
+    fun audioAndPianoLinesAreIndependent() {
         val s = state()
         try {
             val player = s.player ?: throw AssertionError("应有播放器")
             // 静音伴奏 → 钢琴的静音状态不变
             s.setAudioMuted(true)
-            assertFalse(s.midiMuted, "静音伴奏不该动钢琴的静音")
+            assertFalse(s.pianoMuted, "静音伴奏不该动钢琴的静音")
             assertEquals(true, player.muted, "播放器要跟着静音")
             // 静音钢琴 → 伴奏的静音状态不变
-            s.setMidiMuted(true)
+            s.setPianoMuted(true)
             assertTrue(s.audioMuted, "伴奏的静音不该被动过")
             assertEquals(true, player.muted, "伴奏还是静音的")
             // 恢复钢琴 → 伴奏还是静音
-            s.setMidiMuted(false)
+            s.setPianoMuted(false)
             assertTrue(s.audioMuted, "伴奏静音应该保持")
-            assertEquals(false, s.midiMuted, "钢琴已恢复")
+            assertEquals(false, s.pianoMuted, "钢琴已恢复")
             // 恢复伴奏
             s.setAudioMuted(false)
             assertEquals(false, player.muted)
@@ -194,16 +194,16 @@ class MixerTest {
         try {
             s.setAudioVolume(0.3f)
             s.setAudioMuted(true)
-            s.setMidiVolume(0.4f)
-            s.setMidiMuted(true)
+            s.setPianoVolume(0.4f)
+            s.setPianoMuted(true)
 
             // 换一次音频（重新 installAudio = openAudio 解码完的那一步）
             s.installAudio(TestAudio.loaded, TestAudio.peaks)
 
             assertEquals(0.3f, s.audioVolume, "音量要继承下来")
             assertEquals(true, s.audioMuted, "静音要继承下来")
-            assertEquals(0.4f, s.midiVolume, "钢琴音量要继承下来")
-            assertEquals(true, s.midiMuted, "钢琴静音要继承下来")
+            assertEquals(0.4f, s.pianoVolume, "钢琴音量要继承下来")
+            assertEquals(true, s.pianoMuted, "钢琴静音要继承下来")
             val player = assertNotNull(s.player, "换完音频要有新播放器")
             assertEquals(true, player.muted, "★ 新播放器必须继承静音（不然换歌静音就丢了）")
             assertEquals(0.3f, player.volume, "新播放器的音量也要继承")
@@ -232,12 +232,12 @@ class MixerTest {
                     else -> Float.NEGATIVE_INFINITY
                 }
                 s.setAudioVolume(v)
-                s.setMidiVolume(v)
+                s.setPianoVolume(v)
                 s.setAudioMuted(rnd.nextBoolean())
-                s.setMidiMuted(rnd.nextBoolean())
+                s.setPianoMuted(rnd.nextBoolean())
                 // 音量必须始终落在 [0,1]；静音必须是合法布尔
                 assertTrue(s.audioVolume in 0f..1f, "伴奏音量越界了：${s.audioVolume}")
-                assertTrue(s.midiVolume in 0f..1f, "钢琴音量越界了：${s.midiVolume}")
+                assertTrue(s.pianoVolume in 0f..1f, "钢琴音量越界了：${s.pianoVolume}")
             }
             // 渲染一个块确认没有 NaN/垃圾字节混出去
             player.setVolume(1.0f); player.setMuted(false)
@@ -257,11 +257,11 @@ class MixerTest {
     // 断言 noteOnCount 增长（= 触发链路是通的）。
     // ============================================
     @Test
-    fun playbackActuallyTriggersMidiNotes() {
+    fun playbackTriggersRealtimePianoVoices() {
         val s = state()
         try {
             val synth = s.noteSynth
-            if (!synth.available) { println("[MIDI] 无合成器，跳过"); return }
+            if (!synth.available) { println("[钢琴] 无合成器，跳过"); return }
             // 【为什么关掉烘焙】钢琴现在默认会离线渲成 PCM 混进伴奏流（采样级同步，见 PianoTrackTest）。
             // 这条测试专门验证【实时 MIDI 兜底】那条路（渲染没就绪/本机不支持时走它），
             // 所以要显式关掉烘焙，否则合成器根本不会被触发（声音已经烘进音频流了）。
@@ -292,7 +292,7 @@ class MixerTest {
             s.playPause()                            // 停
 
             val after = synth.noteOnCount
-            println("[MIDI] noteOn 次数：$before → $after（槽区间 ${slot.startFrame}~${slot.endFrame}）")
+            println("[钢琴] noteOn 次数：$before → $after（槽区间 ${slot.startFrame}~${slot.endFrame}）")
             assertTrue(after > before, "★ 播放线扫过有简谱的槽时必须触发琴声（noteOnCount 没涨）—— 这就是「钢琴没声」的那条链路")
         } finally {
             if (s.isPlaying) s.playPause()

@@ -65,7 +65,7 @@ class RobustnessTest {
 
         // ⑤ 混音两条线的状态必须合法（音量 0~1、静音是布尔）
         if (s.audioVolume < 0f || s.audioVolume > 1f) return "伴奏音量越界：${s.audioVolume}"
-        if (s.midiVolume < 0f || s.midiVolume > 1f) return "钢琴音量越界：${s.midiVolume}"
+        if (s.pianoVolume < 0f || s.pianoVolume > 1f) return "钢琴音量越界：${s.pianoVolume}"
         return null
     }
 
@@ -136,14 +136,14 @@ class RobustnessTest {
                         s.setAudioVolume(v)
                         s.setAudioMuted(rnd.nextBoolean())
                     }
-                    else -> "setMidiVolume/setMidiMuted + applyLyrics(随机)".also {
+                    else -> "setPianoVolume/setPianoMuted + applyLyrics(随机)".also {
                         val v = when (rnd.nextInt(0, 3)) {
                             0 -> rnd.nextFloat()
                             1 -> rnd.nextFloat() * 100
                             else -> Float.POSITIVE_INFINITY
                         }
-                        s.setMidiVolume(v)
-                        s.setMidiMuted(rnd.nextBoolean())
+                        s.setPianoVolume(v)
+                        s.setPianoMuted(rnd.nextBoolean())
                         val n = rnd.nextInt(0, 14)
                         s.applyLyrics("啊".repeat(n))       // 长度 0~13 的歌词（字帧不动）
                     }

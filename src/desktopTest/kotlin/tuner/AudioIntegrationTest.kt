@@ -212,12 +212,13 @@ class AudioIntegrationTest {
     // 少了那个参数，这里会抛 SecurityException 导致 available=false
     // ============================================
     @Test
-    fun noteSynthOpensWithoutSecurityException() {
+    fun pianoAuditionLineOpensWithoutSpecialJvmFlags() {
         val synth = NoteSynth()
 
-        // ① 不抛异常就算过一半（构造器内部已 catch，但 prefs 坑会导致 available=false）
-        //    有 soundbank 的 JDK 上应为 true；真没有 soundbank 也不该崩，只是降级
-        println("[MIDI] 合成器可用=${synth.available}，延迟补偿=${synth.latencyMs}ms")
+        // ① 不抛异常就算过一半（构造器内部已 catch）。2026-10-04 起不再走 MIDI/Gervill：
+        //    输出线是自己开的（SourceDataLine），不再有 java.util.prefs 那个坑，
+        //    也不再需要 -Djava.util.prefs.userRoot / --add-exports 之类的参数。
+        println("[钢琴] 试听输出线可用=${synth.available}，延迟补偿=${synth.latencyMs}ms（纯 Kotlin 合成，不需要任何 JVM 参数）")
 
         // ② 无论可用与否，这些调用都不许抛异常（界面上播放线每 16ms 都会调一次）
         synth.update(0L, emptyList())
@@ -225,7 +226,38 @@ class AudioIntegrationTest {
         synth.update(2000L, emptyList())
         synth.allOff()
 
-        // ③ 有效音高列表也能正常走一遍（不崩即通过）
+        // ③ 试听：应声部数 +1，计数 +1（这条是"自己写的混音器真的起了声部"的行为证据）
+        val before = synth.noteOnCount
+        synth.previewOn(60)
+        if (synth.available) {
+            assertTrue(synth.noteOnCount > before, "试听一声应当记一次起音（noteOnCount 要涨）")
+            assertEquals(60, synth.lastNoteOnPitch, "记下来的音高应该是刚试听的那个")
+            assertTrue(synth.activeVoiceCount() >= 1, "试听时有声部在响")
+        }
+        synth.previewOff(60)
+
+        // ④ 静音时干脆不响（不占声部、不涨计数）—— 与旧 MIDI 实现同一语义
+        synth.setMuted(true)
+        val mutedBefore = synth.noteOnCount
+        synth.previewOn(64)
+        if (synth.available) {
+            assertEquals(mutedBefore, synth.noteOnCount, "静音时按试听键不该起声部")
+        }
+        synth.setMuted(false)
+
+        // ⑤ 播放线扫过音符：进入区间起声部、离开收声部（实时兜底那条路）
+        val realtimeBefore = synth.noteOnCount
+        synth.update(1000L, listOf(60 to 0L..2000L))
+        if (synth.available) assertTrue(synth.noteOnCount > realtimeBefore, "播放线进入音符区间应起声部")
+        synth.update(5000L, emptyList())
+        synth.allOff()
+
+        // ⑥ 非法音高/越界值都不许崩
+        synth.previewOn(-1)
+        synth.previewOn(999)
+        synth.setVolume(Float.NaN)
+        synth.setVolume(-3f)
+        synth.close()
         assertNotNull(synth, "NoteSynth 实例不应为 null")
     }
 }
