@@ -108,27 +108,28 @@ class TunerState {
     // 【加载中】解码 300ms 期间给个提示（外部也能置位：打开文件对话框时）
     var isLoading by mutableStateOf(false)   // 解码中标志（状态栏尾部显示"处理中…"）
 
-    // 【试听】MIDI 合成器（打不开会自动降级）
-    val noteSynth = NoteSynth()   // MIDI 试听（打不开会自动降级，不影响其他功能）
+    // 【试听】纯 Kotlin 钢琴合成器（波形自己算 + 自己开一条输出线；见 audio/NoteSynth.kt）
+    // 2026-10-04 起不再是 MIDI/Gervill：不写 java.util.prefs、不需要任何 JVM 参数
+    val noteSynth = NoteSynth()   // 试听与"烘轨没就绪时的实时兜底"（开不了线会自动降级，不影响其他功能）
 
     // ============================================
     // 【混音】用户要求："钢琴和字帧分别的音量调节，还能分开控制静音"
     // 两条独立的线：
     //   audioVolume / audioMuted = 字帧/伴奏（AudioPlayer 的输出线，走"缩放采样值"）
-    //   midiVolume  / midiMuted  = 钢琴试听（NoteSynth 的 CC7/通道静音，走 MIDI 标准）
+    //   pianoVolume / pianoMuted = 钢琴（试听那条线与烘焙轨**共用**同一个音量）
     // 【跨平台】两条线都刻意避开了系统混音器的 MASTER_GAIN：
-    //   那个在 Windows/macOS/Linux 上支持参差不齐（有的直接抛异常）；
-    //   "乘采样系数"和"MIDI 标准控制器"在哪都一样。
+    //   那个在 Windows/macOS/Linux 上支持参差不齐（有的直接抛异常）；现在两条线都是
+    //   "混音时乘一个系数"——字节级可控、平台无关（不再需要 MIDI 的 CC7/通道静音）。
     // ============================================
     // @JvmName 加在 setter 上：避开和下面 fun setXxx() 的 JVM 签名冲突（同 TunerState 里 speed 的做法）
     var audioVolume by mutableStateOf(1.0f)   // 字帧/伴奏音量 0~1
         @JvmName("audioVolumeProperty") private set
     var audioMuted by mutableStateOf(false)   // 字帧/伴奏静音
         @JvmName("audioMutedProperty") private set
-    var midiVolume by mutableStateOf(1.0f)    // 钢琴试听音量 0~1（软合成本身电平低，默认别打折）
-        @JvmName("midiVolumeProperty") private set
-    var midiMuted by mutableStateOf(false)    // 钢琴试听静音
-        @JvmName("midiMutedProperty") private set
+    var pianoVolume by mutableStateOf(1.0f)    // 钢琴音量 0~1（默认拉满：试听和烘焙轨共用）
+        @JvmName("pianoVolumeProperty") private set
+    var pianoMuted by mutableStateOf(false)    // 钢琴静音
+        @JvmName("pianoMutedProperty") private set
 
     // 【设字帧/伴奏音量】同步给播放器（写线程每次写块都读最新值，实时生效）
     fun setAudioVolume(v: Float) {
@@ -144,18 +145,18 @@ class TunerState {
         statusMessage = if (m) "伴奏已静音（字帧/伴奏不出声，播放/打轴照常）" else "伴奏已恢复声音"
     }
 
-    // 【设钢琴音量】同步给合成器（CC7，实时生效）
-    fun setMidiVolume(v: Float) {
-        midiVolume = if (v.isNaN() || v.isInfinite()) midiVolume else v.coerceIn(0f, 1f)
-        noteSynth.setVolume(midiVolume)          // 实时兜底那条路（Gervill CC7）
-        player?.setPianoVolume(midiVolume)       // 烘焙轨这条路（混音时乘系数）—— 两条路音量一致
-        statusMessage = "钢琴音量 → ${"%d%%".format((midiVolume * 100).toInt())}${if (midiMuted) "（已静音）" else ""}"
+    // 【设钢琴音量】两条路一起设：试听那条线（NoteSynth 混音系数）+ 烘焙轨那条线（AudioPlayer 混音系数）
+    fun setPianoVolume(v: Float) {
+        pianoVolume = if (v.isNaN() || v.isInfinite()) pianoVolume else v.coerceIn(0f, 1f)
+        noteSynth.setVolume(pianoVolume)          // 试听/实时兜底那条路（自己混音时乘系数）
+        player?.setPianoVolume(pianoVolume)       // 烘焙轨这条路（混音时乘系数）—— 两条路音量一致
+        statusMessage = "钢琴音量 → ${"%d%%".format((pianoVolume * 100).toInt())}${if (pianoMuted) "（已静音）" else ""}"
     }
 
-    // 【设钢琴静音】true = 钢琴整条通道静音（试听/播放里的琴声都不响）
-    fun setMidiMuted(m: Boolean) {
-        midiMuted = m
-        noteSynth.setMuted(m)                    // 实时兜底：Gervill 通道静音
+    // 【设钢琴静音】true = 钢琴整体静音（试听与烘焙轨都不响）
+    fun setPianoMuted(m: Boolean) {
+        pianoMuted = m
+        noteSynth.setMuted(m)                    // 实时兜底那条线：混音时乘 0
         player?.setPianoMuted(m)                 // 烘焙轨：混音时乘 0
         statusMessage = if (m) "钢琴已静音（试听/播放的琴声不响，伴奏照常）" else "钢琴已恢复声音"
     }
@@ -307,8 +308,8 @@ class TunerState {
     // 【同步初始值】把音量/静音的初值发给合成器（两边口径一致；合成器可能打不开，忽略即可）
     init {
         runCatching {
-            noteSynth.setVolume(midiVolume)
-            noteSynth.setMuted(midiMuted)
+            noteSynth.setVolume(pianoVolume)
+            noteSynth.setMuted(pianoMuted)
         }
     }
 
@@ -1409,31 +1410,30 @@ class TunerState {
         timeline.setStart(target.coerceAtLeast(0L), width)
     }
 
-    /** 是否允许烘焙钢琴轨（关掉就一直走实时 MIDI —— 测试里用来单独验证兜底那条路） */
+    /** 是否允许烘焙钢琴轨（关掉就一直走"实时合成兜底"那条路 —— 测试里用来单独验证它） */
     var pianoBakeEnabled: Boolean
         get() = piano.bakeEnabled
         set(value) { piano.bakeEnabled = value }
 
     init {
-        // 【开机自检】把"本机能不能离线烘轨"打到日志里。
-        // 排查"钢琴轨怎么显示实时"时，第一眼就该看这一行：
-        // 不可用通常是 JVM 少了 --add-exports=java.desktop/com.sun.media.sound=ALL-UNNAMED。
-        println("[钢琴轨] 离线渲染可用 = ${PianoRenderer.available} · 方式 = ${PianoRenderer.mode()}" +
-            "（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）")
+        // 【开机自检】把"钢琴轨用什么方式发声"打到日志里。
+        // 2026-10-04 起是纯 Kotlin 合成器：永远可用、不需要任何 JVM 参数
+        //（老日志里那种"进程内 / 子 JVM"的区分、以及 --add-exports 的排障，都成为历史了）
+        println("[钢琴轨] 离线渲染可用 = ${PianoRenderer.available} · 方式 = ${PianoRenderer.mode()}")
     }
     var position by mutableStateOf(0L)   // 当前播放位置（显示用；来源 = 播放器时钟）
         private set
 
     // ============================================
-    // 【MIDI 驱动】把"当前时刻应该响的音"算出来给合成器
+    // 【实时合成驱动】把"当前时刻应该响的音"算出来交给 NoteSynth（自己合成 + 自己混音）
     // 每个已放置字帧的每个音符块：显示音高 = pitch + 变调（关键帧轨）
-    // 提前触发量 = 合成器延迟（latencyMs 换算成帧）
+    // 提前触发量 = 输出线延迟（latencyMs 换算成帧）
     // ============================================
-    private fun driveSynth(posFrames: Long) {   // 把"当前时刻应该响的音"算出来给 MIDI 合成器
+    private fun driveSynth(posFrames: Long) {   // 把"当前时刻应该响的音"算出来交给实时合成那条路
         // ============================================
-        // 【烘焙好了就别再实时触发】钢琴轨一旦渲好，声音已经和伴奏混在同一条流里了；
-        // 这时如果还让 Gervill 实时发一遍，就会听到两遍（而且一遍是准的、一遍是偏的）。
-        // 反过来：钢琴轨还没渲好（刚编辑完/渲染中）就走这条路兜底 —— 功能不残，只是同步差一点。
+        // 【烘好了就别再实时触发】钢琴轨一旦渲好，声音已经和伴奏混在同一条流里了；
+        // 这时如果还让 NoteSynth 实时发一遍，就会听到两遍（一遍准、一遍偏）。
+        // 反过来：钢琴轨还没渲好（刚编辑完 / 渲染中）就走这条路兜底 —— 功能不残，只是同步差一点。
         // ============================================
         if (player?.hasPianoTrack == true) return
         val sr = project.sampleRate
@@ -1972,7 +1972,7 @@ class TunerState {
             val ch = a.format.channels
             val frames = minOf(project.totalFrames, a.frames).toInt()
             val vol = if (audioMuted) 0f else audioVolume
-            val pvol = if (midiMuted) 0f else midiVolume
+            val pvol = if (pianoMuted) 0f else pianoVolume
             val mixed = ShortArray(frames * ch)
             for (i in 0 until frames) {
                 val p = if (i < pcm.size) pcm[i] * pvol else 0f

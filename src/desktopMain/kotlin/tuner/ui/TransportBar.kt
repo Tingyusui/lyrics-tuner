@@ -364,8 +364,8 @@ fun MixerStrip(state: TunerState, modifier: Modifier = Modifier) {   // 混音�
         // 【钢琴（MIDI）线】滑块 0~100% + 静音键
         Text("🎹", color = Palette.iconFg, fontSize = Font.body)
         Slider(
-            value = state.midiVolume,
-            onValueChange = { state.setMidiVolume(it) },
+            value = state.pianoVolume,
+            onValueChange = { state.setPianoVolume(it) },
             onValueChangeFinished = { },
             modifier = Modifier.width(Font.scaled(56)),
             trackColor = Palette.laneBorder,
@@ -374,9 +374,9 @@ fun MixerStrip(state: TunerState, modifier: Modifier = Modifier) {   // 混音�
         )
         // 【静音键】点一下切换；静音时高亮，一眼看出"这条线没声"
         ToolChip(
-            text = if (state.midiMuted) "静音" else "响",
-            selected = state.midiMuted,
-            onClick = { state.setMidiMuted(!state.midiMuted) },
+            text = if (state.pianoMuted) "静音" else "响",
+            selected = state.pianoMuted,
+            onClick = { state.setPianoMuted(!state.pianoMuted) },
         )
 
         Box(Modifier.width(Font.scaled(8)))   // 两条线之间隔开

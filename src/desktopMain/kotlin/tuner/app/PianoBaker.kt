@@ -153,7 +153,7 @@ class PianoBaker(private val host: TunerState) {
     /** 手动触发一次渲染（界面上"钢琴轨"那个按钮）：跳过去抖，立刻重渲 */
     fun renderNow() {
         if (!PianoRenderer.available) {
-            host.postStatus("本机不支持离线渲染（需要 JDK 的 Gervill 拉模式），继续用实时 MIDI")
+            host.postStatus("离线渲染暂不可用，先用实时合成（正常不该走到这里：纯 Kotlin 合成器永远可用）")
             state = TunerState.PianoState.UNSUPPORTED
             return
         }
@@ -189,7 +189,7 @@ class PianoBaker(private val host: TunerState) {
     /** 把渲染好的钢琴轨装进播放器，并把当前音量/静音同步过去 */
     private fun configurePianoMix(pcm: ShortArray) {
         host.player?.setPianoTrack(pcm)
-        host.player?.setPianoVolume(host.midiVolume)
-        host.player?.setPianoMuted(host.midiMuted)
+        host.player?.setPianoVolume(host.pianoVolume)
+        host.player?.setPianoMuted(host.pianoMuted)
     }
 }
