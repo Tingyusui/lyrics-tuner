@@ -52,6 +52,11 @@ class SmokeTest {
 
     private fun state(): TunerState = TestAudio.state()
 
+    // 【钢琴那几条冒烟项专用的 state】不依赖那个 400MB 的真实素材（见 TestAudio.syntheticState）：
+    // 钢琴冒烟验的是"烘轨/失效重渲/导出"这条链路，跟音频里是什么歌无关 ——
+    // 用合成音频才能在任何机器上把 S18~S21 真正跑起来（以前没素材就整组跳过）。
+    private fun pianoState(): TunerState = TestAudio.syntheticState()
+
     // 【造键盘事件】桌面端 Compose 的 KeyEvent 要用它自己的工厂函数造（标了内部 API）
     @OptIn(InternalComposeUiApi::class)
     // 【主修饰键】macOS = ⌘ / Win-Linux = Ctrl —— 统一走 TestModifiers（不许再硬编 isCtrlPressed，
@@ -659,7 +664,7 @@ class SmokeTest {
             println("[冒烟] ⚠ S18 本机不支持离线渲染（缺 --add-exports），已自动回退实时 MIDI")
             return
         }
-        val s = state()
+        val s = pianoState()
         try {
             s.applyLyrics("同步")
             s.placeCharAt(ms(1000))                      // 1s 处一个音
@@ -696,7 +701,7 @@ class SmokeTest {
     // ============================================================
     @Test
     fun test19_一键渲染导出WAV() {
-        val s = state()
+        val s = pianoState()
         var f: java.io.File? = null
         try {
             s.applyLyrics("导出")
@@ -725,7 +730,7 @@ class SmokeTest {
     // ============================================================
     @Test
     fun test20_纯Kotlin钢琴渲染() {
-        val s = state()
+        val s = pianoState()
         try {
             s.applyLyrics("纯Kotlin")
             s.placeCharAt(ms(1000))
@@ -752,7 +757,7 @@ class SmokeTest {
     // ============================================================
     @Test
     fun test21_播放中编辑自动暂停() {
-        val s = state()
+        val s = pianoState()
         try {
             s.applyLyrics("一二三")
             s.placeCharAt(ms(2000))
