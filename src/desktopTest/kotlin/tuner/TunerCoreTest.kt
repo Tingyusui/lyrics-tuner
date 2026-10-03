@@ -363,4 +363,53 @@ class TunerCoreTest {
         assertEquals(emptyList(), offenders, "主源码里不许出现写死的绝对路径（否则换系统就崩）")
     }
 
+    // ============================================================
+    // 【MOD 收容目录的查找】用户 2026-10-03 提了一句"对了，rongjin/Mods 里有 mod"——
+    // 于是"加载 MOD"的文件对话框要能直接落在收容目录上（见 Constants.findModRoot）。
+    //
+    // 这条测试**不依赖开发机的家目录**：造两个临时目录就能把所有分支走完
+    // （同一条教训：测试里写死机器路径 → 换台机器整组静默跳过）。
+    // ============================================================
+    @Test
+    fun findModRootLooksInHomeThenWorkingDir() {
+        val tmp = java.nio.file.Files.createTempDirectory("tuner-modroot").toFile()
+        try {
+            val home = java.io.File(tmp, "home").apply { mkdirs() }   // 假装是用户主目录
+            val cwd = java.io.File(tmp, "proj").apply { mkdirs() }    // 假装是工作目录
+
+            // ① 两边都没有 → null（对话框退回 Swing 默认位置，不硬编一个不存在的路径）
+            assertEquals(null, Constants.findModRoot(home, cwd), "都没有 Mods 目录时应返回 null")
+
+            // ② 家目录有 Mods（macOS 的惯例写法）→ 找到它
+            val homeMods = java.io.File(home, "Mods").apply { mkdirs() }
+            assertEquals(homeMods, Constants.findModRoot(home, cwd), "应优先认家目录的 Mods")
+
+            // ③ 家目录只有小写 mods 也认（Linux 上的常见写法）
+            //  ★ 这里**不能直接比 File 对象**：macOS 默认是【大小写不敏感】文件系统，
+            //    Mods 和 mods 是同一个目录 —— 查找逻辑先试 "Mods" 就命中了，
+            //    返回的路径字符串是 Mods、测试期望的是 mods，两者指向同一个目录却"不相等"
+            //    （第一版就是这么红的：不是代码错，是断言太死）。
+            //    所以只断言"找到了、是目录、名字忽略大小写对得上、就在 home 下"。
+            homeMods.delete()
+            java.io.File(home, "mods").apply { mkdirs() }
+            val foundLower = Constants.findModRoot(home, cwd)
+            assertTrue(foundLower != null && foundLower.isDirectory, "小写 mods 也要认（实际 $foundLower）")
+            assertEquals(home, foundLower.parentFile, "找到的应是 home 下的那个目录")
+            assertTrue(foundLower.name.equals("mods", ignoreCase = true), "目录名应是 mods（实际 ${foundLower.name}）")
+
+            // ④ 家目录没有、工作目录有 → 用工作目录的
+            //    （Linux 老布局：1201/ 直接扔在工程目录里，所以工作目录也算候选）
+            java.io.File(home, "mods").delete()
+            val cwdMods = java.io.File(cwd, "Mods").apply { mkdirs() }
+            assertEquals(cwdMods, Constants.findModRoot(home, cwd), "工作目录的 Mods 也要认")
+
+            // ⑤ 真机不变量：找到的目录必须真的存在（拿当前环境问一次）
+            val real = Constants.findModRoot()
+            println("[MOD] 真机查找 MOD 收容目录 = $real")
+            assertTrue(real == null || real.isDirectory, "找到的 MOD 收容目录必须真实存在：$real")
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
+
 }

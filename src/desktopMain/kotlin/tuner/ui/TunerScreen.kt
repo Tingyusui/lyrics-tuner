@@ -61,9 +61,12 @@ import tuner.Constants
 import tuner.app.handleKeyEvent
 import tuner.app.TunerState
 
-// 借 Swing 文件对话框（打开音频）
+// 借 Swing 文件对话框（打开音频 / 加载 MOD）
 import javax.swing.JFileChooser
 import javax.swing.filechooser.FileNameExtensionFilter
+
+// 借 File：MOD 对话框的起始目录要按"上次选过的父目录 / Constants.findModRoot()"来定
+import java.io.File
 
 // 借 UI 组件
 
@@ -133,16 +136,24 @@ fun TunerScreen(state: TunerState = remember { TunerState() }) {   // 主界面�
     }
 
     // 【加载 MOD】用户需求（2026-09-25）："我下了一个 mod 下来（文件夹 1201），直接加载 mod"。
-    // Swing 的 FOLDER 选择对话框（FILES_AND_DIRECTORIES）：选完回调 openMod（后台加载）。
+    // Swing 的 FOLDER 选择对话框（DIRECTORIES_ONLY）：选完回调 openMod（后台加载）。
+    // 【起始目录】用户 2026-10-03："对了，rongjin/Mods 里有 mod" —— MOD 都收在一个固定目录里，
+    // 所以对话框不再从"进程工作目录"开局：优先落到**上次选过的 MOD 的父目录**（一眼看到所有兄弟 MOD），
+    // 没选过就用 Constants.findModRoot()（家目录的 Mods/、工作目录的 Mods/）。
+    var lastModDir by remember { mutableStateOf<File?>(null) }   // 上次选中的 MOD 所在目录（跨多次加载记住）
     val onOpenMod: () -> Unit = {   // "加载 MOD"按钮的回调
         state.isLoading = true
         java.awt.EventQueue.invokeLater {            // Swing 对话框必须弹在 AWT 事件线程上
             val chooser = JFileChooser()
             chooser.fileSelectionMode = JFileChooser.DIRECTORIES_ONLY   // 只允许选文件夹（MOD 是工作目录形态）
             chooser.dialogTitle = "选择 MOD 工作目录（含 .rachelres 资源的文件夹）"
+            // 起始目录：上次的父目录 → Constants 找到的 MOD 根 → 都没有就交给 Swing 的默认行为
+            (lastModDir ?: Constants.findModRoot())?.let { if (it.isDirectory) chooser.currentDirectory = it }
             val result = chooser.showOpenDialog(null)
             state.isLoading = false
             if (result == JFileChooser.APPROVE_OPTION) {
+                // 记住"它的父目录"而不是它自己：下次打开能直接看到 1201 / 1252 这些兄弟目录
+                lastModDir = chooser.selectedFile.parentFile ?: chooser.selectedFile
                 state.openMod(chooser.selectedFile.absolutePath)   // 后台：伴奏 → LRC → 谱面预加载
             }
         }
