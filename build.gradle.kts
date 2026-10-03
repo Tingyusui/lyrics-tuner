@@ -54,6 +54,8 @@ val skikoArgs = buildList {
     // 【渲染后端】这台开发机是无显卡虚拟机，Skia 的 OpenGL 上下文偶尔创建失败 →
     // Linux 上默认软件渲染最稳；Windows/macOS 用系统默认（真机有硬件加速更好）。
     // 想强制指定：./run.sh -Pskiko.renderApi=SOFTWARE_FAST
+    // 【真原生装饰的实验开关】-Ptuner.nativeDecoration=true → 传给 JVM（macOS 分支实验用，见 app/NativeWindow.kt）
+    if (findProperty("tuner.nativeDecoration") == "true") add("-Dtuner.nativeDecoration=true")
     val renderApi = (findProperty("skiko.renderApi") as String?)
         ?: if (buildOs.isLinux) "SOFTWARE_FAST" else null
     if (renderApi != null) add("-Dskiko.renderApi=$renderApi")

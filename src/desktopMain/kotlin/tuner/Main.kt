@@ -210,6 +210,14 @@ fun main() {
     // 【第一件事】装崩溃兜底：任何线程的未捕获异常都写进 crash.log
     // （必须在建窗口之前装，否则启动阶段的异常照样没记录）
     tuner.app.CrashGuard.install()
+    // 【实验分支：macOS 真原生装饰】默认不走 —— 只有显式 -Dtuner.nativeDecoration=true 才启用。
+    // 走这条路时窗口由我们自己建（系统原生标题栏 + 真正的红黄绿），内容仍包在 Rachel 的主题里，
+    // 细节与差距清单见 app/NativeWindow.kt 的文件头。
+    if (Platform.contains(Platform.MacOS) && tuner.app.NATIVE_DECORATION_ENABLED) {
+        println("[启动] 走【真原生装饰】实验路径（WindowDecoration.SystemDefault）")
+        tuner.app.runWithNativeDecoration()
+        return
+    }
     // 【版本标记】这个项目最大的坑之一是"改了手势却以为没生效"：Compose Hot Reload
     // **不会**替换 pointerInput 里正在跑的手势协程，用户看到的还是旧行为（为这件事报障过三次）。
     // 所以启动时打一行带版本号的日志：确认自己跑的是不是新代码，看这一行最快。
