@@ -33,8 +33,10 @@ import androidx.compose.ui.unit.dp
 // 字号统一走 Font 表（见 Typography.kt），这里不再直接用 .sp
 import love.yinlin.compose.ui.text.Input
 import love.yinlin.compose.ui.text.InputState
+import love.yinlin.compose.ui.input.CheckBox
 import love.yinlin.compose.ui.text.Text
 import love.yinlin.compose.ui.input.PrimaryButton
+import tuner.app.Shortcuts
 import tuner.app.TunerState
 import tuner.model.formatTime
 
@@ -50,6 +52,11 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
     modifier: Modifier = Modifier,
     onImportLyrics: () -> Unit = {},           // 导入 .qrc / .lrc / 音游谱面（主界面给文件对话框）
     onOpenMod: () -> Unit = {},                // 加载 MOD 文件夹（伴奏/LRC/琴韵谱面一把载入）
+    // 【.rachel 工程文件】用户 2026-10-05："mod 文件夹只能导入，第一次一定要导出成 rachel 文件
+    // 后面才能面向 rachel 文件做保存" —— 所以这三个动作是分开的（打开 / 导出为 / 保存）
+    onOpenRachel: () -> Unit = {},             // 打开 .rachel（继续之前的工作）
+    onExportRachel: () -> Unit = {},           // 导出为 .rachel…（第一次必须走这里，也是"另存为"）
+    onSaveRachel: () -> Unit = {},             // 保存（⌘/Ctrl+S；写回当前 .rachel）
     onFocusChanged: (Boolean) -> Unit = {},   // 输入框焦点变化回调（默认空实现）
 ) {
     // ============================================
@@ -158,6 +165,39 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
             onClick = onOpenMod
         )
 
+        // ============================================
+        // 【工程文件 .rachel】一个按钮把"这首歌 + 我们的打轴结果"存成一个文件；
+        // 之后所有修改都保存到它上面（MOD 目录只是只读来源，绝不往里写）。
+        //   · 打开：继续之前的工作（音频与打轴数据都在文件里，自包含）
+        //   · 导出为：第一次必须走这一步；也是"另存为"
+        //   · 保存：⌘/Ctrl+S，写回当前文件（没导出过会提示先导出）
+        // ============================================
+        PrimaryButton(
+            text = "打开 .rachel 工程",
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onOpenRachel
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton(
+                text = "导出为 .rachel…",
+                modifier = Modifier.weight(1f),
+                onClick = onExportRachel
+            )
+            PrimaryButton(
+                text = if (state.currentArchive == null) "保存（未导出）" else "保存",
+                modifier = Modifier.weight(1f),
+                onClick = onSaveRachel
+            )
+        }
+
+        // 【自动保存】默认关（用户 2026-10-05："可以设计，但是默认关闭"）：
+        // 开了之后"最后一次编辑 2 秒没再动"就自动 ⌘S；没导出过时仍然靠关闭提示兜底
+        CheckBox(
+            checked = state.autoSave,
+            onChecked = { state.setAutoSave(it) },
+            text = "自动保存（编辑 2 秒后自动 ⌘S）",
+        )
+
         // 【逐字状态行】每个字一个 chip：未打轴灰 / 已打轴蓝 / 选中橙
         // FlowRow = 自动换行的行（字多时往下一行排）
         // 【为什么要套一层滚动】字多的时候 chip 会很多，不滚的话会把歌词框挤没；
@@ -200,7 +240,7 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))   // 圆角 4dp（chip 的形状）
                         .background(bg.copy(alpha = if (selected) 1f else 0.6f))   // 选中的不透明，其余半透明
-                        // 【下一个要打的位置】描一圈亮黄边：告诉用户"Alt+左键点波形会在这里加一个槽"
+                        // 【下一个要打的位置】描一圈亮黄边：告诉用户"Alt/Option+左键点波形会在这里加一个槽"
                         .then(
                             if (i == frameCount) Modifier.border(1.dp, Palette.charFlag, RoundedCornerShape(4.dp))
                             else Modifier
@@ -222,7 +262,11 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
         // 【空态提示】一句引导（手稿要求"暂时没有歌词文件"给明确引导）
         if (state.project.chars.isEmpty() && state.project.lyricCount == 0) {   // 空态提示
             Text(   // 引导语
-                "先把歌词粘到上面的框里（实时生效），然后 Alt+左键点波形：每点一下加一个字帧（单击空白是定位播放条）",
+                // 文案按平台生成：macOS 上 Alt 键叫 Option（用户 2026-10-05 指出）——
+                // 统一走 Shortcuts.hint，正文里不再硬编某个平台的键名
+                Shortcuts.hint(
+                    "先把歌词粘到上面的框里（实时生效），然后 Alt+左键点波形：每点一下加一个字帧（单击空白是定位播放条）"
+                ),
                 color = Palette.iconFg.copy(alpha = 0.5f),
                 fontSize = Font.small
             )

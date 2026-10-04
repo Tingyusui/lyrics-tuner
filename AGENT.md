@@ -64,7 +64,10 @@
   （首调），整体八度 = 数字不变、每个音整体平移一个八度。工具行「八度 −1/+1」chip。
 - **鼠标要按"小房子 / 波形区"两带来分**（第十六轮定，第二十三轮微调，别按直觉改回去）：
   · 轨道上/下沿的**小房子**（竖线处那个小方框）= 字帧的操作区 → 拖动**整体移动**；
-    **Ctrl+单击**小房子 = 只选中（播放条一动不动）
+    **主修饰键+单击**小房子 = 只选中（播放条一动不动）
+    ★ 主修饰键 = **macOS 的 ⌘ / Win-Linux 的 Ctrl**（用户 2026-10-05 指出 mac 的修饰键语义不同）：
+      mac 上 `Control+左键` 会被系统翻成**右键**，而本工程右键 = 删除字帧 —— 所以 mac 上"只选中"必须按 `⌘+单击`，
+      并且 **Control 在 mac 上整路让位**（Control+字母是 mac 的 Emacs 式光标键）。判定集中在 `app/Shortcuts.kt`。
   · **单击（任何位置）= 无条件定位播放条**；如果正好点在字帧的小房子上 → **顺带选中**
     （用户为"单击改不了播放条"报障过三次，定位必须无条件成立，这是硬规则）
   · 中间的**波形区**（含字帧之间的时值段）= 时间轴 → 拖动**擦洗**
@@ -84,6 +87,31 @@
   的行按标签数展开成多行）→ `TunerState.lyricLineStarts`；有行参考时「捕捉字头」走
   **逐句铺稿**（每句槽数 = 该句字数、句内铺在 [行起点, 下一行起点) 并吸附最近起音），
   行数对不上时退回纯起音路径。见 `AutoTune.distributeByLines`。
+- ★ **工程文件 `.rachel`（导入 → 导出 → 保存，2026-10-05 用户要求）**：
+  · **MOD 文件夹只读**：程序**从不**往里写。第一次必须「导出为 .rachel」，之后 `⌘/Ctrl+S` 保存到那个文件；
+  · 打包器 `lyrics/RachelPackager.kt`：媒体槽位（audio/accompaniment/config/lyrics/rhyme/background/record）
+    **原样保留**（字节级搬，不改），`animation`/`video` 不装（几十 MB、打轴用不到）；
+  · ★ **打轴结果放自开的 `tuner` 槽位**（`model/TunerFile.kt`，手写 JSON、`schemaVersion` 管兼容）——
+    **不要**塞进生态的 `record`：实测那是**唱片图 WebP**，占了会让 ylcs 当图片读；
+  · 写入是读取的**严格逆过程**（填充字节写 0，可复现），有回写往返测试守着：
+    真实 `base.rachel`（64MB）读出来再写一遍、读回去逐槽位字节必须一致；
+  · 状态层三个字段：`currentArchive`（保存目标）/`archiveDirty`（界面 ● ）/`mediaSourceDir`+`mediaFiles`（媒体来源）；
+    **打开音频与打开 MOD 都必须记媒体来源** —— 否则导出的 `.rachel` 缺音频槽位、以后打不开（实测踩过）；
+  · ★ **BASE 五项必须齐全 + rhyme 必打**（用户 2026-10-05："base 五项当然要齐全，此外动态歌词
+    （也叫音游配置）也当然要打包进去"）：缺的 BASE 槽位**生成占位**（config=官方 MusicInfo 形状、
+    lyrics=LRC、record=方形 512 封面、background=9:16 的 720×1280，见 `lyrics/PlaceholderArt.kt`）；
+    **rhyme = 我们的打轴结果按生态格式写出**（`lyrics/RhymeLyricsWriter.kt`，与官方
+    `RhymeLyricsParser.scaleToJianpu` 互逆：简谱 1..7→scale、高八度点→+7、低八度点→+14、
+    一字多音→Slur 数组；没填简谱/休止不写 scale；没打轴的行不进谱面）。
+    rhyme 分行全靠**歌词原文**（`lyricsText` 存在 tuner 槽位里）逐行 parseLyrics 分组；
+    有"逐行槽数之和 == 字帧槽总数"的分组自检（不一致就改按时间间隙分行，防丢音 —— 实测踩过：
+    行内游标没推进导致 379 个音写出 377 个）；
+  · ★ **关软件前必须有保存提示**（用户："最重要的应该是关闭软件要有保存提示"）：
+    框架的关闭只有一条路（标题栏关闭按钮 → onExit），在 `TopBar` 覆写里把 onExit 包一层
+    `ui/CloseGuard.kt`（样式仍用框架默认栏 DefaultTopBar，一个像素没改）；
+    Swing 对话框在 EDT 上直接弹（TopBar 点击就在 EDT）；判定是纯函数（`CloseGuard.plan`，可单测）；
+  · **自动保存默认关**（用户："可以设计，但是默认关闭"）：`TunerState.autoSave` 默认 false，
+    开了之后"最后一次编辑 2 秒没再动"自动 ⌘S（去抖，重写 120MB 归档不能每次编辑都来）。
 - **加载 MOD（ModLoader + openMod）**：工作目录形态的 `.rachelres` 只是槽位名、内容是
   原始字节（不是加密容器、不是 ZIP，不要去解 v5 二进制 —— 那是 `.rachel` 归档的形态）。
   槽位：config=MusicInfo JSON、accompaniment=伴奏音频、lyrics=LRC 行时间、
@@ -117,12 +145,14 @@
   谱图跟着 audioMode 重算（人声谱干净，阈值不必卡 80%）；试听/播放跟着 audioMode 走。
   ★ 异步回填块里 statusMessage 要**先赋值再跑可能失败的后续**（runCatching 包住）——
   否则中途异常会把状态栏永远卡在"正在处理…"（实测踩过）。
-- 选中后的编辑目标：数字键=简谱、↑↓=八度点、Ctrl+←→=微调（0.5ms；Ctrl+Shift=10ms，见 `Constants.NUDGE_*`）、Delete=删。
+- 选中后的编辑目标：数字键=简谱、↑↓=八度点、主修饰键+←→=微调（0.5ms；加 Shift=10ms，见 `Constants.NUDGE_*`）、Delete=删。
+  （主修饰键 = macOS 的 ⌘ / Win-Linux 的 Ctrl —— 见 `app/Shortcuts.kt`）
 - `←/→`=环形切换选中（**不动播放条**，只滚视图）、`Home/End`=首尾、`Tab`=跳转选中（会 seek）、⏮⏭ chip=跳。
 - 暂停时若选中了已打轴的字帧 → 播放条回到它起点（`playPause` 里）。
 - **播放中编辑字帧 → 自动暂停 + 立刻重渲钢琴轨**（`PianoBaker.invalidate()` → `pauseForPianoEdit()`，不动播放线）。
 - 钢琴窗**只显示不能键盘输入**；点钢琴窗里的块 = 选中对应槽（"跳"类入口，和 chip 一致，会 seek）。
-- 歌词框聚焦时全局快捷键**全部让位**（包括 Ctrl+A/C/V）；Ctrl+字母组合永远不消费（保险丝）。
+- 歌词框聚焦时全局快捷键**全部让位**（包括 ⌘/Ctrl+A/C/V）；主修饰键+字母永远不消费（保险丝）；
+  **macOS 上 Control+任何键也不消费**（那是系统的按词移动/Emacs 光标键）——判定在 `Shortcuts.shouldYieldToSystem`。
 - **窗口默认最大化**（用户 2026-10-03 要求："任何平台都改成默认全屏，就是屏幕全填充，不一定要进到
   那个特殊的全屏状态"）：启动时 `controller.toggleMaximize()`（`Main.kt` 的 `BeginContent`，**先等一帧**
   再切 —— 框架的 `Fixup.swingWindowMaximizeBounds` 要先设好 `maximizedBounds`，否则 Windows 上最大化
@@ -194,7 +224,9 @@ src/desktopMain/kotlin/tuner/
 │   ├── QrcDecrypter.kt       QRC 解密（逐位移植茶舍；XOR + 3DES-EDE + zlib）
 │   ├── QrcLyricsParser.kt    QRC 的 XML → 逐字时间（含连字符冲突处理）
 │   ├── LrcLyricsParser.kt    LRC → 只载歌词文本（它没有逐字时间）
-│   └── RhymeLyricsParser.kt  茶舍音游谱面 RhymeLyricsConfig → 时间+简谱+滑音
+│   ├── RhymeLyricsParser.kt  茶舍音游谱面 RhymeLyricsConfig → 时间+简谱+滑音
+│   ├── RachelArchive.kt      `.rachel` v5 归档的**读 + 写**（打包/解包的唯一实现）
+│   └── RachelPackager.kt     ★工程文件打包/解包：媒体槽位原样保留 + `tuner` 槽位放打轴结果
 ├── audio/                    ★ 音频层（Java Sound；不碰 Compose UI）
 │   ├── FlacLoader.kt         FLAC/WAV → PCM。★ FLAC 走三级解码：ffmpeg → afconvert(macOS 自带)
 │   │                         → jflac 子进程；WAV 走 AudioSystem 原生读。全曲常驻内存，30 分钟上限
@@ -208,7 +240,9 @@ src/desktopMain/kotlin/tuner/
 ├── app/                      ★ 状态与命令层（单一数据源）
 │   ├── TunerState.kt         单一数据源外观：状态字段 + 载入/播放/编辑/导入命令
 │   ├── PianoBaker.kt         钢琴轨烘焙状态机（失效→去抖400ms→后台渲→装轨；TunerState 的专职协作者）
-│   ├── KeyBindings.kt        全局快捷键（焦点让位、Ctrl 白名单、简谱数字键）
+│   ├── NativeMenuBar.kt      ★顶部菜单栏（macOS 融进系统菜单栏 / Win-Linux 用窗口内 JMenuBar）
+│   ├── Shortcuts.kt          ★修饰键的平台口径（主修饰键 = mac 的 ⌘ / Win-Linux 的 Ctrl；纯函数可单测）
+│   ├── KeyBindings.kt        全局快捷键（焦点让位、主修饰键白名单、简谱数字键）
 │   └── CrashGuard.kt         崩溃兜底：crash.log（追加写）+ 状态栏摘要
 └── ui/                       ★ 纯展示层（只读 state、只调命令，不自己存数据）
     ├── TunerScreen.kt        根布局：传输条/控制条/四轨 weight 分配/状态栏 + 60fps tick + 打开音频/导入歌词
@@ -235,7 +269,7 @@ src/desktopMain/kotlin/tuner/
 2. **加测试**：对应测试文件（见 README 目录结构），复用 `TestAudio`（全曲只解码一次）；
    UI 验收用 `ImageComposeScene` 离屏渲染（UiRenderTest 模式），别用截屏工具。
 3. **冒烟清单 +1 行**（2.5 铁律），改动记录表 +1 行（日期/轮次/改了什么/新增冒烟项）。
-4. **跑全量**：`./run.sh desktopTest`（约 26 秒~2 分钟，182 用例）。全绿才算完。
+4. **跑全量**：`./run.sh desktopTest`（约 26 秒~2 分钟，229 用例）。全绿才算完。
    ⚠️ **测试素材不在仓库里**：`四万秋中古汉语-f.flac` 是大文件，已从 git 索引移除。
    新机器上先把它放到工程目录 / 上一级目录 / `~/音乐`（查找逻辑见 `Constants.DEFAULT_AUDIO`），
    否则需要音频的那批用例会**齐刷刷**报 `找不到测试素材：…`（`TestAudio` 的"早失败"，不是代码坏了）。
@@ -281,6 +315,14 @@ src/desktopMain/kotlin/tuner/
 
 ## 7. 上游同步（Rachel 框架）
 
+- ★ **权威上游（用户 2026-10-05 指定，一切都以它为准）**：
+  - 仓库：**`https://github.com/rachel-ylcs/ylcs-kmp`**（银临茶舍 ylcs-kmp，Rachel 框架本体 + ylcs-app + ylcs-docs）
+  - **开发向导（官方文档站）**：**`https://rachel-ylcs.github.io/ylcs-kmp/`**
+    （快速开始 / 跨平台UI / 客户端引擎 / 服务端引擎 / 模块API合集=Dokka）
+  - **MOD/.rachel 协议**：仓库里 `ylcs-docs/docs/tool/mod.md`（raw：
+    `https://raw.githubusercontent.com/rachel-ylcs/ylcs-kmp/main/ylcs-docs/docs/tool/mod.md`）
+    —— v5 归档布局、9 种资源 type、填充公式、ID 约束、安全导入流程都在这一篇里；
+    **本工程的 RachelArchive（读+写）与 RachelPackager 就按它实现，2026-10-05 逐条核对过**
 - 依赖版本集中在 `gradle/libs.versions.toml`（Rachel 3.6.1）。**升级依赖前**先查：
   - Maven 最新版：`https://repo1.maven.org/maven2/love/yinlin/compose/app/maven-metadata.xml`
   - 上游提交：`https://github.com/rachel-ylcs/ylcs-kmp`（main 分支的更新≠已发布，发布才影响我们）
@@ -288,6 +330,16 @@ src/desktopMain/kotlin/tuner/
   main 分支有未发布提交（Kotlin→2.5.0-Beta1、新增 Linux/macOS miniaudio 音频播放等）。
   其中 **miniaudio 音频**值得关注：若未来发布，可能替代 `AudioPlayer` 的 javax.sound 输出线
   （更低的缓冲延时是用户要过的方向），到那时只动 `audio/AudioPlayer.kt` 一个文件。
+- **MOD 协议的几条硬约束（2026-10-05 从官方 mod.md 核出来的，别再猜）**：
+  - 媒体 **ID 只含字母或数字**（"跨平台路径最安全的约束"），打包时 ID 从 config 内容读、
+    不用目录名 —— 我们的导出前会 `RachelPackager.sanitizeMediaId()` 净化；
+  - **单资源不要接近/超过 2 GiB**（长度字段是 4 字节 Int，超了会把文件写废）；
+  - 填充字节是 **0..126 的随机 byte**、只是格式扰动（不是加密/水印）；同一输入两次归档不同，
+    **资源遍历顺序不可当摘要**。我们写 0（可复现，测试能逐字节比对）；
+  - 归档级 `ModInfo` 只有 `author`（默认"无名"），与每首 `MusicInfo.author` 是不同层级；
+  - `record` = **方形封面图**（不是"打轴记录"！）——所以我们的打轴结果放自开的 `tuner` 槽位；
+  - 官方 Merge "只收集扩展名 rachelres 且 type 已知"的文件；不可信归档的 ID/type 不净化路径
+    —— 我们只解协议已知的 type，恶意名字进不了临时文件名。
 - **第二个值得盯的上游点：窗口装饰**。`PlatformApplication.desktop.kt` 里
   `undecorated = true, transparent = true` 是写死的，所以 macOS 上拿不到系统原生的红黄绿按钮。
   **若上游哪天把它开放成可覆写的属性**（建议 PR：改成 `protected open val decoration`），
@@ -305,4 +357,4 @@ src/desktopMain/kotlin/tuner/
 - **TunerState 是外观**：1159 行 → 1000 出头，钢琴轨状态机已拆 `PianoBaker`（内部协作者，
   `host` 引用 + internal 小接口）。对外 API（`state.pianoState` 等）是稳定转发，测试零改动。
 - **UI 只读不写**：状态全在 state；UI 文件之间不共享数据。加新轨道 = 新 @Composable 文件 + 在 TunerScreen 加 weight。
-- **测试是资产**：182 用例覆盖每条用户规则；改行为先看有没有测试钉着，改了行为必须改对应测试。
+- **测试是资产**：229 用例覆盖每条用户规则；改行为先看有没有测试钉着，改了行为必须改对应测试。

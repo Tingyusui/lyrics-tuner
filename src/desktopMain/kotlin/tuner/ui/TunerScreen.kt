@@ -159,6 +159,66 @@ fun TunerScreen(state: TunerState = remember { TunerState() }) {   // 主界面�
         }
     }
 
+    // ============================================
+    // 【打开 .rachel 工程】继续之前的工作：文件自带音频与打轴数据（自包含），
+    // 打开后所有修改都保存回这个文件（用户 2026-10-05 的要求）。
+    // ============================================
+    val onOpenRachel: () -> Unit = {
+        state.isLoading = true
+        java.awt.EventQueue.invokeLater {
+            val chooser = JFileChooser()
+            chooser.fileSelectionMode = JFileChooser.FILES_ONLY
+            chooser.dialogTitle = "打开 .rachel 工程（本程序导出的工程文件）"
+            chooser.fileFilter = FileNameExtensionFilter("Rachel 工程 (*.rachel)", "rachel")
+            (lastModDir ?: Constants.findModRoot())?.let { if (it.isDirectory) chooser.currentDirectory = it }
+            val result = chooser.showOpenDialog(null)
+            state.isLoading = false
+            if (result == JFileChooser.APPROVE_OPTION) {
+                lastModDir = chooser.selectedFile.parentFile
+                state.openRachel(chooser.selectedFile.absolutePath)
+            }
+        }
+    }
+
+    // ============================================
+    // 【导出为 .rachel…】第一次必须走这一步（MOD 目录只读）；之后它也当"另存为"用
+    // ============================================
+    val onExportRachel: () -> Unit = {
+        java.awt.EventQueue.invokeLater {
+            val chooser = JFileChooser()
+            chooser.dialogTitle = "导出为 .rachel 工程"
+            chooser.fileFilter = FileNameExtensionFilter("Rachel 工程 (*.rachel)", "rachel")
+            // 默认文件名：歌名 → id → 工程；都取不到就叫 lyrics-tuner.rachel
+            val base = (state.songName ?: state.songId ?: "lyrics-tuner").replace('/', '_')
+            chooser.selectedFile = File("$base.rachel")
+            (lastModDir ?: Constants.findModRoot())?.let { if (it.isDirectory) chooser.currentDirectory = it }
+            val result = chooser.showSaveDialog(null)
+            if (result == JFileChooser.APPROVE_OPTION) {
+                // 用户可能没打 .rachel 后缀 → 补上（否则文件在系统里认不出来）
+                var target = chooser.selectedFile
+                if (target.extension != "rachel") target = File(target.parentFile, target.name + ".rachel")
+                lastModDir = target.parentFile
+                state.exportAsRachel(target)
+            }
+        }
+    }
+
+    // 【保存 ⌘/Ctrl+S】写回当前 .rachel（没导出过时状态栏会提示先导出）
+    val onSaveRachel: () -> Unit = { state.saveRachel() }
+
+    // ============================================
+    // 【对话框回调登记】对话框属于界面层（Swing），而顶部菜单栏（Main.kt 装的 JMenuBar）
+    // 与键盘都要用同一套"动作" —— 所以全部登记到状态上（见 TunerState 的"界面回调"说明）。
+    // KeyBindings 只负责"按键 → 调用"，保持键盘处理不依赖 Swing。
+    // ============================================
+    state.exportDialog = onExportRachel          // 导出为 .rachel…（⇧⌘S / 菜单）
+    state.openAudioDialog = onOpenAudio          // 打开音频…（⌘O / 菜单）
+    state.openRachelDialog = onOpenRachel        // 打开 .rachel 工程…（菜单）
+    state.openModDialog = onOpenMod              // 加载 MOD 文件夹…（菜单）
+    state.importLyricsDialog = onImportLyrics    // 导入歌词/谱面…（菜单）
+    // 【WAV 导出】按钮上那个"导出 WAV"没有对话框（直接导到工作目录）；菜单里走同一函数
+    state.exportWavDialog = { state.exportMixToWav() }
+
     // 【根布局】Box：收键盘焦点 + onPreviewKeyEvent（全局快捷键）
     Box(   // 根布局：收键盘焦点
         modifier = Modifier
@@ -215,6 +275,9 @@ fun TunerScreen(state: TunerState = remember { TunerState() }) {   // 主界面�
                     onOpenAudio = onOpenAudio,
                     onImportLyrics = onImportLyrics,   // 导入 .qrc / .lrc / 音游谱面
                     onOpenMod = onOpenMod,             // 加载 MOD 文件夹（伴奏+LRC+谱面一把载入）
+                    onOpenRachel = onOpenRachel,       // 打开 .rachel 工程（继续之前的工作）
+                    onExportRachel = onExportRachel,   // 导出为 .rachel…（第一次必须走这一步，也当另存为）
+                    onSaveRachel = onSaveRachel,       // 保存（⌘/Ctrl+S）
                     // 【焦点让位】在歌词框里打字时，全局快捷键（空格/数字/字母键）要让位，
                     // 否则打字会顺手触发"播放/暂停"和"打音符"（这个回调以前根本没接，
                     // lyricsFocused 永远是 false —— 用户在歌词框里打字时快捷键一直在抢键）
@@ -305,6 +368,10 @@ private fun StatusBar(state: TunerState) {   // 状态栏：状态消息 + 设�
             } else {   // 没载入
                 append("未载入音频")                       // 空态提示
             }
+            // 【工程文件】用户要求"之后所有修改都在该 rachel 文件的基础上" —— 所以要一眼看到
+            // 当前保存目标是谁、有没有未保存的改动（● = 脏；"未导出" = 还没导出过 .rachel）
+            append(" · 工程 " + (state.currentArchive?.name ?: "未导出"))
+            if (state.archiveDirty) append(" ●")
             append(" · 八度 C${state.octave}")     // 钢琴卷帘当前八度
         }
         Text(   // 设备信息（右）

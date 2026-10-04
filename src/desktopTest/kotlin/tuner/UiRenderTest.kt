@@ -76,6 +76,16 @@ class UiRenderTest {
         return s
     }
 
+    // 【合成音频版 loadedState】给"跟音频里是什么歌无关"的版式/交互用例用：
+    // 它们只需要一条有时间轴的工程（见 TestAudio.syntheticState），
+    // 不该被那个 400MB 的真实素材卡住 —— 否则这些用例在任何没放素材的机器上都不跑。
+    private fun syntheticLoadedState(seconds: Int = 20): TunerState {
+        val s = TestAudio.syntheticState(seconds = seconds)
+        openedStates.add(s)
+        if (s.showSpectrogram) s.toggleSpectrogram()   // 同 loadedState：画面必须确定
+        return s
+    }
+
     // 颜色 → 便于断言的整数（ARGB）
     private fun argb(c: androidx.compose.ui.graphics.Color): Int {
         fun ch(v: Float) = (v * 255f + 0.5f).toInt().coerceIn(0, 255)
@@ -603,6 +613,35 @@ class UiRenderTest {
     // 播放线就被画到画布左边界之外，直接盖在隔壁的歌词面板上。
     // 字帧字形、字帧文字标签也有同样问题（x 为负时溢出）。
     // ============================================
+    // ============================================================
+    // 【工程文件按钮必须真的画出来】左栏的「打开 .rachel 工程 / 导出为 .rachel… / 保存」
+    // 是这次新增的最高频动作（用户要求"之后所有修改都在该 rachel 文件的基础上"）。
+    // 左栏是个纵向 Column，自己加东西最容易把别人挤没（用户报过"按钮被 Row 悄悄裁掉"），
+    // 所以这里量一下：这三个按钮的底色像素必须真实存在。
+    // 【用合成音频】这条与"音频里是什么歌"无关 —— 不依赖那个 400MB 素材。
+    // ============================================================
+    @Test
+    fun projectFileButtonsAreVisibleInTheLeftPanel() {
+        val state = syntheticLoadedState()
+        state.applyLyrics("按钮可见性")
+        // 【用设计基准窗口尺寸】和 toolStripIsFullyVisible 同一个口径（1920×1080）——
+        // 版式断言要对着"设计基准"量，不然窗口一小，量的位置就整体上移了
+        val scene = ImageComposeScene(width = Constants.WINDOW_WIDTH, height = Constants.WINDOW_HEIGHT, density = Density(1f)) {
+            TunerScreen(state = state)
+        }
+        val img = renderFrame(scene)
+        // 主按钮底色（从渲染结果采样：RGB 36,113,163）。左栏 x<300、三个工程按钮在 y≈750..870
+        val buttonBlue = Color(0xFF2471A3)
+        val n = colorCount(img, 0, 300, 750, 870, listOf(buttonBlue))
+        println("[左栏] 工程文件按钮的底色像素 = $n")
+        // 先把渲染结果落盘（失败时才有东西可看），再断言
+        val out = File("build/ui-project-buttons.png")
+        out.parentFile?.mkdirs()
+        out.writeBytes(assertNotNull(scene.render().encodeToData()).bytes)
+        assertTrue(n > 8_000, "左栏的工程文件按钮（打开 .rachel / 导出为 / 保存）应当可见（底色像素 $n）")
+        scene.close()
+    }
+
     @Test
     fun toolStripIsFullyVisible() {
         // 【用户报"默认窗口再大一点，都要装不下了"】工具行（八度/钢琴轨/导出/人声/谱图/
@@ -804,7 +843,8 @@ class UiRenderTest {
     // ============================================
     @Test
     fun rightClickDeleteRedrawsWhilePaused() {
-        val state = loadedState()
+        // 用合成音频：这条只验"删了立刻重画"，与音频内容无关（见 syntheticLoadedState）
+        val state = syntheticLoadedState()
         state.applyLyrics("删我啊")          // 3 个字帧
         state.placeCharAt(40000L * 4)             // 4s 处放第一个
         state.placeCharAt(40000L * 8)             // 8s 处放第二个
@@ -859,6 +899,50 @@ class UiRenderTest {
         val out = File("build/ui-render-after-delete.png")
         out.parentFile?.mkdirs()
         out.writeBytes(assertNotNull(scene.render().encodeToData()).bytes)
+        scene.close()
+    }
+
+    // ============================================================
+    // 【误删防护·真事件链路】缩放中的右键不许删；干净的右键照旧删
+    //
+    // 【为什么要这条】守卫的判据在 DeleteSafetyTest 里已经纯逻辑测过了，但那几条是**直接调守卫**；
+    // 这里要证的是**真事件链路接对了**：WaveformView 里 Press / Scroll / Release 三个钩子确实
+    // 把状态喂给了守卫 —— 否则"把删除从按下挪到抬起"完全可能把右键删除整个弄坏（而且不报错）。
+    // 用合成音频，所以任何机器都能跑。
+    // ============================================================
+    @Test
+    fun zoomingNeverDeletesButACleanRightClickDoes() {
+        val state = syntheticLoadedState()
+        state.applyLyrics("删我啊")
+        state.placeCharAt(40_000L * 4)
+        state.placeCharAt(40_000L * 8)
+        state.selectChar(null)
+        val scene = ImageComposeScene(width = 1440, height = 900, density = Density(1f)) {
+            TunerScreen(state = state)
+        }
+        val geo = trackGeom(renderFrame(scene))
+        val x = geo.windowX(state, state.project.chars[0].startFrame).toFloat()
+        val y = geo.bodyY()
+        val mods = TestModifiers.primaryPointer()
+
+        // ① 先缩放（主修饰键+滚轮），紧接着来一次右键 —— 必须什么都不发生
+        scene.sendPointerEvent(
+            PointerEventType.Scroll, Offset(x, y),
+            scrollDelta = Offset(0f, -1f), keyboardModifiers = mods,
+        )
+        scene.sendPointerEvent(PointerEventType.Press, Offset(x, y), buttons = PointerButtons(isSecondaryPressed = true))
+        scene.sendPointerEvent(PointerEventType.Release, Offset(x, y))
+        renderFrame(scene)
+        println("[误删防护] 缩放中右键之后：字帧数 = ${state.project.chars.size}（应为 2）")
+        assertEquals(2, state.project.chars.size, "★ 缩放期间的右键不许删字帧（用户报障的场景）")
+
+        // ② 等过守卫的"静默窗"（它用真实时钟，300ms），再来一次干净的右键 —— 这次必须删掉
+        Thread.sleep(350)
+        scene.sendPointerEvent(PointerEventType.Press, Offset(x, y), buttons = PointerButtons(isSecondaryPressed = true))
+        scene.sendPointerEvent(PointerEventType.Release, Offset(x, y))
+        renderFrame(scene)
+        println("[误删防护] 干净右键之后：字帧数 = ${state.project.chars.size}（应为 1）")
+        assertEquals(1, state.project.chars.size, "干净的右键仍然要能删（原有功能不能丢）")
         scene.close()
     }
 
@@ -1218,21 +1302,21 @@ class UiRenderTest {
         val onFrameX = geo.windowX(state, 40000L * 8)            // ★ 点字帧的【竖线】（小房子中心）
         val y = geo.houseY()          // ★ 且 y 要落在"小房子"上（见 TrackGeom.houseY）
 
-        // ①【Ctrl+单击字帧的小房子】→ 选中它，播放条不许动
+        // ①【主修饰键+单击字帧的小房子】→ 选中它，播放条不许动（macOS = ⌘，Win/Linux = Ctrl）
         //    （第二十三轮改：普通单击现在会"定位 + 顺带选中"，"只选中"改由 Ctrl+单击承担）
         scene.sendPointerEvent(
             PointerEventType.Press, Offset(onFrameX, y),
             buttons = PointerButtons(isPrimaryPressed = true),
-            keyboardModifiers = PointerKeyboardModifiers(isCtrlPressed = true),
+            keyboardModifiers = TestModifiers.primaryPointer(),
         )
         scene.sendPointerEvent(
             PointerEventType.Release, Offset(onFrameX, y),
-            keyboardModifiers = PointerKeyboardModifiers(isCtrlPressed = true),
+            keyboardModifiers = TestModifiers.primaryPointer(),
         )
         renderFrame(scene)
-        println("[选中] Ctrl+单击：选中=${state.project.selectedChar} 播放条 ${posBefore} → ${state.position}")
-        assertEquals(0, state.project.selectedChar, "Ctrl+单击字帧应该选中它")
-        assertEquals(posBefore, state.position, "★ Ctrl+单击只选中，不许动播放条")
+        println("[选中] ${TestModifiers.primaryName}+单击：选中=${state.project.selectedChar} 播放条 ${posBefore} → ${state.position}")
+        assertEquals(0, state.project.selectedChar, "主修饰键+单击字帧应该选中它")
+        assertEquals(posBefore, state.position, "★ 主修饰键+单击只选中，不许动播放条")
 
         // ①·五【普通单击字帧】→ 定位播放条 + 顺带选中（用户报障"单击改不了播放条"的正解）
         state.selectChar(null)
@@ -1436,14 +1520,14 @@ class UiRenderTest {
         scene.sendPointerEvent(
             PointerEventType.Press, Offset(x0, houseY),
             buttons = PointerButtons(isPrimaryPressed = true),
-            keyboardModifiers = PointerKeyboardModifiers(isCtrlPressed = true),
+            keyboardModifiers = TestModifiers.primaryPointer(),
         )
         scene.sendPointerEvent(
             PointerEventType.Release, Offset(x0, houseY),
-            keyboardModifiers = PointerKeyboardModifiers(isCtrlPressed = true),
+            keyboardModifiers = TestModifiers.primaryPointer(),
         )
-        println("[密集字帧] Ctrl+点房子 x=$x0：播放条 $posBefore → ${state.position}，选中=${state.project.selectedChar}")
-        assertEquals(posBefore, state.position, "Ctrl+点字帧的小房子只选中，不动播放条")
+        println("[密集字帧] ${TestModifiers.primaryName}+点房子 x=$x0：播放条 $posBefore → ${state.position}，选中=${state.project.selectedChar}")
+        assertEquals(posBefore, state.position, "主修饰键+点字帧的小房子只选中，不动播放条")
         assertEquals(3, state.project.selectedChar, "应该选中第 4 个字帧（下标 3）")
 
         // ③ 右键删字帧仍然宽松命中（点波形区中部也能删）—— 两种口径各管各的意图

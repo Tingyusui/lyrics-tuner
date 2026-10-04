@@ -1,0 +1,124 @@
+// ============================================
+// 【NativeMenuBar.kt】顶部菜单栏：把"保存/导入/导出"这些工程动作做专业
+//
+// 【用户要求（2026-10-05）】"把很多在 ui 上的按钮，什么保存啊导入啊这些逻辑做的专业一些，
+// 做到顶部菜单栏里面。windows 的 linux 的可能差不多，但 mac 的顶部菜单栏是融入原生 UI 的。"
+//
+// 【两平台的差别 —— 这就是"专业"的差别】
+//   · **macOS**：`Desktop.setDefaultMenuBar(bar)` —— 菜单栏出现在**屏幕顶部的系统菜单栏**里
+//     （和 Finder/Xcode 同一个位置，融进原生 UI，mac 独一份的行为）。
+//     加速键用 `Toolkit.getMenuShortcutKeyMaskEx()` —— mac 上自动是 ⌘（Command），
+//     Windows/Linux 上自动是 Ctrl —— 修饰键的平台口径由 AWT 自己给，不用我们再判一遍。
+//   · **Windows/Linux**：`frame.setJMenuBar(bar)` —— 窗口内顶部的常规菜单栏（Office/VS 的样子）。
+//     Compose 的窗口就是 JFrame（ComposeWindow extends JFrame），所以建首帧后
+//     从 `Window.getWindows()` 里把它找出来挂上去。
+//
+// 【为什么菜单动作走 TunerState 的登记回调】对话框属于界面层（Swing 的 JFileChooser），
+// 而菜单项也要弹它们 —— 用状态里登记的同一套回调（TunerScreen 启动时登记），
+// 菜单/键盘/按钮三处共用，谁都不用重复实现"弹对话框 + 选文件"。
+//
+// 【不加菜单的功能】音量/阈值这类"拖动"交互留在界面（菜单里放滑块是反模式）；
+// 打轴编辑（数字键/方向键）也留在键盘 —— 菜单只放"文件/工程级"的动作。
+// ============================================
+package tuner.app
+
+import love.yinlin.platform.Platform
+import java.awt.Desktop
+import java.awt.EventQueue
+import java.awt.Frame
+import java.awt.event.ActionEvent
+import java.awt.event.KeyEvent
+import javax.swing.JMenu
+import javax.swing.JMenuBar
+import javax.swing.JMenuItem
+import javax.swing.KeyStroke
+
+object NativeMenuBar {
+
+    /**
+     * 【构建菜单栏】全部标签中文；加速键按平台自动给（mac=⌘ / 其他=Ctrl）。
+     * @param state 应用状态（动作都走它；对话框走它登记的回调）
+     */
+    fun build(state: TunerState): JMenuBar {
+        val mask = java.awt.Toolkit.getDefaultToolkit().menuShortcutKeyMaskEx   // mac=⌘ / 其他=Ctrl
+        fun item(menu: JMenu, label: String, key: Int? = null, shift: Boolean = false, action: () -> Unit) {
+            val it = JMenuItem(label)
+            if (key != null) it.accelerator = KeyStroke.getKeyStroke(key, mask or (if (shift) ActionEvent.SHIFT_MASK else 0))
+            // 菜单的点击事件本来就在 EDT 上（AWT 的规矩），直接调即可 ——
+            // 包 invokeLater 会变成异步，测试里 doClick 的断言就抢在动作前面跑了（实测踩过）
+            it.addActionListener { action() }
+            menu.add(it)
+        }
+        fun separator(menu: JMenu) = menu.addSeparator()
+
+        val bar = JMenuBar()
+
+        // ── 文件 ──
+        val file = JMenu("文件")
+        item(file, "打开音频…", KeyEvent.VK_O) { state.openAudioDialog?.invoke() }
+        item(file, "打开 .rachel 工程…") { state.openRachelDialog?.invoke() }
+        item(file, "加载 MOD 文件夹…") { state.openModDialog?.invoke() }
+        item(file, "导入歌词 / 谱面…") { state.importLyricsDialog?.invoke() }
+        separator(file)
+        item(file, "保存", KeyEvent.VK_S) { state.saveRachel() }                       // ⌘S / Ctrl+S
+        item(file, "导出为 .rachel…", KeyEvent.VK_S, shift = true) { state.exportDialog?.invoke() }   // ⇧⌘S
+        item(file, "导出 WAV…") { state.exportWavDialog?.invoke() }
+        bar.add(file)
+
+        // ── 编辑 ──
+        val edit = JMenu("编辑")
+        item(edit, "撤销上一次删除", KeyEvent.VK_Z) { state.undoLastDelete() }          // ⌘Z / Ctrl+Z
+        bar.add(edit)
+
+        // ── 工程 ──
+        val project = JMenu("工程")
+        item(project, "播放 / 暂停（空格）") { state.playPause() }
+        item(project, "钢琴窗八度 +1（PageUp）") { state.setOctave(1) }
+        item(project, "钢琴窗八度 -1（PageDown）") { state.setOctave(-1) }
+        item(project, "重渲钢琴轨") { state.renderPianoTrackNow() }
+        separator(project)
+        item(project, "测调性") { state.autoDetectKey() }
+        bar.add(project)
+
+        // ── 视图 ──
+        val view = JMenu("视图")
+        item(view, "旋律谱图 开/关") { state.toggleSpectrogram() }
+        item(view, "音轨切换：原曲 → 人声 → 伴奏") {
+            state.setAudioMode(
+                when (state.audioMode) {
+                    "vocal" -> "accomp"
+                    "accomp" -> "mix"
+                    else -> "vocal"
+                }
+            )
+        }
+        bar.add(view)
+
+        return bar
+    }
+
+    // ============================================
+    // 【install】按平台把菜单装到该装的地方
+    //   macOS → 系统菜单栏（屏幕顶部，融进原生 UI，mac 独一份）
+    //   其他  → Compose 窗口的 JMenuBar（窗口内顶部）
+    // ============================================
+    fun install(state: TunerState) {
+        val bar = build(state)
+        if (Platform.contains(Platform.MacOS)) {
+            // 【macOS 的坑】setDefaultMenuBar 必须在 EDT 上调（AWT 规矩）；
+            // 没桌面环境（headless）会抛 → 兜住，菜单装不上只是少了入口，绝不能让程序起不来
+            EventQueue.invokeLater {
+                runCatching {
+                    if (Desktop.isDesktopSupported()) Desktop.getDesktop().setDefaultMenuBar(bar)
+                }.onFailure { println("[菜单] 系统菜单栏装不上（不影响使用）：${it.message}") }
+            }
+        } else {
+            // Windows/Linux：Compose 窗口就是 JFrame；等首帧建好再从窗口列表里找它挂上去
+            EventQueue.invokeLater {
+                val frame = Frame.getWindows().filterIsInstance<Frame>().firstOrNull { it is javax.swing.JFrame }
+                if (frame is javax.swing.JFrame) frame.jMenuBar = bar
+                else println("[菜单] 没找到可挂菜单栏的窗口（不影响使用）")
+            }
+        }
+    }
+}

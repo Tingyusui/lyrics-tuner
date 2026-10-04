@@ -82,7 +82,7 @@ object Constants {
     // 看日志里的版本号就能确认跑的是不是新代码（当前：单击=无条件定位播放条）。
     // v5（2026-09-25）：手势从 WaveformView 解耦进 WaveformGestures.kt（用户要求"解耦一点"），
     //   Alt+按下与单击共用同一套判定（手抖成拖动时行为不变），语义与 v4 完全一致。
-    const val GESTURE_BUILD = 5
+    const val GESTURE_BUILD = 6
 
     // 【默认音域】没有谱图时钢琴窗可滚动的音高范围（C2~B7）：够宽，不挡正常操作。
     // 有谱图时改用【谱图频段对应的音高范围】（Spectrogram.pitchRange，约 43~96 = G2~C7）——

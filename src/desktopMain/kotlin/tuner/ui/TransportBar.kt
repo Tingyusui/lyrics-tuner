@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import love.yinlin.compose.ui.text.Text
 import tuner.Constants
 import tuner.audio.Spectrogram
+import tuner.app.Shortcuts
 import tuner.app.TunerState
 import tuner.model.formatTime
 
@@ -82,10 +83,16 @@ fun TransportBar(state: TunerState, modifier: Modifier = Modifier) {   // 传输
         Box(Modifier.weight(1f))       // 占满中间空隙，把提示推到右边
         Text(   // 右侧操作提示
             // 【文案跟着新交互改】用户定的规则（第二版）：
-            //   Alt+左键建字帧 · 单击空白定位播放条 · 单击字帧只选中（不动播放条）
+            //   Alt+左键建字帧 · 单击空白定位播放条 · 单击字帧 = 定位 + 选中 · 主修饰键+单击 = 只选中
             // 提示写错比没有提示更糟 —— 用户会照着做然后发现没反应
-            text = "空格播放 · ←/→切换字帧(环形) · Home/End首尾 · Ctrl+←/→微调0.5ms(Shift 10ms) · " +
-                "Alt+左键建字帧 · 标尺/空白单击定位 · 单击字帧选中 · 拖动改边界 · 右键删除 · 滚轮平移 · Ctrl+滚轮缩放",
+            // 【修饰键按平台写】用户 2026-10-05 指出："mac 的键盘什么的和 win 或者 linux 不一样…
+            //   control 加鼠标左键在 mac 的语义里是右键，而 mac 还有一个 command 键" ——
+            //   所以这里统一走 Shortcuts.hint（macOS 上会把 Ctrl 显示成 ⌘），别对着 mac 用户写 Ctrl。
+            text = Shortcuts.hint(
+                "空格播放 · ←/→切换字帧(环形) · Home/End首尾 · Ctrl+←/→微调0.5ms(Shift 10ms) · " +
+                    "Alt+左键建字帧 · 标尺/空白单击定位 · 单击字帧=定位+选中 · Ctrl+单击=只选中 · " +
+                    "拖动改边界 · 右键删除 · 滚轮平移 · Ctrl+滚轮缩放"
+            ),
             color = Palette.iconFg.copy(alpha = 0.55f),
             fontSize = Font.small
         )

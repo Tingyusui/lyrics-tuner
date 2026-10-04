@@ -30,12 +30,17 @@ import tuner.audio.Spectrogram
 import tuner.audio.WaveformPeaks
 import tuner.audio.VocalIsolator
 import tuner.audio.loadAudio
+import tuner.lyrics.RachelPackager   // .rachel 打包/解包（纯函数）
+import tuner.lyrics.RachelSlots      // 槽位名（audio/accompaniment/tuner…）
 import tuner.model.CharFrame
 import tuner.model.JIANPU_EMPTY
 import tuner.model.JIANPU_OCTAVE_MAX
 import tuner.model.JIANPU_REST
 import tuner.model.PitchKeyframe
 import tuner.model.Timeline
+import tuner.model.TunerFile        // 工程数据 JSON（编解码 + 与模型的转换）
+import tuner.model.TunerFileDto
+import tuner.model.TunerSettingsDto
 import tuner.model.TunerProject
 import tuner.model.clampCharFrame
 import tuner.model.effectiveTransposeAt
@@ -107,6 +112,72 @@ class TunerState {
 
     // 【加载中】解码 300ms 期间给个提示（外部也能置位：打开文件对话框时）
     var isLoading by mutableStateOf(false)   // 解码中标志（状态栏尾部显示"处理中…"）
+
+    // ============================================
+    // 【.rachel 工程文件】用户要求（2026-10-05）：
+    //   "做一下保存逻辑：……做功能打包导出成 *.rachel。然后所有之后的修改就在该 rachel 文件的基础上。
+    //    …… mod 文件夹只能导入，第一次一定要导出成 rachel 文件后面才能面向 rachel 文件做保存。"
+    //
+    // 三个状态：
+    //   · mediaSourceDir = 从哪个 MOD 目录导入的（**只读来源**，我们从不往里写）；
+    //   · mediaFiles    = 打开 .rachel 时把媒体槽位落成的临时文件（重写时按需读，不占内存）；
+    //   · currentArchive= 当前的 .rachel（**保存目标**；null = 还没导出过，"保存"要提示先导出）。
+    // 打包/解包本体是纯函数（lyrics/RachelPackager.kt、model/TunerFile.kt），这里只做"应用动作"。
+    // ============================================
+    var currentArchive by mutableStateOf<File?>(null)   // 当前 .rachel（保存目标）
+        private set
+
+    // ============================================
+    // 【自动保存】用户 2026-10-05："暂时不要自动保存，或者你可以设计，但是默认关闭。"
+    // → 做了，但**默认关**：开了之后"最后一次编辑 2 秒没再动"就自动 ⌘S 一次
+    //（只在已经有工程文件时才有意义；没导出过时仍然靠关闭提示兜底）。
+    // 为什么去抖：打轴时一秒能改十几次，每次都重写 120MB 的归档太浪费。
+    // ============================================
+    var autoSave by mutableStateOf(false)               // 自动保存开关（默认关）
+        @JvmName("autoSaveProperty") private set        // 避开和下面 fun setAutoSave 的 JVM 签名冲突（同 octave 的做法）
+    private var autoSaveTimer: java.util.Timer? = null
+
+    fun setAutoSave(v: Boolean) {   // 界面开关调这里
+        autoSave = v
+        if (!v) autoSaveTimer?.cancel()
+        statusMessage = if (v) "自动保存：开（最后一次编辑 2 秒后自动 ⌘S）" else "自动保存：关"
+    }
+
+    /** 编辑后调度一次自动保存（markEdited 里调；只在有工程文件时） */
+    private fun scheduleAutoSave() {
+        autoSaveTimer?.cancel()
+        val task = object : java.util.TimerTask() {
+            override fun run() {
+                CoroutineScope(EmptyCoroutineContext).launch {
+                    Coroutines.main {   // 保存要回主线程（Compose 状态别在后台线程碰）
+                        if (autoSave && archiveDirty) saveRachel()
+                    }
+                }
+            }
+        }
+        autoSaveTimer = java.util.Timer().apply { schedule(task, 2000) }
+    }
+    var archiveDirty by mutableStateOf(false)           // 有没有未保存的改动（界面显示 ●）
+        private set
+    var songId by mutableStateOf<String?>(null)         // 媒体 id（MOD 目录名 / 归档 media id）
+        private set
+    var songName by mutableStateOf<String?>(null)       // 歌名（来自 MOD 的 config）
+        private set
+    // ============================================
+    // 【界面回调】对话框属于界面层（Swing），而菜单栏/键盘只负责"动作 → 调用"。
+    // TunerScreen 启动时把自己的对话框回调登记进来；这样：
+    //   · 键盘（⇧⌘S 等）不依赖 Swing，测试里也能换成假回调；
+    //   · 顶部菜单栏（Main.kt 里装的 JMenuBar）也能用同一套回调（菜单项 → 弹对话框）。
+    // null = 界面还没挂上（菜单里点它会没反应 —— 但菜单只有在界面起来后才装）。
+    // ============================================
+    var exportDialog: (() -> Unit)? = null            // 导出为 .rachel…（⇧⌘S / 菜单"导出为"）
+    var openAudioDialog: (() -> Unit)? = null         // 打开音频…（⌘O / 菜单）
+    var openRachelDialog: (() -> Unit)? = null        // 打开 .rachel 工程…（菜单）
+    var openModDialog: (() -> Unit)? = null           // 加载 MOD 文件夹…（菜单）
+    var importLyricsDialog: (() -> Unit)? = null      // 导入歌词/谱面…（菜单）
+    var exportWavDialog: (() -> Unit)? = null         // 导出 WAV…（菜单）
+    private var mediaSourceDir: File? = null            // 只读的 MOD 来源目录
+    private var mediaFiles: Map<String, File> = emptyMap()   // 已解出来的媒体槽位（打开 .rachel 后）
 
     // 【试听】MIDI 合成器（打不开会自动降级）
     val noteSynth = NoteSynth()   // MIDI 试听（打不开会自动降级，不影响其他功能）
@@ -331,7 +402,24 @@ class TunerState {
         private set
 
     // 所有"改工程数据"的命令末尾都要调它（改完敲一下铃，界面立刻刷新）
+    // ============================================
+    // 【重建时间轴视窗】打开音频、打开 .rachel 装工程都走这里（一处定义，避免两处漂移）
+    // 初始视窗约 30 秒一屏（不是整曲一屏 —— 那样没东西可平移，而且字帧只有 2px 宽，字形看不清）
+    // ============================================
+    private fun rebuildTimeline(totalFrames: Long, sampleRate: Int) {
+        timeline = Timeline(
+            totalFrames = totalFrames,
+            framesPerPixel = (sampleRate.toDouble() * Constants.INITIAL_VIEW_SECONDS) / Constants.INITIAL_TRACK_WIDTH,
+            minFramesPerPixel = 1.0,
+        )
+    }
+
     private fun markEdited() {
+        // 【未保存标记】改了工程内容 → 与当前 .rachel 不一致了（用户要求：之后所有修改都保存在
+        // 那个 rachel 文件的基础上；界面要能看出"还没保存"）。currentArchive == null 表示
+        // 还没导出过（MOD 目录只是只读来源），UI 会显示"未导出"。
+        archiveDirty = true
+        if (autoSave && currentArchive != null) scheduleAutoSave()   // 自动保存（默认关；开了才调度）
         editRevision++
         // 【按需诊断】设了环境变量 TUNER_DEBUG_DUMP=1 时，把"已打轴的字帧"真实数据打到控制台。
         // 为什么要这个开关：界面上的 chip 是"渲染出来的样子"，排查时不能拿它当数据源 ——
@@ -372,6 +460,14 @@ class TunerState {
                 // 这里统一走主线程最稳）
                 Coroutines.main {   // 回主线程改 Compose 状态（最稳）
                     installAudio(loaded, peakPyramid)   // 装状态（和"已解码好的音频"走同一段代码）
+                    // 【把打开的这个音频记为媒体来源】否则从"普通音频文件"建的工程导出 .rachel 时
+                    // 不带上音频，导出的文件以后打不开（实测撞到过：报"这个 .rachel 里没有音频"）。
+                    // 记成 File 引用、不读进内存；导出/保存时按需读。
+                    mediaSourceDir = null
+                    mediaFiles = mapOf(RachelSlots.AUDIO to File(path))
+                    currentArchive = null               // 还没导出 → 保存会提示先导出
+                    songId = File(path).nameWithoutExtension
+                    songName = null
                 }
             } catch (e: AudioLoadException) {   // 业务异常（文件太长/格式不认）：提示语已经写好
                 // 我们自己抛的"业务异常"（文件太长/格式不认）：提示语已经写好
@@ -404,6 +500,116 @@ class TunerState {
     // 【为什么谱面在音频之后应用】谱面字帧的时间要按工程采样率换算、按总帧数夹取，
     //   所以必须先让音频就位（installAudio 重建工程）再应用谱面。
     // ============================================
+    // ============================================
+    // 【打开 .rachel】媒体（音频）从归档里解出来 → 走和打开音频同一条路（解码 → 重建工程 → 谱图），
+    // 再用文件里的工程数据**替换**那份空工程（字帧/简谱/关键帧/调性/歌词全部还原）。
+    // ============================================
+    fun openRachel(path: String) {
+        val file = File(path)
+        isLoading = true
+        statusMessage = "正在打开 ${file.name}…"
+        CoroutineScope(EmptyCoroutineContext).launch {
+            Coroutines.io {
+                try {
+                    val tempDir = File(System.getProperty("java.io.tmpdir"), "lyrics-tuner-open")
+                    val opened = RachelPackager.open(file, tempDir)          // 纯函数：解析归档 + 媒体落临时文件
+                    val audioFile = opened.mediaFiles[RachelSlots.AUDIO]
+                        ?: opened.mediaFiles[RachelSlots.ACCOMPANIMENT]
+                        ?: throw tuner.audio.AudioLoadException("这个 .rachel 里没有音频（audio/accompaniment 槽位都缺）")
+                    val loaded = tuner.audio.loadAudio(audioFile)
+                    val pyramid = WaveformPeaks.build(loaded.pcm, loaded.format.channels)
+                    Coroutines.main {
+                        installAudio(loaded, pyramid)                        // 先按音频建好工程/视窗/谱图
+                        // 再用文件里的工程数据替换（顺序不能反：installAudio 会重建一份空工程）
+                        installProject(TunerFile.toProject(opened.tuner), opened.tuner)
+                        mediaSourceDir = null
+                        mediaFiles = opened.mediaFiles
+                        currentArchive = file
+                        songId = opened.tuner.songId
+                        songName = opened.tuner.songName
+                        archiveDirty = false                                 // 刚打开 = 与文件一致
+                        val slots = opened.mediaFiles.keys.joinToString("/")
+                        statusMessage = "已打开 ${file.name} · ${loaded.frames / project.sampleRate} 秒 · " +
+                            "${project.chars.size} 个字帧 · 调性 ${project.key} · 槽位 $slots"
+                        // 【收尾】成功路径也显式把 isLoading 关掉（别依赖 installAudio 里那一下；
+                        // 工程以前漏过这一步，状态栏会永远拖着"处理中"的尾巴）
+                        isLoading = false
+                    }
+                } catch (e: Exception) {
+                    Coroutines.main {
+                        isLoading = false
+                        statusMessage = "打开 .rachel 失败：${e.message}"
+                    }
+                }
+            }
+        }
+    }
+
+    // ============================================
+    // 【装工程】把一份工程数据装进状态（打开 .rachel 用）：
+    //   · project 整份替换；
+    //   · 视窗按总帧数重建；歌词/调性/关键帧都在 project 里，一起生效；
+    //   · 顺手恢复设置项（钢琴窗八度、谱图阈值）—— 它们是"希望下次打开还在"的编辑口径。
+    // ============================================
+    private fun installProject(p: TunerProject, dto: TunerFileDto) {
+        project = p
+        rebuildTimeline(p.totalFrames, p.sampleRate)
+        octave = dto.settings.octave.coerceIn(0, 9)
+        spectrogramThreshold = dto.settings.displayThreshold.coerceIn(0f, 1f)
+        markEdited()
+        piano.invalidate()
+    }
+
+    // ============================================
+    // 【导出为 .rachel】第一次必须走这一步（MOD 目录只读，不能往里写）
+    //   · 媒体槽位：来源是 MOD 目录就从目录读，来源是已打开的 .rachel 就按槽位重读；
+    //   · 工程数据：当前 project + 设置 + 歌名信息；
+    //   · 成功后 currentArchive 指向它 —— 之后 ⌘S 都是重写这个文件。
+    // ============================================
+    fun exportAsRachel(target: File): Boolean {
+        return try {
+            val dto = TunerFile.toDto(
+                project = project,
+                settings = TunerSettingsDto(octave = octave, displayThreshold = spectrogramThreshold),
+                songId = songId ?: target.nameWithoutExtension,
+                songName = songName,
+            )
+            // 官方约束：媒体 ID 只含字母/数字（跨平台路径最安全）—— 净化后再用
+            val id = RachelPackager.sanitizeMediaId(songId ?: target.nameWithoutExtension)
+            val dir = mediaSourceDir
+            // 【归档级 info】官方 ModInfo 当前只有 author（默认"无名"），与每首 MusicInfo.author
+            // 是不同层级 —— 写成规范形状，ylcs 那边解析才不犯嘀咕
+            val archiveInfo = """{"author":"无名"}"""
+            if (dir != null) {
+                // 从 MOD 目录打包（只读来源）；工程与歌词原文一起给（BASE 五项齐全 + rhyme 生成要用）
+                RachelPackager.packFromDir(dir, id, dto, project, lyricsText, target)
+            } else {
+                RachelPackager.packFromProject(id, archiveInfo, mediaFiles, dto, project, lyricsText, target)
+            }
+            currentArchive = target
+            archiveDirty = false
+            statusMessage = "已导出 ${target.name}（${target.length() / 1048576}MB）· 之后 ⌘/Ctrl+S 保存到它"
+            true
+        } catch (e: Exception) {
+            statusMessage = "导出失败：${e.message}"
+            false
+        }
+    }
+
+    // ============================================
+    // 【保存 ⌘/Ctrl+S】写回当前 .rachel
+    // 【为什么没有当前文件时不"另存到 MOD 目录"】用户明确："mod 文件夹只能导入，第一次一定要导出成
+    //   rachel 文件后面才能面向 rachel 文件做保存" —— 所以这里只提示，绝不乱写。
+    // ============================================
+    fun saveRachel(): Boolean {
+        val target = currentArchive
+        if (target == null) {
+            statusMessage = "还没有工程文件：先从 MOD 导入，再「导出为 .rachel」，之后就能 ⌘/Ctrl+S 保存"
+            return false
+        }
+        return exportAsRachel(target)
+    }
+
     fun openMod(dirPath: String) {
         val dir = File(dirPath)
         isLoading = true
@@ -487,6 +693,12 @@ class TunerState {
                             // 伴奏轨解不出来（jflac 死循环 bug / 采样率不一致）→ 说明 + 纯人声不可用
                             if (accompFailed) append(" · ⚠ 伴奏轨解码失败（纯人声/纯伴奏不可用），主功能不受影响")
                         }
+                        // 【记下只读来源】MOD 目录只导入、从不写入；此刻还没有工程文件（未导出）
+                        mediaSourceDir = dir
+                        mediaFiles = emptyMap()
+                        currentArchive = null
+                        songId = mod.id ?: dir.name
+                        songName = mod.name
                         val fromRhyme = rhymeImported != null
                         if (fromRhyme) {
                             statusMessage = "已加载 MOD $meta → 谱面字帧已预加载（${project.frameCount} 个字帧）· 请核对"
@@ -533,13 +745,7 @@ class TunerState {
         player?.setMuted(audioMuted)
         // 重建工程与视窗（总帧数有了，字帧才能夹取）
         project = TunerProject(sr, loaded.frames)   // 按新音频重建工程（旧字帧全部作废）
-        timeline = Timeline(   // 重建视窗（总帧数有了，字帧才能夹取）
-            totalFrames = loaded.frames,
-            // 初始视窗：约 30 秒一屏（不是整曲一屏 —— 那样没东西可平移，
-            // 而且字帧只有 2px 宽，新字形根本看不清）
-            framesPerPixel = (sr.toDouble() * Constants.INITIAL_VIEW_SECONDS) / Constants.INITIAL_TRACK_WIDTH,
-            minFramesPerPixel = 1.0,
-        )
+        rebuildTimeline(loaded.frames, sr)   // 重建视窗（打开音频 / 打开 .rachel 共用这一处）
         isPlaying = false   // 载入后是暂停态
         markEdited()        // 换了一整个工程 → 通知界面重画
         piano.invalidate()   // 钢琴要响的内容变了 → 标记钢琴轨失效（后台自动重渲）
@@ -1593,11 +1799,65 @@ class TunerState {
     // 【删除字帧】（手稿"右键删除"）
     // 【注意】chars 是 SnapshotStateList，removeAt 之后界面【立刻】重画，
     // 不需要等播放（以前是普通 MutableList，删除后要等播放线把它"蹭"重画出来）
+    // ============================================
+    // 【撤销删除】用户 2026-10-05 报障："我发现缩放这个操作竟然能意外删除字帧"。
+    // 触发条件已经修了（右键删除要过 CleanClickGuard 的"干净点击"判定，见 ui/CleanClickGuard.kt），
+    // 但"删除不可逆"这件事本身就该有兜底：这里留一份"最近一次删除"的快照，⌘/Ctrl+Z 就能放回去。
+    //
+    // 【为什么敢原地放回】拿 editRevision 当凭据：删除本身会让版本号 +1，于是
+    // "现在 == 删除后那一刻"就意味着**删除之后没有任何别的改动** —— 此时按下标插回原处，
+    // 顺序不变式（时间递增、已打轴是前缀）必然仍然成立。
+    // 中途改过别的东西就**拒绝撤销**并说清原因：宁可不撤销，也绝不把工程弄乱。
+    // ============================================
+    private var lastDeletedChar: Pair<Int, CharFrame>? = null             // 最近删掉的字帧（原下标 + 对象）
+    private var lastDeletedKeyframe: Pair<Int, PitchKeyframe>? = null     // 最近删掉的关键帧
+    // 删除**完成那一刻**的版本号（不是删除前！删除自己可能 bump 多次 —— 比如删关键帧要
+    // refreshTransposes()，那里面也会 markEdited()。用"完成时的值"才不依赖这种细节）
+    private var revisionAfterDelete: Int = -1
+
+    /** 最近这次删除还能不能撤销（界面/测试看状态用） */
+    val canUndoDelete: Boolean
+        get() = (lastDeletedChar != null || lastDeletedKeyframe != null) && editRevision == revisionAfterDelete
+
+    /** 【撤销上一次删除】成功 = true；没有可撤销的 / 删除后又改过 → false（状态栏写明原因） */
+    fun undoLastDelete(): Boolean {
+        if (!canUndoDelete) {
+            statusMessage = if (lastDeletedChar == null && lastDeletedKeyframe == null) {
+                "没有可撤销的删除"
+            } else {
+                "撤销不了：那次删除之后又改过工程（又改了 ${editRevision - revisionAfterDelete} 次）"
+            }
+            return false
+        }
+        lastDeletedChar?.let { (idx, frame) ->
+            project.chars.add(idx.coerceIn(0, project.chars.size), frame)   // 插回原来的位置
+            lastDeletedChar = null
+            statusMessage = "已撤销删除：字帧放回第 ${idx + 1} 位（时间不变）"
+            checkOrder("undoLastDelete")   // 收尾自查：不变式必须成立
+            markEdited()                   // 界面立刻重画
+            piano.invalidate()             // 钢琴要响的内容变回去了 → 重渲
+            return true
+        }
+        lastDeletedKeyframe?.let { (idx, kf) ->
+            project.keyframes.add(idx.coerceIn(0, project.keyframes.size), kf)   // 插回原处
+            project.keyframes.sortBy { it.frame }   // 保险：关键帧列表必须按帧升序（不变式）
+            lastDeletedKeyframe = null
+            refreshTransposes()            // 变调曲线跟着回去
+            statusMessage = "已撤销删除：变调关键帧放回去了"
+            markEdited()
+            piano.invalidate()
+            return true
+        }
+        return false
+    }
+
     fun deleteChar(index: Int) {   // 删除字帧（右键）
         if (index !in project.chars.indices) return    // 下标越界 = 什么都不做
         val gone = project.lyricTextAt(index)          // 这个槽当时贴的是哪个字（写状态栏用；删掉就不再有它了）
         val wasPlaced = project.chars[index].isPlaced  // 删的是不是"已经打了轴"的那个
         val placedBefore = project.placedCount         // 删之前打了多少个（写状态栏用）
+        lastDeletedChar = index to project.chars[index]   // 【撤销用】存快照（原下标 + 对象本身）
+        lastDeletedKeyframe = null                        // 撤销只针对"最近一次删除"
         project.chars.removeAt(index)                  // 只删它一个：后面的字帧自动"整体前移一位"
         // ============================================
         // 【删除语义】用户明确要求："你不能删除后面所有字帧，你得全部向前移位"
@@ -1616,6 +1876,7 @@ class TunerState {
         checkOrder("deleteChar")   // 收尾自查：不变式必须成立
         markEdited()   // 【用户报障点】删除必须立刻重画，不能等播放
         piano.invalidate()   // 钢琴要响的内容变了 → 标记钢琴轨失效（后台自动重渲）
+        revisionAfterDelete = editRevision   // 【撤销用】记下"删除完成时"的版本号（见 canUndoDelete）
     }
 
     // 【微调字帧】Ctrl+←/→ 键：deltaFrames 正 = 右移（开始+结束一起移，长度不变）
@@ -1795,12 +2056,15 @@ class TunerState {
     // 【删除关键帧】
     fun deleteSelectedKeyframe() {   // 删除选中的关键帧
         val ki = project.selectedKeyframe ?: return
+        lastDeletedKeyframe = ki to project.keyframes[ki]   // 【撤销用】存快照
+        lastDeletedChar = null
         project.keyframes.removeAt(ki)                // 删掉它
         project.selectedKeyframe = null
         refreshTransposes()                           // 删掉后那段变调变了，刷新缓存
         statusMessage = "已删除变调关键帧"
         markEdited()   // 删了关键帧 → 曲线立刻重画
         piano.invalidate()   // 钢琴要响的内容变了 → 标记钢琴轨失效（后台自动重渲）
+        revisionAfterDelete = editRevision   // 【撤销用】删除完成时的版本号（refreshTransposes 里也 bump 过）
     }
 
     // 【刷新所有字帧的变调缓存】关键帧变了之后调

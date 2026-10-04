@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
@@ -37,6 +38,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import tuner.Constants
+import tuner.app.Shortcuts
 import tuner.app.TunerState
 import tuner.model.Timeline
 import tuner.model.effectiveTransposeAt
@@ -49,6 +51,8 @@ import tuner.model.effectiveTransposeAt
 @Composable
 fun PitchKeyframeTrack(state: TunerState, modifier: Modifier = Modifier) {   // 升降调关键帧轨：阶梯曲线 + 关键帧方块
     val timeline = state.timeline   // 共用时间轴
+    // 【误删防护】右键删除要过"干净点击"判定（滚动/缩放期间与刚结束时的右键不算，见 CleanClickGuard）
+    val clickGuard = remember { CleanClickGuard() }
     val audio = state.audio   // 音频（总帧数/采样率）
 
     // 【画布尺寸】像素
@@ -74,9 +78,12 @@ fun PitchKeyframeTrack(state: TunerState, modifier: Modifier = Modifier) {   // 
             // 【滚轮】与其他轨道共用 Timeline
             .onPointerEvent(PointerEventType.Scroll, PointerEventPass.Initial) { event ->
                 val change = event.changes.firstOrNull() ?: return@onPointerEvent   // 没有滚动点就退出
+                // 【误删防护】滚动/缩放会作废"候选的右键删除"（同波形区，见 CleanClickGuard）
+                clickGuard.onScroll(System.currentTimeMillis())
                 val width = canvasSize.width.coerceAtLeast(1).toFloat()
-                if (event.keyboardModifiers.isCtrlPressed) {
-                    // Ctrl+滚轮 = 缩放（锚在鼠标处），和波形/卷帘共用同一个 Timeline
+                if (Shortcuts.isPrimary(event.keyboardModifiers.isMetaPressed, event.keyboardModifiers.isCtrlPressed)) {
+                    // 主修饰键+滚轮 = 缩放（锚在鼠标处），和波形/卷帘共用同一个 Timeline
+                    // （主修饰键 = macOS 的 ⌘ / Win-Linux 的 Ctrl）
                     timeline.zoomAt(change.position.x, if (change.scrollDelta.y < 0) 1.2 else 1 / 1.2, width)
                 } else {
                     // 普通滚轮 = 平移
@@ -97,10 +104,15 @@ fun PitchKeyframeTrack(state: TunerState, modifier: Modifier = Modifier) {   // 
                     }
                 }
             }
-            // 【右键】删除关键帧
+            // 【右键删除关键帧】同样不"按下就删"：等抬起时确认一次"干净的点击"
+            // （理由见 CleanClickGuard 的文件头：用户报障"缩放竟然能意外删除字帧"）
             .onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { event ->
                 val change = event.changes.firstOrNull() ?: return@onPointerEvent   // 没有按下点就退出
-                if (event.buttons.isSecondaryPressed) {    // isSecondaryPressed = 右键
+                clickGuard.onPress(change.position.x, change.position.y, secondary = event.buttons.isSecondaryPressed)
+            }
+            .onPointerEvent(PointerEventType.Release, PointerEventPass.Initial) { event ->
+                val change = event.changes.firstOrNull() ?: return@onPointerEvent   // 没有抬起点就退出
+                if (clickGuard.onRelease(System.currentTimeMillis(), change.position.x, change.position.y)) {
                     val width = canvasSize.width.coerceAtLeast(1).toFloat()
                     val idx = hitKeyframe(state, timeline, change.position.x, width)   // 点到哪个方块了
                     if (idx >= 0) {

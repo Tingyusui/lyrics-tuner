@@ -1,6 +1,10 @@
 // ============================================
 // 【KeyBindings.kt】全局快捷键处理（手稿口径定死的键位表）
-// 焦点规则：歌词 textbox 获得焦点时，除 Ctrl 组合外全部让位
+// 焦点规则：歌词 textbox 获得焦点时，**一个键都不抢**
+//
+// 【修饰键按平台分】本文件里凡是要"主修饰键"的地方都走 Shortcuts（见 Shortcuts.kt 的文件头）：
+//   macOS = ⌘（Command），Windows/Linux = Ctrl。原来到处写 isCtrlPressed，
+//   在 macOS 上等于：⌘+←/→ 不生效（掉进"上一个/下一个字帧"分支），而 Ctrl+←/→ 抢了系统的按词移动。
 // ============================================
 package tuner.app
 
@@ -9,6 +13,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
@@ -26,14 +31,16 @@ import tuner.Constants
 // 【简谱键位表】数字键 → 简谱音级
 // 主键盘 1-7 与小键盘 1-7 都认；0 = 休止符（简谱里的 0）
 // ============================================
-// 【Ctrl 组合白名单】只有方向键这四种组合是"我们的"，其余 Ctrl 组合都让给文本/系统
-private val CTRL_HOTKEY_KEYS: Set<Key> = setOf(
-    Key.DirectionLeft, Key.DirectionRight,   // Ctrl+←/→ = 选中字帧**逐帧**微调时间位置
+// 【主修饰键组合白名单】只有方向键这四种组合是"我们的"，其余组合（⌘/Ctrl + A/C/V/X/Z…）都让给文本/系统
+private val PRIMARY_HOTKEY_KEYS: Set<Key> = setOf(
+    Key.DirectionLeft, Key.DirectionRight,   // ⌘/Ctrl + ←/→ = 选中字帧**逐帧**微调时间位置
     Key.DirectionUp, Key.DirectionDown,      // 钢琴窗换八度（次要键位）
+    Key.Z,                                   // ⌘/Ctrl + Z = 撤销上一次删除（误删兜底，见 TunerState.undoLastDelete）
+    Key.S,                                   // ⌘/Ctrl + S = 保存工程到当前 .rachel（⇧⌘S = 导出为…）
 )
 
 // 【微调步长】见 Constants.NUDGE_FINE_US / NUDGE_COARSE_US
-//   用户定：Ctrl+←/→ = 0.5ms（对齐齿音/爆破点这种细活），Ctrl+Shift+←/→ = 10ms（粗调快走）
+//   用户定：主修饰键+←/→ = 0.5ms（对齐齿音/爆破点这种细活），再加 Shift = 10ms（粗调快走）
 //   【为什么不用"1 帧"】1 帧 = 40kHz 下的 0.025ms，小到按一下几乎看不出来 —— 用户反馈"一帧太短了"。
 //   0.5ms = 20 帧（40kHz），既能做精细对齐，按下去又能看见变化。
 
@@ -70,11 +77,20 @@ fun handleKeyEvent(state: TunerState, lyricsFocused: Boolean, event: KeyEvent): 
     // ============================================
     if (lyricsFocused) return false   // 歌词框正在打字 → 所有键都归它（包括 Ctrl+A/C/V/X/Z）
 
-    // 【保险丝】Ctrl+字母组合一律不抢。
-    // 本工程的全局快捷键里只有 Ctrl+方向键，其它 Ctrl 组合（Ctrl+A/C/V/X/Z/S/F…）
-    // 全部属于"文本编辑/系统"，就算上面那道焦点判断因为某种原因没生效，
-    // 也绝不能把 Ctrl+V 吃掉 —— 用户报的"复制粘贴用不了"就是从这类抢键来的。
-    if (event.isCtrlPressed && key !in CTRL_HOTKEY_KEYS) return false
+    // ============================================
+    // 【保险丝】修饰键组合该不该让位 —— 判定收在 Shortcuts.shouldYieldToSystem（纯函数、可单测）：
+    //   ① 主修饰键（macOS ⌘ / Win-Linux Ctrl）+ 非白名单键 → 让位（⌘A/C/V/X/Z 是文本与系统的）
+    //   ② macOS 上任何 Ctrl 组合 → 整路让位（Control+字母是 macOS 的 Emacs 式光标键）
+    // 就算上面那道焦点判断因为某种原因没生效，也绝不能把 ⌘V / Ctrl+V 吃掉
+    // —— 用户报的"复制粘贴用不了"就是从这类抢键来的。
+    // ============================================
+    if (Shortcuts.shouldYieldToSystem(
+            key = key,
+            meta = event.isMetaPressed,
+            ctrl = event.isCtrlPressed,
+            hotkeyKeys = PRIMARY_HOTKEY_KEYS,
+        )
+    ) return false
 
     return when {   // 按顺序匹配，第一个命中的生效
         // 【空格】播放/暂停（手稿"空格播放"）
@@ -89,11 +105,11 @@ fun handleKeyEvent(state: TunerState, lyricsFocused: Boolean, event: KeyEvent): 
         // 原来的"←/→ 微调 10ms"挪到 Ctrl+←/→（见下面），语义更清楚：
         //   裸箭头 = 在字帧之间走；带 Ctrl = 改这个字帧的时间。
         // ============================================
-        key == Key.DirectionLeft && !event.isCtrlPressed -> {   // ← = 上一个字帧（到头绕到最后一个）
+        key == Key.DirectionLeft && !Shortcuts.isPrimaryKeyEvent(event.isMetaPressed, event.isCtrlPressed) -> {   // ← = 上一个字帧（到头绕到最后一个）
             state.selectRelative(-1)
             true
         }
-        key == Key.DirectionRight && !event.isCtrlPressed -> {  // → = 下一个字帧（到尾绕回第一个）
+        key == Key.DirectionRight && !Shortcuts.isPrimaryKeyEvent(event.isMetaPressed, event.isCtrlPressed) -> {  // → = 下一个字帧（到尾绕回第一个）
             state.selectRelative(1)
             true
         }
@@ -108,13 +124,13 @@ fun handleKeyEvent(state: TunerState, lyricsFocused: Boolean, event: KeyEvent): 
             state.selectLast()
             true
         }
-        // 【Ctrl+↑/↓】钢琴卷帘八度 ±1（次要键位；主要键位是 PageUp/PageDown，
+        // 【主修饰键+↑/↓】钢琴卷帘八度 ±1（次要键位；主要键位是 PageUp/PageDown，
         // 因为 ↑/↓ 现在归简谱的高低八度点了 —— 用户明确要求）
-        event.isCtrlPressed && key == Key.DirectionUp -> {   // Ctrl+↑ = 钢琴卷帘八度 +1（次要键位）
+        Shortcuts.isPrimaryKeyEvent(event.isMetaPressed, event.isCtrlPressed) && key == Key.DirectionUp -> {   // ⌘/Ctrl+↑ = 卷帘八度 +1
             state.setOctave(1)
             true
         }
-        event.isCtrlPressed && key == Key.DirectionDown -> {   // Ctrl+↓ = 钢琴卷帘八度 -1（次要键位）
+        Shortcuts.isPrimaryKeyEvent(event.isMetaPressed, event.isCtrlPressed) && key == Key.DirectionDown -> {   // ⌘/Ctrl+↓ = 卷帘八度 -1
             state.setOctave(-1)
             true
         }
@@ -164,20 +180,44 @@ fun handleKeyEvent(state: TunerState, lyricsFocused: Boolean, event: KeyEvent): 
             true
         }
         // ============================================
-        // 【Ctrl+←/→】微调选中字帧的时间位置
+        // 【主修饰键+←/→】微调选中字帧的时间位置
         // 用户要求（第二版，2026-09-24）："一帧太短了，改成 0.5ms，Ctrl+Shift 改成 10ms"
-        //   Ctrl+←/→       = 0.5ms（40kHz 下 20 帧）—— 对齐齿音/爆破点的细活
-        //   Ctrl+Shift+←/→ = 10ms（400 帧）—— 粗调，长按连发时走得快
+        //   主修饰键+←/→       = 0.5ms（40kHz 下 20 帧）—— 对齐齿音/爆破点的细活
+        //   主修饰键+Shift+←/→ = 10ms（400 帧）—— 粗调，长按连发时走得快
+        // （macOS 上这个"主修饰键"就是 ⌘ —— 见 Shortcuts.kt）
         // 长按由系统的按键重复连续触发；步长在 Constants 里（换采样率也按毫秒折算）。
         // （原来这里的"播放线 ±1 秒"挪走了：播放线定位交给"点波形/标尺"和滚轮，
         //   方向键这一组统一服务于"选中的字帧"。）
         // ============================================
-        key == Key.DirectionLeft && event.isCtrlPressed -> {    // Ctrl+← = 选中字帧左移 0.5ms（Shift：10ms）
+        key == Key.DirectionLeft && Shortcuts.isPrimaryKeyEvent(event.isMetaPressed, event.isCtrlPressed) -> {    // ⌘/Ctrl+← = 字帧左移 0.5ms（Shift：10ms）
             state.nudgeChar(-Constants.usToFrames(nudgeUs(event), sampleRate))
             true
         }
-        key == Key.DirectionRight && event.isCtrlPressed -> {   // Ctrl+→ = 选中字帧右移 0.5ms（Shift：10ms）
+        key == Key.DirectionRight && Shortcuts.isPrimaryKeyEvent(event.isMetaPressed, event.isCtrlPressed) -> {   // ⌘/Ctrl+→ = 字帧右移 0.5ms（Shift：10ms）
             state.nudgeChar(Constants.usToFrames(nudgeUs(event), sampleRate))
+            true
+        }
+        // ============================================
+        // 【⌘/Ctrl+Z】撤销上一次删除
+        // 用户 2026-10-05 报障："我发现缩放这个操作竟然能意外删除字帧" —— 触发条件已在
+        // ui/CleanClickGuard.kt 修掉（右键删除要过"干净点击"判定），这条是**兜底**：
+        // 删除不可逆太危险，误删了要能一键放回去。
+        // 【为什么不跟文本框冲突】歌词框聚焦时上面早就 return false 了（原样交给文本框），
+        // 所以打字时的 ⌘Z 仍然是文本框自己的撤销。
+        // ============================================
+        Shortcuts.isPrimaryKeyEvent(event.isMetaPressed, event.isCtrlPressed) && key == Key.Z -> {
+            state.undoLastDelete()
+            true
+        }
+        // ============================================
+        // 【⌘/Ctrl+S】保存工程（写到当前 .rachel）；⇧⌘S = 导出为…（弹保存对话框）
+        // 用户要求（2026-10-05）："所有之后的修改就在该 rachel 文件的基础上" —— 所以
+        // 保存是最高频的动作之一，必须给平台惯例键位（macOS 上就是 ⌘S）。
+        // 歌词框聚焦时上面早已 return（⌘S 不会跟我们抢）。
+        // ============================================
+        Shortcuts.isPrimaryKeyEvent(event.isMetaPressed, event.isCtrlPressed) && key == Key.S -> {
+            if (event.isShiftPressed) state.exportDialog?.invoke()   // ⇧⌘S = 另存为 / 第一次导出
+            else state.saveRachel()                                  // ⌘S = 保存到当前文件
             true
         }
         // 【Shift+0】清空简谱（恢复空容器）

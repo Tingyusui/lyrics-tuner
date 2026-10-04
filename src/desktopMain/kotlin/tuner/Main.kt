@@ -27,7 +27,8 @@ import androidx.compose.runtime.withFrameNanos
 import love.yinlin.compose.PlatformApplication
 
 // 借 Rachel 的窗口控制器与默认标题栏：controller 是下游控制窗口的唯一入口；
-// DefaultTopBar 是框架自带的那套（Windows/Linux 继续用它），本分支在 macOS 上换成自绘的圆点版
+// DefaultTopBar 是框架自带的那套 —— 本分支在 macOS 上换成自绘的圆点版（ui/MacTopBar.kt），
+// master 上则只拿它包一层"关闭前的保存提示"（样式一个像素没改）
 import love.yinlin.compose.DefaultTopBar
 import love.yinlin.compose.WindowController
 
@@ -43,6 +44,7 @@ import org.jetbrains.compose.resources.DrawableResource
 // src/desktopMain/composeResources/drawable/app_icon.png，包名在 build.gradle.kts 里钉成 tuner.resources）
 import tuner.resources.Res
 import tuner.resources.app_icon
+import tuner.resources.app_icon_mac   // macOS 专用：圆角方形 + 透明边（按平台二选一，见下面 icon 覆写）
 
 // 借平台上下文：全平台统一的单例 PlatformContext.Instance
 import love.yinlin.foundation.PlatformContext
@@ -93,9 +95,12 @@ class TunerApplication : PlatformApplication<TunerApplication>(mApp, PlatformCon
     // 判据用框架给的 platform 值（love.yinlin.platform.platform），不是自己再解析一遍 os.name。
     // ============================================
     @Composable
+    // 【关闭前的保存提示】两个平台都要（不分平台 —— 用户："最重要的应该是关闭软件要有保存提示"）：
+    // onExit 包一层 CloseGuard；样式仍是各自平台的那套（macOS 自绘圆点 / Win-Linux 框架默认栏）
     override fun TopBar(controller: WindowController, onExit: () -> Unit) {   // 标题栏插槽：框架画顶栏时调这里
-        if (Platform.contains(Platform.MacOS)) tuner.ui.MacTopBar(controller, onExit)   // macOS：左上角红黄绿
-        else DefaultTopBar(controller, onExit)   // Windows/Linux：框架默认（右上角最小化/最大化/关闭）
+        val guarded: () -> Unit = { tuner.ui.CloseGuard.confirmBeforeExit(state, onExit) }
+        if (Platform.contains(Platform.MacOS)) tuner.ui.MacTopBar(controller, guarded)   // macOS：左上角红黄绿
+        else DefaultTopBar(controller, guarded)   // Windows/Linux：框架默认（右上角最小化/最大化/关闭）
     }
 
     // ============================================
@@ -106,7 +111,16 @@ class TunerApplication : PlatformApplication<TunerApplication>(mApp, PlatformCon
     // 现在换成工程自己的图标（ui 里那个"小房子 + 简谱 1 + 波形"，见 composeResources/drawable/）。
     // 这一处同时喂给两处：框架把它交给 Compose 的 Window(icon=)，标题栏（默认版）也读它。
     // ============================================
-    override val icon: DrawableResource = Res.drawable.app_icon   // 应用图标（标题栏 / 窗口图标）
+    // ============================================
+    // 【图标按平台选】用户 2026-10-05："应该在 mac 上做圆角方形透明边去做 mac 的适配，
+    // 但在 win 和 linux 上的先不改。"
+    //   · macOS  → app_icon_mac.png：内容缩进到 80.5%（Big Sur 图标栅格）+ squircle 圆角 + 四周透明；
+    //   · Win/Linux → app_icon.png：方形满幅（沿用原图那种"整块方形"的观感，不动）。
+    // 两个文件是同一套画法生成出来的（角色立绘 + 右上角金色小房子 + 青色波形），只是外边形状不同。
+    // ============================================
+    override val icon: DrawableResource =
+        if (Platform.contains(Platform.MacOS)) Res.drawable.app_icon_mac   // macOS：圆角方形 + 透明边
+        else Res.drawable.app_icon                                          // Win/Linux：方形满幅（先不改）
 
     // ============================================
     // 【屏幕工作区】= 当前显示器的尺寸 − 任务栏/Dock/菜单栏（AWT 的 maximumWindowBounds 就是"能摆窗口的区域"）
@@ -156,6 +170,11 @@ class TunerApplication : PlatformApplication<TunerApplication>(mApp, PlatformCon
     override fun BeginContent() {   // 窗口内容开始前的钩子：这里只做"启动即最大化" + macOS 的 Dock 图标
         LaunchedEffect(Unit) {   // 只跑一次（换主题/重画都不会重跑）
             withFrameNanos { }   // 等第一帧过去：让框架先设好 maximizedBounds（Windows 的任务栏修复）
+            // 【顶部菜单栏】把"保存/导入/导出"这些工程动作做专业（用户 2026-10-05 的要求）：
+            //   macOS → 融进**系统菜单栏**（屏幕顶部，原生 UI，mac 独一份）；
+            //   Windows/Linux → 窗口内的 JMenuBar。
+            // 必须等首帧：Windows/Linux 那条路要"从窗口列表里找 Compose 窗口"，窗口没建好就找不到。
+            tuner.app.NativeMenuBar.install(state)
             if (!controller.maximize) controller.toggleMaximize()   // 没最大化就最大化（框架自带的切换）
             setDockIconOnMac()   // macOS：Dock 图标要单独设一次（见下面的说明）
             // 启动日志打一行：跟 GESTURE_BUILD 同样的用途 —— 确认跑的确实是新代码（窗口行为肉眼容易看错）
@@ -182,7 +201,8 @@ class TunerApplication : PlatformApplication<TunerApplication>(mApp, PlatformCon
     private suspend fun setDockIconOnMac() {
         if (!Platform.contains(Platform.MacOS)) return   // 只有 macOS 需要（也是唯一有 Dock 的平台）
         runCatching {
-            val bytes = Res.readBytes("drawable/app_icon.png")   // 同一份图标资源
+            // macOS 用 squircle（圆角方形透明边）那一版 —— 和上面 override val icon 的选择保持一致
+            val bytes = Res.readBytes("drawable/app_icon_mac.png")   // macOS 的图标资源
             val image = ImageIO.read(ByteArrayInputStream(bytes))
             // isSupported 是【实例方法】（不是静态方法）：先拿到 Taskbar 再问它支不支持设图标
             val taskbar = Taskbar.getTaskbar()
@@ -192,12 +212,20 @@ class TunerApplication : PlatformApplication<TunerApplication>(mApp, PlatformCon
         }.onFailure { println("[启动] Dock 图标设置失败（不影响使用）：${it.message}") }
     }
 
+    // ============================================
+    // 【状态放在应用级】整个工程唯一的一份 TunerState：放这里（应用级单例），
+    // 让"关闭提示"（TopBar 的关闭动作）与"界面"（Content）都能拿到它 ——
+    // 原来它建在 TunerScreen 的 remember 里，TopBar 那边根本够不着，关闭提示就没法拦。
+    // ============================================
+    val state = tuner.app.TunerState()
+
     // 【界面插槽】框架画界面时会调用这个函数 —— 你唯一需要"填空"的地方
     // 真正的界面在 TunerScreen() 里（ui/TunerScreen.kt），这里只负责"接上去"
     @Composable
     override fun Content() {   // 框架画界面时调这里——你唯一要"填空"的地方
-        tuner.ui.TunerScreen()   // 真正的界面（ui/TunerScreen.kt）
+        tuner.ui.TunerScreen(state)   // 真正的界面（ui/TunerScreen.kt）；状态注入（应用级那一份）
     }
+
 }
 
 // ============================================
@@ -221,6 +249,11 @@ fun main() {
     // 【版本标记】这个项目最大的坑之一是"改了手势却以为没生效"：Compose Hot Reload
     // **不会**替换 pointerInput 里正在跑的手势协程，用户看到的还是旧行为（为这件事报障过三次）。
     // 所以启动时打一行带版本号的日志：确认自己跑的是不是新代码，看这一行最快。
-    println("[启动] 手势版本 = ${tuner.Constants.GESTURE_BUILD}（单击=定位播放条；Ctrl+单击=只选中）")
+    // 【主修饰键按平台写】macOS 上是 ⌘（用户 2026-10-05 指出 mac 的修饰键语义不同）——
+    // 这行是排查"跑的是不是新代码"时第一眼看的日志，写错会把人带偏，所以走 Shortcuts。
+    println(
+        "[启动] 手势版本 = ${tuner.Constants.GESTURE_BUILD}" +
+            "（单击=定位播放条；${tuner.app.Shortcuts.selectOnlyHint}=只选中）"
+    )
     TunerApplication().run()
 }   // 程序入口：建实例并跑起来
