@@ -344,7 +344,10 @@ class RachelSaveTest {
             tuner.app.handleKeyEvent(s, lyricsFocused = false, event = TestModifiers.primaryKey(androidx.compose.ui.input.key.Key.S)),
             "${TestModifiers.primaryName}+S 是我们的保存键",
         )
-        assertFalse(s.archiveDirty, "⌘S 之后应当是干净的")
+        assertFalse(
+            s.archiveDirty,
+            "⌘S 之后应当是干净的（状态栏：${s.statusMessage} · 保存目标=${s.currentArchive}）",
+        )
         val opened = RachelPackager.open(out, File(System.getProperty("java.io.tmpdir"), "tuner-open-test"))
         assertEquals(1, opened.tuner.chars[0].jianpu, "⌘S 真的写进了文件")
 
@@ -372,9 +375,75 @@ class RachelSaveTest {
     private fun openedAudioState(seconds: Int = 5): TunerState {
         val s = TunerState()
         s.openAudio(TestAudio.syntheticWav(seconds).absolutePath)
+        // 【等"打开完成"的完整信号】不只是 audio != null：openAudio 的收尾块跑在 AWT 的 EDT 上
+        // （Dispatchers.Main），里面还要把"保存目标/媒体来源"置好。只等 audio 的话，测试会抢在
+        // 收尾块前面往下跑 —— 机器一忙（收尾块落地晚了），那块里的"新音频 → 保存目标作废"
+        // 就会清掉测试刚导出的 currentArchive，⌘S 就被拒了（实测偶发过一次）。
+        // isLoading = false 是收尾块的最后一步，等它 = 整个打开动作真的完了。
         val t0 = System.currentTimeMillis()
-        while (s.audio == null && System.currentTimeMillis() - t0 < 20_000) Thread.sleep(50)
+        while ((s.audio == null || s.isLoading) && System.currentTimeMillis() - t0 < 20_000) Thread.sleep(50)
         assertNotNull(s.audio, "合成音频应当能载入：${s.statusMessage}")
+        assertFalse(s.isLoading, "打开动作应当已经收尾：${s.statusMessage}")
         return s
     }
+
+    // ============================================================
+    // 【八】按官方协议（rachel-ylcs/ylcs-kmp 的 ylcs-docs/docs/tool/mod.md）钉住四件事
+    //   官方文档：https://github.com/rachel-ylcs/ylcs-kmp · https://rachel-ylcs.github.io/ylcs-kmp/
+    // ============================================================
+    @Test
+    fun unknownSlotTypesAreNotPackedLikeOfficialMerge() {
+        // 官方："Merge …只收集扩展名为 rachelres 且 type 已知、位于 filters 中的文件"
+        val dir = File.createTempFile("moddir", "").also { it.delete(); it.mkdirs(); it.deleteOnExit() }   // also 返回 File 本身
+        File(dir, "config.rachelres").writeText("{}")
+        File(dir, "weird-slot.rachelres").writeBytes(ByteArray(32) { 7 })   // 未知 type
+        val out = tmp("unknown-type")
+        val dto = tuner.model.TunerFileDto(
+            sampleRate = 40_000, totalFrames = 1_000, key = 0,
+            chars = emptyList(), keyframes = emptyList(), lyricChars = emptyList(),
+        )
+        RachelPackager.packFromDir(dir, "1201", dto, out)
+        val slots = RachelArchive.read(out).single().slots
+        assertTrue(slots.containsKey(RachelSlots.CONFIG), "已知 type 要打包")
+        assertTrue(!slots.containsKey("weird-slot"), "★ 未知 type 不打包（对齐官方 Merge 的口径）")
+        out.delete()
+    }
+
+    @Test
+    fun mediaIdIsSanitizedLikeTheOfficialConstraint() {
+        // 官方："ID 只含字母或数字，这也是跨平台路径最安全的约束"
+        assertEquals("1201", RachelPackager.sanitizeMediaId("1201"))
+        assertEquals("abc123", RachelPackager.sanitizeMediaId("abc-123"))
+        assertEquals("abc123", RachelPackager.sanitizeMediaId("../abc/123"))   // 路径输入 → 净化
+        assertEquals("lyricsTuner", RachelPackager.sanitizeMediaId("///"))      // 全非法 → 固定名
+        assertEquals("lyricsTuner", RachelPackager.sanitizeMediaId(null))
+    }
+
+    @Test
+    fun archiveLevelInfoIsTheOfficialModInfoShape() {
+        // 官方："归档级 ModInfo 当前只有 author，默认值为'无名'"
+        val out = tmp("info")
+        RachelArchive.write(out, listOf(RachelMedia("1201", mapOf(RachelSlots.AUDIO to ByteArray(16) { 1 }))), """{"author":"无名"}""")
+        // info 在归档里的位置：magic(4)+version(4)+mediaCount(4) 之后（二进制，别当文本读）
+        val bytes = out.readBytes()
+        var pos = 12
+        fun readInt(): Int { val v = ((bytes[pos].toInt() and 0xFF) shl 24) or ((bytes[pos+1].toInt() and 0xFF) shl 16) or ((bytes[pos+2].toInt() and 0xFF) shl 8) or (bytes[pos+3].toInt() and 0xFF); pos += 4; return v }
+        val len = readInt()
+        val infoText = String(bytes, pos, len, Charsets.UTF_8)
+        val info = Json.parseToJsonElement(infoText)
+        assertTrue(info is JsonObject && (info as JsonObject)["author"] != null, "info 应是官方 ModInfo 形状（含 author）：$infoText")
+        assertEquals("无名", ((info as JsonObject)["author"] as JsonPrimitive).content)
+        out.delete()
+    }
+
+    @Test
+    fun oversizedSlotIsRejectedLikeTheOfficialLimit() {
+        // 官方："单资源不应接近/超过 2 GiB"——长度字段是 4 字节 Int，超了会把文件写废
+        val big = ByteArray((1 shl 31) - (1 shl 20) + 1) { 0 }   // 恰好超过我们的上限
+        val out = tmp("too-big")
+        assertFailsWith<IllegalArgumentException> {
+            RachelArchive.write(out, listOf(RachelMedia("1201", mapOf(RachelSlots.AUDIO to big))))
+        }
+    }
+
 }

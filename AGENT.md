@@ -294,6 +294,14 @@ src/desktopMain/kotlin/tuner/
 
 ## 7. 上游同步（Rachel 框架）
 
+- ★ **权威上游（用户 2026-10-05 指定，一切都以它为准）**：
+  - 仓库：**`https://github.com/rachel-ylcs/ylcs-kmp`**（银临茶舍 ylcs-kmp，Rachel 框架本体 + ylcs-app + ylcs-docs）
+  - **开发向导（官方文档站）**：**`https://rachel-ylcs.github.io/ylcs-kmp/`**
+    （快速开始 / 跨平台UI / 客户端引擎 / 服务端引擎 / 模块API合集=Dokka）
+  - **MOD/.rachel 协议**：仓库里 `ylcs-docs/docs/tool/mod.md`（raw：
+    `https://raw.githubusercontent.com/rachel-ylcs/ylcs-kmp/main/ylcs-docs/docs/tool/mod.md`）
+    —— v5 归档布局、9 种资源 type、填充公式、ID 约束、安全导入流程都在这一篇里；
+    **本工程的 RachelArchive（读+写）与 RachelPackager 就按它实现，2026-10-05 逐条核对过**
 - 依赖版本集中在 `gradle/libs.versions.toml`（Rachel 3.6.1）。**升级依赖前**先查：
   - Maven 最新版：`https://repo1.maven.org/maven2/love/yinlin/compose/app/maven-metadata.xml`
   - 上游提交：`https://github.com/rachel-ylcs/ylcs-kmp`（main 分支的更新≠已发布，发布才影响我们）
@@ -301,6 +309,16 @@ src/desktopMain/kotlin/tuner/
   main 分支有未发布提交（Kotlin→2.5.0-Beta1、新增 Linux/macOS miniaudio 音频播放等）。
   其中 **miniaudio 音频**值得关注：若未来发布，可能替代 `AudioPlayer` 的 javax.sound 输出线
   （更低的缓冲延时是用户要过的方向），到那时只动 `audio/AudioPlayer.kt` 一个文件。
+- **MOD 协议的几条硬约束（2026-10-05 从官方 mod.md 核出来的，别再猜）**：
+  - 媒体 **ID 只含字母或数字**（"跨平台路径最安全的约束"），打包时 ID 从 config 内容读、
+    不用目录名 —— 我们的导出前会 `RachelPackager.sanitizeMediaId()` 净化；
+  - **单资源不要接近/超过 2 GiB**（长度字段是 4 字节 Int，超了会把文件写废）；
+  - 填充字节是 **0..126 的随机 byte**、只是格式扰动（不是加密/水印）；同一输入两次归档不同，
+    **资源遍历顺序不可当摘要**。我们写 0（可复现，测试能逐字节比对）；
+  - 归档级 `ModInfo` 只有 `author`（默认"无名"），与每首 `MusicInfo.author` 是不同层级；
+  - `record` = **方形封面图**（不是"打轴记录"！）——所以我们的打轴结果放自开的 `tuner` 槽位；
+  - 官方 Merge "只收集扩展名 rachelres 且 type 已知"的文件；不可信归档的 ID/type 不净化路径
+    —— 我们只解协议已知的 type，恶意名字进不了临时文件名。
 - **第二个值得盯的上游点：窗口装饰**。`PlatformApplication.desktop.kt` 里
   `undecorated = true, transparent = true` 是写死的，所以 macOS 上拿不到系统原生的红黄绿按钮。
   **若上游哪天把它开放成可覆写的属性**（建议 PR：改成 `protected open val decoration`），

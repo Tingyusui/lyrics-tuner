@@ -246,10 +246,15 @@ MOD 文件夹（只读，别人的素材）                 你的工程文件�
 > 属于"这首歌的媒体"，占它会让 ylcs 那边把它当图片读。所以自开 `tuner` 槽位，生态的槽位一律不动。
 > `animation` / `video`（几十 MB、打轴用不到）**不装进工程文件**，它们仍在原 MOD 目录里。
 
-> **格式是照官方协议实现的**：v5 归档的布局（magic 1211、大端 Int、字符串=长度+UTF-8、
-> 负载每 **65536** 字节插 1 个填充字节）在协议文档 `ylcs-docs/docs/tool/mod.md` 里；
-> 本工程的读取器就是按它写的，写入器是读取的**严格逆过程**，并有回写往返测试：
-> 把真实的 `base.rachel`（64MB）读出来再写一遍、读回去**逐槽位字节比对必须完全一致**。
+> **格式是照官方协议实现的**（2026-10-05 拿到官方文档逐条核对过）：
+> 协议 = [rachel-ylcs/ylcs-kmp](https://github.com/rachel-ylcs/ylcs-kmp) 仓库里的
+> `ylcs-docs/docs/tool/mod.md`（开发向导：https://rachel-ylcs.github.io/ylcs-kmp/ ；
+> raw：https://raw.githubusercontent.com/rachel-ylcs/ylcs-kmp/main/ylcs-docs/docs/tool/mod.md ）。
+> v5 布局（magic 1211、大端 Int、字符串=长度+UTF-8、负载每 **65536** 字节插 1 个填充字节）、
+> 9 种资源 type、`record` = 方形封面图、ID 只含字母/数字、单资源 ≤2GiB、
+> 填充字节只是格式扰动（不是加密）—— 全部按它实现。
+> 本工程的写入器是读取的**严格逆过程**，并有回写往返测试：把真实的 `base.rachel`（64MB）
+> 读出来再写一遍、读回去**逐槽位字节比对必须完全一致**。
 
 ## 快捷键
 

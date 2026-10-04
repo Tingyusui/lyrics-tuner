@@ -5,7 +5,9 @@
 // —— 1201 里没有 audio.rachelres（原曲），只有 base.rachel（部署形态的基础归档，
 // 里面装着 config/audio/record/background/lyrics 五项基础资源）。
 //
-// 【v5 二进制布局】（协议文档：ylcs-docs/docs/tool/mod.md，本机实测 base.rachel 验证过）
+// 【v5 二进制布局】（协议文档：官方仓库 rachel-ylcs/ylcs-kmp 的
+//   ylcs-docs/docs/tool/mod.md —— https://github.com/rachel-ylcs/ylcs-kmp
+//   开发向导：https://rachel-ylcs.github.io/ylcs-kmp/ ；本机实测 base.rachel 验证过）
 //   读与写用的是同一份布局：下面既是解析规则，也是打包规则。
 //   所有 Int = 4 字节【大端】；字符串 = Int byteLength + UTF-8 bytes
 //
@@ -151,6 +153,11 @@ object RachelArchive {
                 writeInt(out, m.slots.size)
                 for ((slot, data) in m.slots) {
                     require(data.isNotEmpty()) { "槽位 $slot 是空的：协议要求长度 > 0（空槽位就别写进来）" }
+                    // 【官方上限】"单资源不应接近/超过 2 GiB"——长度字段是 4 字节 Int，
+                    // 超 2GiB 会把长度写成负数、文件直接废掉，所以在打包时就拦住
+                    require(data.size < (1 shl 31) - (1 shl 20)) {
+                        "槽位 $slot 太大（${data.size / 1048576}MB）：官方协议要求单资源不要接近 2GiB"
+                    }
                     writeString(out, slot)
                     writeInt(out, data.size)
                     writeChunked(out, data)

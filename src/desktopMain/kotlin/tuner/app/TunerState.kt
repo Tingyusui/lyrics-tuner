@@ -490,6 +490,9 @@ class TunerState {
                         val slots = opened.mediaFiles.keys.joinToString("/")
                         statusMessage = "已打开 ${file.name} · ${loaded.frames / project.sampleRate} 秒 · " +
                             "${project.chars.size} 个字帧 · 调性 ${project.key} · 槽位 $slots"
+                        // 【收尾】成功路径也显式把 isLoading 关掉（别依赖 installAudio 里那一下；
+                        // 工程以前漏过这一步，状态栏会永远拖着"处理中"的尾巴）
+                        isLoading = false
                     }
                 } catch (e: Exception) {
                     Coroutines.main {
@@ -530,12 +533,16 @@ class TunerState {
                 songId = songId ?: target.nameWithoutExtension,
                 songName = songName,
             )
-            val id = songId ?: target.nameWithoutExtension
+            // 官方约束：媒体 ID 只含字母/数字（跨平台路径最安全）—— 净化后再用
+            val id = RachelPackager.sanitizeMediaId(songId ?: target.nameWithoutExtension)
             val dir = mediaSourceDir
+            // 【归档级 info】官方 ModInfo 当前只有 author（默认"无名"），与每首 MusicInfo.author
+            // 是不同层级 —— 写成规范形状，ylcs 那边解析才不犯嘀咕
+            val archiveInfo = """{"author":"无名"}"""
             if (dir != null) {
                 RachelPackager.packFromDir(dir, id, dto, target)          // 从 MOD 目录打包（只读来源）
             } else {
-                RachelPackager.packFromProject(id, "{}", mediaFiles, dto, target)
+                RachelPackager.packFromProject(id, archiveInfo, mediaFiles, dto, target)
             }
             currentArchive = target
             archiveDirty = false

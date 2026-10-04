@@ -39,8 +39,26 @@ class RachelProject(
 
 object RachelPackager {
 
+    // 【协议对齐（2026-10-05 拿到官方 mod.md 后收紧）】官方的 `ModFactory.Merge`
+    //   "只收集扩展名为 rachelres 且 **type 已知**、位于 filters 中的文件" —— 所以这里也只收
+    //   协议表格里的那九种 type；未知 type 不打包（避免把奇怪的槽位塞进文件、也让 ylcs 那边好读）。
+    private val KNOWN_TYPES = setOf(
+        "config", "audio", "record", "background", "lyrics",   // BASE 五项
+        "animation", "video", "rhyme", "accompaniment",        // 非基础
+    )
+
     /** 本工程不打包进大文件的槽位（几十 MB 且打轴用不到） */
     private val NOT_PACKED = setOf("animation", "video")
+
+    /**
+     * 【媒体 ID 的合法性】官方："打包时媒体 ID 从 config 内容读取…应用创建页面要求
+     * ID 只含字母或数字，这也是跨平台路径最安全的约束。"
+     * 所以导出前把 ID 净化成字母/数字；空了就退回一个固定名（绝不写进路径里奇怪的东西）。
+     */
+    fun sanitizeMediaId(raw: String?): String {
+        val cleaned = raw.orEmpty().filter { it.isLetterOrDigit() }
+        return cleaned.ifEmpty { "lyricsTuner" }
+    }
 
     /** 写回时要保留的媒体槽位（顺序固定，方便比对与调试） */
     private val KEEP_SLOTS = listOf(
@@ -58,29 +76,29 @@ object RachelPackager {
         tunerDto: TunerFileDto,
         out: File,
     ): File {
+        val id = sanitizeMediaId(mediaId)
         val slots = LinkedHashMap<String, ByteArray>()
-        // ① 旁路 `.rachelres`（裸字节就是槽位内容）
+        // ① 旁路 `.rachelres`（裸字节就是槽位内容）—— 只收协议里已知的 type（对齐官方 Merge）
         for (f in modDir.listFiles { f -> f.isFile && f.extension == "rachelres" }.orEmpty()) {
             val slot = f.nameWithoutExtension
-            if (slot in NOT_PACKED) continue
-            if (slot == RachelSlots.TUNER) continue              // 极老的文件里可能有，别覆盖我们的数据
+            if (slot !in KNOWN_TYPES || slot in NOT_PACKED) continue
             slots[slot] = f.readBytes()
         }
-        // ② `base.rachel` 里的基础槽位（config/audio/record/background/lyrics）
+        // ② `base.rachel` 里的基础槽位（config/audio/record/background/lyrics）+ 归档级 info（原样保留）
         val base = File(modDir, "base.rachel")
         var info = "{}"
         if (base.isFile) {
             val media = RachelArchive.read(base).firstOrNull()
             if (media != null) {
                 for ((slot, bytes) in media.slots) {
-                    if (slot in NOT_PACKED || slot == RachelSlots.TUNER) continue
+                    if (slot !in KNOWN_TYPES || slot in NOT_PACKED) continue
                     slots.putIfAbsent(slot, bytes)               // 旁路文件优先（同槽位时）
                 }
             }
         }
         // ③ 我们的工程数据
         slots[RachelSlots.TUNER] = TunerFile.encode(tunerDto).toByteArray(Charsets.UTF_8)
-        RachelArchive.write(out, listOf(RachelMedia(mediaId, slots)), info)
+        RachelArchive.write(out, listOf(RachelMedia(id, slots)), info)
         return out
     }
 
@@ -95,19 +113,19 @@ object RachelPackager {
         tunerDto: TunerFileDto,
         out: File,
     ): File {
+        val id = sanitizeMediaId(mediaId)      // 官方约束：ID 只含字母/数字（跨平台路径最安全）
         val slots = LinkedHashMap<String, ByteArray>()
         for (slot in KEEP_SLOTS) {
             val f = mediaFiles[slot] ?: continue
             if (f.isFile) slots[slot] = f.readBytes()
         }
-        // 媒体来源里可能还有别的槽位（比如某些 MOD 的 animation 之外的额外资源）——一并保留，
-        // 但 NOT_PACKED 的大件不装（与 packFromDir 口径一致）
+        // 媒体来源里可能还有别的槽位 —— 只收协议已知的 type（对齐官方 Merge），大件不装
         for ((slot, f) in mediaFiles) {
-            if (slot in slots || slot in NOT_PACKED || slot == RachelSlots.TUNER) continue
+            if (slot in slots || slot !in KNOWN_TYPES || slot in NOT_PACKED) continue
             if (f.isFile) slots[slot] = f.readBytes()
         }
         slots[RachelSlots.TUNER] = TunerFile.encode(tunerDto).toByteArray(Charsets.UTF_8)
-        RachelArchive.write(out, listOf(RachelMedia(mediaId, slots)), info)
+        RachelArchive.write(out, listOf(RachelMedia(id, slots)), info)
         return out
     }
 
@@ -145,9 +163,12 @@ object RachelPackager {
         val mediaFiles = LinkedHashMap<String, File>()
         val skipped = ArrayList<String>()
         for ((slot, bytes) in media.slots) {
-            when (slot) {
-                RachelSlots.TUNER -> Unit                                  // 已经解析过了
-                in NOT_PACKED -> skipped.add(slot)                         // 归档里有也不装（我们不打进文件）
+            when {
+                // 【官方安全建议】不可信归档的 ID/type 不净化路径；这里只解协议已知的 type，
+                // 恶意/奇怪的名字根本进不了临时文件名（createTempFile 的前缀也不许带分隔符）
+                slot !in KNOWN_TYPES -> skipped.add(slot)
+                slot == RachelSlots.TUNER -> Unit                         // 已经解析过了
+                slot in NOT_PACKED -> skipped.add(slot)                   // 归档里有也不装（我们不打进文件）
                 else -> {
                     val tmp = File.createTempFile("tuner-rachel-$slot-", ".bin", tempDir)
                     tmp.writeBytes(bytes)
