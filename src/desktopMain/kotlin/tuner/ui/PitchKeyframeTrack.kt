@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
@@ -37,6 +38,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import tuner.Constants
+import tuner.app.Shortcuts
 import tuner.app.TunerState
 import tuner.model.Timeline
 import tuner.model.effectiveTransposeAt
@@ -75,8 +77,9 @@ fun PitchKeyframeTrack(state: TunerState, modifier: Modifier = Modifier) {   // 
             .onPointerEvent(PointerEventType.Scroll, PointerEventPass.Initial) { event ->
                 val change = event.changes.firstOrNull() ?: return@onPointerEvent   // 没有滚动点就退出
                 val width = canvasSize.width.coerceAtLeast(1).toFloat()
-                if (event.keyboardModifiers.isCtrlPressed) {
-                    // Ctrl+滚轮 = 缩放（锚在鼠标处），和波形/卷帘共用同一个 Timeline
+                if (Shortcuts.isPrimary(event.keyboardModifiers.isMetaPressed, event.keyboardModifiers.isCtrlPressed)) {
+                    // 主修饰键+滚轮 = 缩放（锚在鼠标处），和波形/卷帘共用同一个 Timeline
+                    // （主修饰键 = macOS 的 ⌘ / Win-Linux 的 Ctrl）
                     timeline.zoomAt(change.position.x, if (change.scrollDelta.y < 0) 1.2 else 1 / 1.2, width)
                 } else {
                     // 普通滚轮 = 平移

@@ -1218,21 +1218,21 @@ class UiRenderTest {
         val onFrameX = geo.windowX(state, 40000L * 8)            // ★ 点字帧的【竖线】（小房子中心）
         val y = geo.houseY()          // ★ 且 y 要落在"小房子"上（见 TrackGeom.houseY）
 
-        // ①【Ctrl+单击字帧的小房子】→ 选中它，播放条不许动
+        // ①【主修饰键+单击字帧的小房子】→ 选中它，播放条不许动（macOS = ⌘，Win/Linux = Ctrl）
         //    （第二十三轮改：普通单击现在会"定位 + 顺带选中"，"只选中"改由 Ctrl+单击承担）
         scene.sendPointerEvent(
             PointerEventType.Press, Offset(onFrameX, y),
             buttons = PointerButtons(isPrimaryPressed = true),
-            keyboardModifiers = PointerKeyboardModifiers(isCtrlPressed = true),
+            keyboardModifiers = TestModifiers.primaryPointer(),
         )
         scene.sendPointerEvent(
             PointerEventType.Release, Offset(onFrameX, y),
-            keyboardModifiers = PointerKeyboardModifiers(isCtrlPressed = true),
+            keyboardModifiers = TestModifiers.primaryPointer(),
         )
         renderFrame(scene)
-        println("[选中] Ctrl+单击：选中=${state.project.selectedChar} 播放条 ${posBefore} → ${state.position}")
-        assertEquals(0, state.project.selectedChar, "Ctrl+单击字帧应该选中它")
-        assertEquals(posBefore, state.position, "★ Ctrl+单击只选中，不许动播放条")
+        println("[选中] ${TestModifiers.primaryName}+单击：选中=${state.project.selectedChar} 播放条 ${posBefore} → ${state.position}")
+        assertEquals(0, state.project.selectedChar, "主修饰键+单击字帧应该选中它")
+        assertEquals(posBefore, state.position, "★ 主修饰键+单击只选中，不许动播放条")
 
         // ①·五【普通单击字帧】→ 定位播放条 + 顺带选中（用户报障"单击改不了播放条"的正解）
         state.selectChar(null)
@@ -1436,14 +1436,14 @@ class UiRenderTest {
         scene.sendPointerEvent(
             PointerEventType.Press, Offset(x0, houseY),
             buttons = PointerButtons(isPrimaryPressed = true),
-            keyboardModifiers = PointerKeyboardModifiers(isCtrlPressed = true),
+            keyboardModifiers = TestModifiers.primaryPointer(),
         )
         scene.sendPointerEvent(
             PointerEventType.Release, Offset(x0, houseY),
-            keyboardModifiers = PointerKeyboardModifiers(isCtrlPressed = true),
+            keyboardModifiers = TestModifiers.primaryPointer(),
         )
-        println("[密集字帧] Ctrl+点房子 x=$x0：播放条 $posBefore → ${state.position}，选中=${state.project.selectedChar}")
-        assertEquals(posBefore, state.position, "Ctrl+点字帧的小房子只选中，不动播放条")
+        println("[密集字帧] ${TestModifiers.primaryName}+点房子 x=$x0：播放条 $posBefore → ${state.position}，选中=${state.project.selectedChar}")
+        assertEquals(posBefore, state.position, "主修饰键+点字帧的小房子只选中，不动播放条")
         assertEquals(3, state.project.selectedChar, "应该选中第 4 个字帧（下标 3）")
 
         // ③ 右键删字帧仍然宽松命中（点波形区中部也能删）—— 两种口径各管各的意图

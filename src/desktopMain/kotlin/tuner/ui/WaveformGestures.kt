@@ -13,12 +13,13 @@
 //
 // 【手势规则（第二十三轮定的硬规则，勿改语义）】
 //   · 单击            = 无条件定位播放条（点在字帧上则顺带选中）
-//   · Ctrl+单击       = 只选中，不动播放条
+//   · 主修饰键+单击   = 只选中，不动播放条（macOS = ⌘+单击，Win/Linux = Ctrl+单击；
+//                        **mac 上不能用 Control** —— Control+左键会被系统翻成右键 = 删除字帧）
 //   · Alt+单击空白    = 建字帧（并选中新建的那个）
 //   · Alt+单击字帧    = 和单击一样（定位 + 选中）
 //   · 拖边缘 6px      = 改边界；拖房子 = 整体移动；拖波形/标尺 = 擦洗播放条
 //   · 右键            = 删除点到的字帧（宽松判定）
-//   · 滚轮            = 平移；Ctrl+滚轮 = 缩放（锚在鼠标处）
+//   · 滚轮            = 平移；主修饰键+滚轮 = 缩放（锚在鼠标处）
 // ============================================
 package tuner.ui
 
@@ -65,11 +66,12 @@ class WaveformGestures {
     var dragCharIndex by mutableStateOf(-1)   // 正在拖哪个字帧（-1 = 没有）
         private set
 
-    // 【Alt/Ctrl 状态】按下左键时的修饰键。detectTapGestures 的回调里拿不到修饰键，
+    // 【Alt/主修饰键 状态】按下左键时的修饰键（主修饰键 = macOS 的 ⌘ / Win-Linux 的 Ctrl）。
+    // detectTapGestures 的回调里拿不到修饰键，
     // 所以 Press 事件里先记下来，tap / drag 回调里用（Press 一定先到，记得准）。
     var altDownAtPress by mutableStateOf(false)
         private set
-    var ctrlDownAtPress by mutableStateOf(false)
+    var primaryDownAtPress by mutableStateOf(false)
         private set
 
     // 【按下时的坐标】落点要用"按下那一点"而不是"越过拖动阈值那一点"：
@@ -82,9 +84,9 @@ class WaveformGestures {
     // ============================================
     // 【onPress】按下事件记录（onPointerEvent(Press) 里调）
     // ============================================
-    fun onPress(alt: Boolean, ctrl: Boolean, x: Float, y: Float) {
+    fun onPress(alt: Boolean, primary: Boolean, x: Float, y: Float) {
         altDownAtPress = alt
-        ctrlDownAtPress = ctrl
+        primaryDownAtPress = primary
         pressX = x
         pressY = y
     }
@@ -95,7 +97,7 @@ class WaveformGestures {
     // 为什么要单独抽成一段共用代码：手抖时单击会变成拖动（tap 被取消、drag 接手），
     // 如果两条路径各写一份判定，早晚会漂移成两个行为（用户报障"点了没反应"的根源之一）。
     // 现在无论走哪条路径，Alt+按下的结果都完全一样：
-    //   · 点在房子上（wide=false 命中）→ 和普通单击一样：定位 + 顺带选中（Ctrl 时只选中）
+    //   · 点在房子上（wide=false 命中）→ 和普通单击一样：定位 + 顺带选中（按住主修饰键时只选中）
     //   · 点在空白/波形区        → 建字帧
     // ============================================
     private fun altPressAction(
@@ -113,7 +115,7 @@ class WaveformGestures {
             hitChar(state.project, timeline, x, width, glyphHalfW, wide = false)
         } else -1
         when {
-            hitIdx >= 0 && ctrlDownAtPress -> state.selectChar(hitIdx)                       // Ctrl+Alt：只选中
+            hitIdx >= 0 && primaryDownAtPress -> state.selectChar(hitIdx)                       // 主修饰键+Alt：只选中
             hitIdx < 0 -> state.placeCharAt(timeline.frameAt(x, width))                       // Alt+空白：建字帧
             else -> {                                                                            // Alt+房子：和单击一样
                 state.seek(timeline.frameAt(x, width))
@@ -125,7 +127,7 @@ class WaveformGestures {
     // ============================================
     // 【onTap】单击（detectTapGestures 的 onTap 里调）
     // 第二十三轮硬规则：单击 = 无条件定位播放条；点在字帧上顺带选中；
-    // Ctrl+单击 = 只选中；Alt+单击 = 上面的 altPressAction。
+    // 主修饰键+单击 = 只选中；Alt+单击 = 上面的 altPressAction。
     // ============================================
     fun onTap(
         state: TunerState,
@@ -147,7 +149,7 @@ class WaveformGestures {
             hitChar(state.project, timeline, offset.x, width, glyphHalfW, wide = false)
         } else -1
         when {
-            hitIndex >= 0 && ctrlDownAtPress -> state.selectChar(hitIndex)   // Ctrl+单击：只选中
+            hitIndex >= 0 && primaryDownAtPress -> state.selectChar(hitIndex)   // 主修饰键+单击：只选中
             else -> {
                 state.seek(frame)                                            // 无条件定位
                 if (hitIndex >= 0) state.selectChar(hitIndex)                // 点在房子上则顺带选中

@@ -162,12 +162,8 @@ class KeyInputTest {
         s.project.chars.add(tuner.model.CharFrame(0L, 12000L))   // 新模型：字帧要自己建（这里手动加一个）
         s.selectChar(0)
 
-        // 造一个带 Ctrl 的按键事件（不用真键盘：直接构造 Compose 的 KeyEvent）
-        fun ctrlKey(key: Key): KeyEvent = KeyEvent(
-            key = key,
-            type = KeyEventType.KeyDown,
-            isCtrlPressed = true,
-        )
+        // 造一个带"主修饰键"的按键事件（macOS = ⌘ / Win-Linux = Ctrl，见 TestModifiers.kt）
+        fun primaryKey(key: Key): KeyEvent = TestModifiers.primaryKey(key)
 
         val keys = listOf(
             Key.A, Key.C, Key.V, Key.X, Key.Z,          // 全选/复制/粘贴/剪切/撤销
@@ -175,7 +171,7 @@ class KeyInputTest {
             Key.DirectionLeft, Key.DirectionRight,      // 文本框里是"按词移动光标"
         )
         for (k in keys) {
-            val consumed = handleKeyEvent(s, lyricsFocused = true, event = ctrlKey(k))
+            val consumed = handleKeyEvent(s, lyricsFocused = true, event = primaryKey(k))
             assertFalse(consumed, "歌词框打字时不应该抢 Ctrl+$k（否则文本框的全选/复制/粘贴就废了）")
         }
         // 普通键（字母/空格/数字）同样要让位
@@ -193,17 +189,18 @@ class KeyInputTest {
         assertEquals(0, filled, "打字时按字母键不该往字帧里写简谱")
         assertFalse(s.isPlaying, "打字时空格不该把播放打开")
 
-        // 【保险丝】就算焦点状态没同步（lyricsFocused = false），Ctrl+字母也不许抢
+        // 【保险丝】就算焦点状态没同步（lyricsFocused = false），主修饰键+字母也不许抢
+        // （macOS 上是 ⌘A/C/V/X/Z，Win/Linux 上是 Ctrl+A/C/V/X/Z —— 见 TestModifiers）
         for (k in listOf(Key.A, Key.C, Key.V, Key.X, Key.Z, Key.S, Key.F)) {
             assertFalse(
-                handleKeyEvent(s, lyricsFocused = false, event = ctrlKey(k)),
-                "Ctrl+$k 属于文本编辑/系统，任何时候都不该被我们消费",
+                handleKeyEvent(s, lyricsFocused = false, event = primaryKey(k)),
+                "${TestModifiers.primaryName}+$k 属于文本编辑/系统，任何时候都不该被我们消费",
             )
         }
-        // 而我们自己的 Ctrl+方向键仍然要灵
+        // 而我们自己的"主修饰键+方向键"仍然要灵
         assertTrue(
-            handleKeyEvent(s, lyricsFocused = false, event = ctrlKey(Key.DirectionRight)),
-            "Ctrl+→（播放线 +1 秒）是我们的快捷键，没在打字时要生效",
+            handleKeyEvent(s, lyricsFocused = false, event = primaryKey(Key.DirectionRight)),
+            "${TestModifiers.primaryName}+→ 是我们的快捷键（微调选中字帧），没在打字时要生效",
         )
 
         // 反过来：光标不在歌词框里时，快捷键该灵还是灵（别为了修 bug 把功能关掉）

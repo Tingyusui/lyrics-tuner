@@ -412,6 +412,7 @@ class RobustnessTest {
                                 scrollDelta = androidx.compose.ui.geometry.Offset(0f, rnd.nextInt(-3, 4).toFloat()),
                                 keyboardModifiers = androidx.compose.ui.input.pointer.PointerKeyboardModifiers(
                                     isCtrlPressed = rnd.nextBoolean(),
+                                    isMetaPressed = rnd.nextBoolean(),   // macOS 的主修饰键也一起模糊（平台差异不能只测一边）
                                 ),
                             )
                         }

@@ -58,6 +58,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.isAltPressed
 import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
@@ -75,6 +76,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 
 // 借工程状态与模型
 import tuner.Constants
+import tuner.app.Shortcuts
 import tuner.app.TunerState
 import tuner.model.Timeline
 
@@ -196,8 +198,9 @@ fun WaveformView(state: TunerState, modifier: Modifier = Modifier) {   // 细节
                     val change = event.changes.firstOrNull() ?: return@onPointerEvent
                     val scroll = change.scrollDelta
                     val width = canvasSize.width.coerceAtLeast(1).toFloat()
-                    if (event.keyboardModifiers.isCtrlPressed) {
-                        // Ctrl+滚轮：缩放，锚在鼠标 x（缩放前后鼠标指着同一帧）
+                    if (Shortcuts.isPrimary(event.keyboardModifiers.isMetaPressed, event.keyboardModifiers.isCtrlPressed)) {
+                        // ⌘/Ctrl+滚轮：缩放，锚在鼠标 x（缩放前后鼠标指着同一帧）
+                        // （macOS 上主修饰键是 ⌘ —— Control+滚轮在 mac 上是系统缩放，不归我们）
                         timeline.zoomAt(change.position.x, if (scroll.y < 0) 1.2 else 1 / 1.2, width)
                     } else {
                         // 普通滚轮：平移，一格滚视窗的 10%
@@ -207,7 +210,8 @@ fun WaveformView(state: TunerState, modifier: Modifier = Modifier) {   // 细节
                 }
                 // ============================================
                 // 【点击】语义与实现都在 WaveformGestures.kt（第二十三轮硬规则：
-                // 单击 = 无条件定位；Ctrl+单击 = 只选中；Alt+单击空白 = 建字帧）。
+                // 单击 = 无条件定位；主修饰键+单击 = 只选中；Alt+单击空白 = 建字帧）。
+                // 主修饰键 = macOS 的 ⌘ / Win-Linux 的 Ctrl（见 app/Shortcuts.kt）。
                 // 这里只负责把事件转发过去 —— 本文件不再持有任何手势语义。
                 // ============================================
                 .pointerInput(Unit) {
@@ -226,7 +230,13 @@ fun WaveformView(state: TunerState, modifier: Modifier = Modifier) {   // 细节
                     event.changes.firstOrNull()?.let {
                         gestures.onPress(
                             alt = event.keyboardModifiers.isAltPressed,
-                            ctrl = event.keyboardModifiers.isCtrlPressed,
+                            // ★ 只选中用的"主修饰键"：macOS = ⌘，Win/Linux = Ctrl。
+                            //   为什么 macOS 上不能用 Control：Control+左键会被系统翻成**右键**，
+                            //   而本工程右键 = 删除字帧 —— 那样用户想"只选中"，结果把字帧删了。
+                            primary = Shortcuts.isPrimary(
+                                event.keyboardModifiers.isMetaPressed,
+                                event.keyboardModifiers.isCtrlPressed,
+                            ),
                             x = it.position.x,
                             y = it.position.y,
                         )
@@ -234,6 +244,8 @@ fun WaveformView(state: TunerState, modifier: Modifier = Modifier) {   // 细节
                 }
                 // ============================================
                 // 【右键】删除点到的字帧（手稿"右键删除"，宽松判定见 WaveformGestures）
+                // ⚠️ macOS 上 Control+左键会被系统翻译成右键（用户指出过）—— 所以 mac 上
+                //    "只选中"必须按 ⌘+单击；Control+单击在这里等于右键 = 删除。
                 // ============================================
                 .onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { event ->
                     val change = event.changes.firstOrNull() ?: return@onPointerEvent   // 没有按下点就退出

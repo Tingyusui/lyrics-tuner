@@ -54,11 +54,13 @@ class SmokeTest {
 
     // 【造键盘事件】桌面端 Compose 的 KeyEvent 要用它自己的工厂函数造（标了内部 API）
     @OptIn(InternalComposeUiApi::class)
-    private fun composeKeyDown(key: Key, ctrl: Boolean = false, shift: Boolean = false) =
-        androidx.compose.ui.input.key.KeyEvent(
+    // 【主修饰键】macOS = ⌘ / Win-Linux = Ctrl —— 统一走 TestModifiers（不许再硬编 isCtrlPressed，
+    // 否则 mac 上造出来的事件根本命中不了我们的快捷键；见 TestModifiers.kt 的说明）
+    private fun composeKeyDown(key: Key, primary: Boolean = false, shift: Boolean = false) =
+        if (primary) TestModifiers.primaryKey(key, shift)
+        else androidx.compose.ui.input.key.KeyEvent(
             key = key,
             type = KeyEventType.KeyDown,
-            isCtrlPressed = ctrl,
             isShiftPressed = shift,
         )
 
@@ -68,12 +70,14 @@ class SmokeTest {
         x: Float,
         y: Float,
         drift: Float = 0f,
-        ctrl: Boolean = false,      // Ctrl+单击 = 只选中、不动播放条（第二十三轮加的语义）
+        // 主修饰键+单击 = 只选中、不动播放条（第二十三轮加的语义；macOS 上主修饰键是 ⌘）
+        primary: Boolean = false,
     ) {
+        val mods = if (primary) TestModifiers.primaryPointer() else TestModifiers.noModifiers()
         scene.sendPointerEvent(
             PointerEventType.Press, Offset(x, y),
             buttons = PointerButtons(isPrimaryPressed = true),
-            keyboardModifiers = PointerKeyboardModifiers(isCtrlPressed = ctrl),
+            keyboardModifiers = mods,
         )
         if (drift != 0f) {
             scene.sendPointerEvent(
@@ -237,7 +241,7 @@ class SmokeTest {
                 // 【第二十三轮改：单击 = 无条件定位 + 顺带选中】用户报障"单击改不了播放条位置"：
                 // 字帧一密、房子带铺满，点哪儿都命中字帧 → 全被吞成"只选中"。
                 // 现在"只选中不动播放条"改挂到 Ctrl+单击 上 —— 两个需求各走各的路。
-                clickAt(ui.scene, ui.xOf(s, ms(8000)), ui.houseY, ctrl = true)   // Ctrl+单击字帧
+                clickAt(ui.scene, ui.xOf(s, ms(8000)), ui.houseY, primary = true)   // 主修饰键+单击字帧
                 assertEquals(0, s.project.selectedChar, "Ctrl+单击字帧应该选中它")
                 assertEquals(before, s.position, "★ Ctrl+单击只选中，不许动播放条（实际 ${s.position}，原 $before）")
                 assertEquals(1, s.project.chars.size, "不该建出新字帧")
@@ -813,10 +817,10 @@ class SmokeTest {
             val coarse = Constants.usToFrames(Constants.NUDGE_COARSE_US, SR)
             val t0 = s.project.chars[0].startFrame
             val len = s.project.chars[0].endFrame - t0
-            handleKeyEvent(s, false, composeKeyDown(Key.DirectionRight, ctrl = true))
+            handleKeyEvent(s, false, composeKeyDown(Key.DirectionRight, primary = true))
             assertEquals(t0 + fine, s.project.chars[0].startFrame, "★ Ctrl+→ = 0.5ms（$fine 帧）")
             assertEquals(len, s.project.chars[0].endFrame - s.project.chars[0].startFrame, "长度不变")
-            handleKeyEvent(s, false, composeKeyDown(Key.DirectionRight, ctrl = true, shift = true))
+            handleKeyEvent(s, false, composeKeyDown(Key.DirectionRight, primary = true, shift = true))
             assertEquals(t0 + fine + coarse, s.project.chars[0].startFrame, "Ctrl+Shift+→ = 10ms（$coarse 帧）")
             pass("S22", "←/→ 环形切换（不动播放线）· Home/End · Ctrl+←/→ 微调 0.5ms($fine 帧) / Shift 10ms($coarse 帧)")
         } finally {

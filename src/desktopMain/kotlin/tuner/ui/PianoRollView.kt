@@ -57,7 +57,8 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.isCtrlPressed   // Ctrl+滚轮归时间轴缩放，普通滚轮才是八度窗
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.isMetaPressed   // Ctrl+滚轮归时间轴缩放，普通滚轮才是八度窗
 
 // 借像素尺寸与文字
 // 借 LocalDensity：像素 → dp 的换算器（行名标签定位必须换算，不能把 px 当 dp 用）
@@ -68,6 +69,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 
 import love.yinlin.compose.ui.text.Text
 import tuner.Constants
+import tuner.app.Shortcuts
 import tuner.app.TunerState
 import tuner.model.Timeline
 import tuner.model.JIANPU_BASE_PITCH
@@ -147,11 +149,12 @@ fun PianoRollView(state: TunerState, modifier: Modifier = Modifier) {   // 钢�
             // ============================================
             // 【滚轮上下滚】用户要求"支持上下鼠标滚动"：
             // 往上滚 = 看更高的音，往下滚 = 看更低的音（一次 6 个半音 = 半个八度）
-            // 注意不拦 Ctrl+滚轮（那个归时间轴的缩放）—— 只拦普通滚轮
+            // 注意不拦"主修饰键+滚轮"（那个归时间轴的缩放）—— 只拦普通滚轮
+            // （主修饰键 = macOS 的 ⌘ / Win-Linux 的 Ctrl，见 app/Shortcuts.kt）
             // ============================================
             .onPointerEvent(PointerEventType.Scroll, PointerEventPass.Initial) { event ->
                 val change = event.changes.firstOrNull() ?: return@onPointerEvent
-                if (!event.keyboardModifiers.isCtrlPressed) {
+                if (!Shortcuts.isPrimary(event.keyboardModifiers.isMetaPressed, event.keyboardModifiers.isCtrlPressed)) {
                     // 往上滚（scrollDelta.y < 0）= 看更高的音
                     // 【夹在谱图音域内】用户要求"钢琴窗直接不要 mel 谱图之外的部分"：
                     // 滚到谱图没覆盖的音区没有意义（那里没有数据、也没有音符可填），所以直接夹住。

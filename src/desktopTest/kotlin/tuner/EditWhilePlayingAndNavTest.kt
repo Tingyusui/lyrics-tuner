@@ -31,14 +31,10 @@ class EditWhilePlayingAndNavTest {
     // 造一个带按键修饰的组合键事件（Compose 的桌面 KeyEvent 支持这些标志）
     private fun key(
         k: Key,
-        ctrl: Boolean = false,
+        primary: Boolean = false,   // 主修饰键：macOS = ⌘ / Win-Linux = Ctrl（见 TestModifiers.kt）
         shift: Boolean = false,
-    ): KeyEvent = KeyEvent(
-        key = k,
-        type = KeyEventType.KeyDown,
-        isCtrlPressed = ctrl,
-        isShiftPressed = shift,
-    )
+    ): KeyEvent = if (primary) TestModifiers.primaryKey(k, shift)
+    else KeyEvent(key = k, type = KeyEventType.KeyDown, isShiftPressed = shift)
 
     // ============================================================
     // ①【需求 1】播放中改动字帧 → 立刻暂停 + 立刻开始重渲
@@ -171,7 +167,7 @@ class EditWhilePlayingAndNavTest {
     //   所以：Ctrl+←/→ = 0.5ms = 20 帧（40kHz）；Ctrl+Shift+←/→ = 10ms = 400 帧
     // ============================================================
     @Test
-    fun ctrlArrowsNudgeTheSelectedSlotByHalfMillisecond() {
+    fun primaryArrowsNudgeTheSelectedSlotByHalfMillisecond() {
         val s = state()
         try {
             s.applyLyrics("一二三")
@@ -185,17 +181,20 @@ class EditWhilePlayingAndNavTest {
             assertEquals(20L, fine, "40kHz 下 0.5ms 应该正好是 20 帧")
             assertEquals(400L, coarse, "40kHz 下 10ms 应该是 400 帧")
 
-            assertTrue(handleKeyEvent(s, false, key(Key.DirectionRight, ctrl = true)), "Ctrl+→ 应被消费")
+            assertTrue(
+                handleKeyEvent(s, false, key(Key.DirectionRight, primary = true)),
+                "主修饰键+→ 应被消费（${TestModifiers.primaryName}）",
+            )
             assertEquals(before + fine, s.project.chars[0].startFrame, "★ Ctrl+→ 应该移动 0.5ms（20 帧）")
             assertEquals(
                 lenBefore, s.project.chars[0].endFrame - s.project.chars[0].startFrame,
                 "微调不改变长度（整体平移）",
             )
-            handleKeyEvent(s, false, key(Key.DirectionLeft, ctrl = true))
+            handleKeyEvent(s, false, key(Key.DirectionLeft, primary = true))
             assertEquals(before, s.project.chars[0].startFrame, "Ctrl+← 回来 0.5ms")
 
             // 按住 Shift 走 10ms
-            handleKeyEvent(s, false, key(Key.DirectionRight, ctrl = true, shift = true))
+            handleKeyEvent(s, false, key(Key.DirectionRight, primary = true, shift = true))
             assertEquals(before + coarse, s.project.chars[0].startFrame, "Ctrl+Shift+→ = 10ms（400 帧）")
 
             // 不按 Ctrl 的 → 是"切换字帧"，绝不能动时间
@@ -219,7 +218,7 @@ class EditWhilePlayingAndNavTest {
             for (e in listOf(
                 key(Key.DirectionLeft), key(Key.DirectionRight),
                 key(Key.MoveHome), key(Key.MoveEnd),
-                key(Key.DirectionLeft, ctrl = true), key(Key.DirectionRight, ctrl = true),
+                key(Key.DirectionLeft, primary = true), key(Key.DirectionRight, primary = true),
             )) {
                 handleKeyEvent(s, false, e)      // 不崩就行
             }
