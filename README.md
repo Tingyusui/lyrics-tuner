@@ -8,7 +8,7 @@
 ```bash
 cd lyrics-tuner
 ./run.sh              # 启动窗口程序（默认自动载入四万秋中古汉语-f.flac）
-./run.sh desktopTest  # 只跑测试，不开窗口（202 个用例，含 60 条冒烟清单）
+./run.sh desktopTest  # 只跑测试，不开窗口（213 个用例，含 61 条冒烟清单）
 ./run.sh clean        # 清理构建产物
 ```
 
@@ -105,7 +105,7 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 ## 冒烟测试清单（每次改动的验收底线）
 
 **[docs/冒烟测试清单.md](docs/冒烟测试清单.md)** 是一张"点一遍就知道有没有坏"的清单：
-60 条（S01~S60 与 S61）覆盖所有用户可见功能，每条都写明**怎么点 → 应该看到什么 → 哪条自动化测试守着它**。
+61 条（S01~S61 与 S62）覆盖所有用户可见功能，每条都写明**怎么点 → 应该看到什么 → 哪条自动化测试守着它**。
 
 规矩：**每实现一个功能、或修掉一个 bug，必须往清单里加一行冒烟测试**。
 这条规矩不是靠自觉 —— `SmokeTest.smokeChecklistIsInSync` 会读清单里"自动化测试"那一列的函数名，
@@ -119,7 +119,7 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 [冒烟] ✔ S05 单击空白=定位，播放条与音频都到 800909 附近
 [冒烟] ✔ S06 手抖 1~4px 落点全部等于干净单击（481818 帧）
 ...
-[冒烟] ✔ 清单一致性：60 条冒烟项都能在测试源码里找到对应用例
+[冒烟] ✔ 清单一致性：61 条冒烟项都能在测试源码里找到对应用例
 ```
 
 > ⚠️ **改了鼠标交互后必须重启 app 再验**：Compose Hot Reload **不会**可靠替换
@@ -209,6 +209,48 @@ macOS 的 Dock 图标要**单独设一次**（`java.awt.Taskbar`，见 `Main.kt`
 
 所有轨道共用同一个 `Timeline`（左边缘 + 每像素帧数），所以播放线跨轨天然对齐。
 
+## 工程文件：`.rachel`（导入 → 导出 → 保存）
+
+**一句话**：MOD 文件夹**只能导入**（只读来源，程序从不往里写）；要留下你的打轴成果，
+**第一次必须「导出为 .rachel」**，之后所有修改都保存到那个 `.rachel` 文件上（`⌘/Ctrl+S`）。
+
+```
+MOD 文件夹（只读，别人的素材）                 你的工程文件（可写，自包含）
+  1201/                                      我的歌.rachel
+   ├─ base.rachel      ← 原曲/歌词/config      ├─ audio          原曲（原样搬过来）
+   ├─ accompaniment…   ← 伴奏                  ├─ accompaniment  伴奏（有就带，"纯人声"要用）
+   ├─ lyrics.rachelres ← LRC                   ├─ config/lyrics/rhyme/background/record  原样保留
+   └─ rhyme.rachelres  ← 谱面                  └─ tuner          ★ 我们的打轴结果（JSON）
+        │                                              ▲
+        └──────── 导入（音频+歌词+谱面）───► 打轴 ──────┘
+                                            导出为 .rachel（第一次）/ 保存 ⌘S（之后）
+```
+
+| 操作 | 怎么做 | 说明 |
+|---|---|---|
+| 导入 | 左栏「加载 MOD（文件夹）」 | 音频、LRC、谱面（逐字时间+简谱）一把载入；**只读**，永远不会写回 MOD |
+| 打开音频 | 左栏「打开音频」 | 直接打开一个 FLAC/WAV 打轴；导出的 `.rachel` 会带上这个音频 |
+| 导出（第一次） | 左栏「导出为 .rachel…」或 `⇧⌘S` | 打包成自包含的工程文件；也是"另存为" |
+| 保存 | `⌘/Ctrl+S` 或左栏「保存」 | 写回当前 `.rachel`；还没导出过时只提示、不写任何地方 |
+| 继续工作 | 左栏「打开 .rachel 工程」 | 音频与打轴数据都在文件里，打开即接着干 |
+
+**文件里到底装了什么**（v5 归档，读写的权威实现在 `lyrics/RachelArchive.kt`）：
+
+| 槽位 | 内容 | 谁写的 |
+|---|---|---|
+| `audio` / `accompaniment` | 原曲 / 伴奏音频 | 从 MOD 或打开音频时**原样搬**（不改一个字节） |
+| `config` / `lyrics` / `rhyme` / `background` / `record` | 歌的元信息 / LRC / 谱面 / 背景图 / **唱片图** | 同样原样保留 |
+| **`tuner`** | ★ 我们的打轴结果：字帧时间、简谱与八度点、变调关键帧、调性、歌词、编辑设置 | 本程序（JSON，`schemaVersion` 管兼容） |
+
+> **为什么打轴数据不放进 `record` 槽位**：实测 1201/1252 的 `record` 是 **WebP 图片（唱片图）**，
+> 属于"这首歌的媒体"，占它会让 ylcs 那边把它当图片读。所以自开 `tuner` 槽位，生态的槽位一律不动。
+> `animation` / `video`（几十 MB、打轴用不到）**不装进工程文件**，它们仍在原 MOD 目录里。
+
+> **格式是照官方协议实现的**：v5 归档的布局（magic 1211、大端 Int、字符串=长度+UTF-8、
+> 负载每 **65536** 字节插 1 个填充字节）在协议文档 `ylcs-docs/docs/tool/mod.md` 里；
+> 本工程的读取器就是按它写的，写入器是读取的**严格逆过程**，并有回写往返测试：
+> 把真实的 `base.rachel`（64MB）读出来再写一遍、读回去**逐槽位字节比对必须完全一致**。
+
 ## 快捷键
 
 > **修饰键按平台分（2026-10-05 用户指出）**：本工程所有"Ctrl+某键"在 **macOS 上是 ⌘（Command）**，
@@ -233,6 +275,7 @@ macOS 的 Dock 图标要**单独设一次**（`java.awt.Taskbar`，见 `Main.kt`
 | `+` / `-` | 选中关键帧 ±1 半音 |
 | `Delete` / `Backspace` | 删除当前选中项（关键帧 > 字帧） |
 | `Esc` | 清空选中 |
+| `Ctrl+S`（**macOS：`⌘+S`**） / `⇧Ctrl+S`（**`⇧⌘S`**） | **保存工程**到当前 `.rachel` / **导出为…**（另存，第一次必须走这条） |
 | `Ctrl+Z`（**macOS：`⌘+Z`**） | **撤销上一次删除**（字帧或变调关键帧；误删兜底）。删除之后又改过别的东西时会拒绝撤销并说明原因 |
 
 ⚠️ **播放中改动字帧会自动暂停**（用户要求："由于实时渲染要高算力，如果在播放的时候修改字帧
@@ -863,7 +906,7 @@ src/desktopMain/composeResources/drawable/
 
 AGENT.md                      开发工作指南（铁律/文件地图/SOP/坑速查 —— 给接手的 AI 或新成员）
 
-src/desktopTest/kotlin/tuner/          （共 202 个用例，= 各文件 @Test 之和）
+src/desktopTest/kotlin/tuner/          （共 213 个用例，= 各文件 @Test 之和）
 ├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
 ├── AudioIntegrationTest.kt     5 个音频链路用例（真解码真 FLAC / 合成器可用）
 ├── AudioWriteContinuityTest.kt 3 个播放写入用例（内容连续 / 跳转 / 字节级一致）
@@ -891,7 +934,7 @@ src/desktopTest/kotlin/tuner/          （共 202 个用例，= 各文件 @Test 
 
 ## 测试
 
-`202 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
+`213 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
 
 ⚠️ **前提：测试素材不在仓库里**。180 秒的 `四万秋中古汉语-f.flac` 是大文件，已从 git 索引移除，
 所以新机器上先把它放到工程目录、上一级目录或 `~/音乐`（查找逻辑见 `Constants.DEFAULT_AUDIO`），

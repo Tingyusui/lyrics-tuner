@@ -87,6 +87,16 @@
   的行按标签数展开成多行）→ `TunerState.lyricLineStarts`；有行参考时「捕捉字头」走
   **逐句铺稿**（每句槽数 = 该句字数、句内铺在 [行起点, 下一行起点) 并吸附最近起音），
   行数对不上时退回纯起音路径。见 `AutoTune.distributeByLines`。
+- ★ **工程文件 `.rachel`（导入 → 导出 → 保存，2026-10-05 用户要求）**：
+  · **MOD 文件夹只读**：程序**从不**往里写。第一次必须「导出为 .rachel」，之后 `⌘/Ctrl+S` 保存到那个文件；
+  · 打包器 `lyrics/RachelPackager.kt`：媒体槽位（audio/accompaniment/config/lyrics/rhyme/background/record）
+    **原样保留**（字节级搬，不改），`animation`/`video` 不装（几十 MB、打轴用不到）；
+  · ★ **打轴结果放自开的 `tuner` 槽位**（`model/TunerFile.kt`，手写 JSON、`schemaVersion` 管兼容）——
+    **不要**塞进生态的 `record`：实测那是**唱片图 WebP**，占了会让 ylcs 当图片读；
+  · 写入是读取的**严格逆过程**（填充字节写 0，可复现），有回写往返测试守着：
+    真实 `base.rachel`（64MB）读出来再写一遍、读回去逐槽位字节必须一致；
+  · 状态层三个字段：`currentArchive`（保存目标）/`archiveDirty`（界面 ● ）/`mediaSourceDir`+`mediaFiles`（媒体来源）；
+    **打开音频与打开 MOD 都必须记媒体来源** —— 否则导出的 `.rachel` 缺音频槽位、以后打不开（实测踩过）。
 - **加载 MOD（ModLoader + openMod）**：工作目录形态的 `.rachelres` 只是槽位名、内容是
   原始字节（不是加密容器、不是 ZIP，不要去解 v5 二进制 —— 那是 `.rachel` 归档的形态）。
   槽位：config=MusicInfo JSON、accompaniment=伴奏音频、lyrics=LRC 行时间、
@@ -195,7 +205,9 @@ src/desktopMain/kotlin/tuner/
 │   ├── QrcDecrypter.kt       QRC 解密（逐位移植茶舍；XOR + 3DES-EDE + zlib）
 │   ├── QrcLyricsParser.kt    QRC 的 XML → 逐字时间（含连字符冲突处理）
 │   ├── LrcLyricsParser.kt    LRC → 只载歌词文本（它没有逐字时间）
-│   └── RhymeLyricsParser.kt  茶舍音游谱面 RhymeLyricsConfig → 时间+简谱+滑音
+│   ├── RhymeLyricsParser.kt  茶舍音游谱面 RhymeLyricsConfig → 时间+简谱+滑音
+│   ├── RachelArchive.kt      `.rachel` v5 归档的**读 + 写**（打包/解包的唯一实现）
+│   └── RachelPackager.kt     ★工程文件打包/解包：媒体槽位原样保留 + `tuner` 槽位放打轴结果
 ├── audio/                    ★ 音频层（Java Sound；不碰 Compose UI）
 │   ├── FlacLoader.kt         FLAC/WAV → PCM。★ FLAC 走三级解码：ffmpeg → afconvert(macOS 自带)
 │   │                         → jflac 子进程；WAV 走 AudioSystem 原生读。全曲常驻内存，30 分钟上限
@@ -236,7 +248,7 @@ src/desktopMain/kotlin/tuner/
 2. **加测试**：对应测试文件（见 README 目录结构），复用 `TestAudio`（全曲只解码一次）；
    UI 验收用 `ImageComposeScene` 离屏渲染（UiRenderTest 模式），别用截屏工具。
 3. **冒烟清单 +1 行**（2.5 铁律），改动记录表 +1 行（日期/轮次/改了什么/新增冒烟项）。
-4. **跑全量**：`./run.sh desktopTest`（约 26 秒~2 分钟，202 用例）。全绿才算完。
+4. **跑全量**：`./run.sh desktopTest`（约 26 秒~2 分钟，213 用例）。全绿才算完。
    ⚠️ **测试素材不在仓库里**：`四万秋中古汉语-f.flac` 是大文件，已从 git 索引移除。
    新机器上先把它放到工程目录 / 上一级目录 / `~/音乐`（查找逻辑见 `Constants.DEFAULT_AUDIO`），
    否则需要音频的那批用例会**齐刷刷**报 `找不到测试素材：…`（`TestAudio` 的"早失败"，不是代码坏了）。
@@ -306,4 +318,4 @@ src/desktopMain/kotlin/tuner/
 - **TunerState 是外观**：1159 行 → 1000 出头，钢琴轨状态机已拆 `PianoBaker`（内部协作者，
   `host` 引用 + internal 小接口）。对外 API（`state.pianoState` 等）是稳定转发，测试零改动。
 - **UI 只读不写**：状态全在 state；UI 文件之间不共享数据。加新轨道 = 新 @Composable 文件 + 在 TunerScreen 加 weight。
-- **测试是资产**：202 用例覆盖每条用户规则；改行为先看有没有测试钉着，改了行为必须改对应测试。
+- **测试是资产**：213 用例覆盖每条用户规则；改行为先看有没有测试钉着，改了行为必须改对应测试。
