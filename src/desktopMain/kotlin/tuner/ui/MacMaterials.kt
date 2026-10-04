@@ -31,9 +31,26 @@ object MacMaterials {
     //   工具条/状态栏是"玻璃板"，可以更透一点 → 0.55 左右；
     //   歌词面板是侧栏（macOS 侧栏就是半透明材质）→ 0.72 左右。
     // ============================================
-    private const val ALPHA_TRACK = 0.86f    // 轨道底（波形要清晰，故最浓）
-    private const val ALPHA_SIDEBAR = 0.72f  // 左栏（macOS 侧栏材质）
-    private const val ALPHA_CHROME = 0.55f   // 工具条/状态栏/顶栏（玻璃板，最透）
+    // ★ 关键教训（2026-10-05 用户实测："并没有透明，你似乎保留了所有不透明元素"）★
+    // 问题不在"单层有没有透明"，而在**半透明层会叠加**：轨道底 0.86 上面再画卷帘行 0.86，
+    // 叠加后 alpha = 1-(1-0.86)(1-0.86) ≈ 0.98 —— 看起来就是完全不透明（采样算出来正是这个数）。
+    // 所以浓度必须按"**最终叠加结果**"来定，而不是每一层各自看着合适：
+    //   轨道底 0.55（+ 卷帘行 0.30 的 tint）→ 叠加 ≈ 0.69 → 约 31% 透出 ✓
+    //   工具条 0.45 → 45% 透出（玻璃板就该更透）· 侧栏 0.60
+    private const val ALPHA_TRACK = 0.55f    // 轨道底：内容清晰 与 透出背后 的平衡点
+    private const val ALPHA_TINT = 0.30f     // 画在轨道底**之上**的淡淡一层（卷帘行/交替行）
+    private const val ALPHA_SIDEBAR = 0.60f  // 左栏（macOS 侧栏材质）
+    private const val ALPHA_CHROME = 0.45f   // 工具条/状态栏/顶栏（玻璃板，最透）
+
+    /**
+     * 【总强度旋钮】`-Dtuner.glass=<0..1>`（或 `-Ptuner.glass=…`，见 build.gradle.kts）。
+     * 用户可以直接调一个数看效果，不用我改代码 —— 玻璃这种"口味"问题终归得靠眼睛定。
+     * 1.0 = 默认浓度；0.5 = 更透；1.5 = 更实（会 clamp 到 [0,1]）。
+     */
+    private val strength: Float =
+        System.getProperty("tuner.glass")?.toFloatOrNull()?.coerceIn(0f, 2f) ?: 1f
+
+    private fun scaled(alpha: Float): Float = (alpha * strength).coerceIn(0f, 1f)
 
     /** 【核心助手】mac 上把不透明色变成 scrim（保色相、加透明），其他平台原样返回 */
     fun scrim(color: Color, alpha: Float): Color = if (onMac) color.copy(alpha = alpha) else color
@@ -41,14 +58,17 @@ object MacMaterials {
     // ============================================
     // 【三档材质】给界面各处用（名字按"这块在 macOS 上是什么材质"取）
     // ============================================
-    /** 轨道/内容区：透一点（能看到背后的颜色，但波形仍然清楚） */
-    fun track(color: Color): Color = scrim(color, ALPHA_TRACK)
+    /** 轨道/内容区**底**：透一点（能看到背后的颜色，但波形仍然清楚） */
+    fun track(color: Color): Color = scrim(color, scaled(ALPHA_TRACK))
+
+    /** 画在轨道底**之上**的一层（卷帘行/交替行）：必须更淡 —— 否则叠加回不透明（见上面的教训） */
+    fun tint(color: Color): Color = scrim(color, scaled(ALPHA_TINT))
 
     /** 侧栏/面板：macOS 的 sidebar 材质浓度 */
-    fun sidebar(color: Color): Color = scrim(color, ALPHA_SIDEBAR)
+    fun sidebar(color: Color): Color = scrim(color, scaled(ALPHA_SIDEBAR))
 
     /** 工具条/状态栏/顶栏：玻璃板浓度（最透） */
-    fun chrome(color: Color): Color = scrim(color, ALPHA_CHROME)
+    fun chrome(color: Color): Color = scrim(color, scaled(ALPHA_CHROME))
 
     // ============================================
     // 【玻璃的物理感】高光边 / 内侧反光 / 阴影

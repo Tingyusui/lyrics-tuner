@@ -8,7 +8,7 @@
 ```bash
 cd lyrics-tuner
 ./run.sh              # 启动窗口程序（默认自动载入四万秋中古汉语-f.flac）
-./run.sh desktopTest  # 只跑测试，不开窗口（236 个用例，含 65 条冒烟清单）
+./run.sh desktopTest  # 只跑测试，不开窗口（237 个用例，含 65 条冒烟清单）
 ./run.sh clean        # 清理构建产物
 ```
 
@@ -229,11 +229,20 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 | 层 | 是什么 | 在哪 |
 |---|---|---|
 | ① **窗口背板** | `NSGlassEffectView`（macOS 26+ 的 Liquid Glass；没有则退回 `NSVisualEffectView` + `blendingMode = behindWindow` = "模糊窗口背后的内容"） | `ui/MacVibrancy.kt`（JNA 调 Objective-C） |
-| ② **scrim 半透明** | 压在背板上的半透明色：轨道 0.86 / 侧栏 0.72 / 工具条 0.55 —— 完全不透明就不是玻璃，没有色又看不清字 | `ui/MacMaterials.kt` |
+| ② **scrim 半透明** | 压在背板上的半透明色：轨道底 0.55 / 卷帘行 tint 0.30 / 侧栏 0.60 / 工具条 0.45 —— 完全不透明就不是玻璃，没有色又看不清字 | `ui/MacMaterials.kt` |
 | ③ **高光边 + 圆角 + 阴影** | 玻璃的物理感：边**上亮下暗**（渐变描边）、内侧反光、柔和投影、"海拔"分层 | `ui/GlassSurface.kt` |
 
 > **为什么必须调原生**：Compose Desktop 1.11 没有 backdrop-blur（`Modifier.blur` 只模糊节点自己），
 > "模糊窗口背后"是 AppKit 的能力 → 只能走 JNA。**依赖只在 mac 分支**（master 一个都没加）。
+>
+> **★ "半透明层会叠加" —— 第一次做错的地方（用户实测："并没有透明，你似乎保留了所有不透明元素"）**：
+> 单层看着合适的浓度，叠起来就不透了 —— 轨道底 0.86 之上再画卷帘行 0.86，
+> 叠加后 alpha = 1-(1-0.86)² ≈ **0.98**（采样算出来正是这个数）。所以浓度必须按**最终叠加结果**定，
+> 而且"画在底之上的一层"（卷帘行）要单独用更淡的 tint(0.30)。
+> 这条现在有自动化守卫：`MacGlassTransparencyTest` 用**两种完全不同背景**渲染同一界面、逐像素比较 ——
+> 换了背景还是原样的像素就是被不透明元素盖住的地方，按区域断言（顶栏/工具条/轨道/卷帘/左栏/状态栏）。
+> 当前实测：顶栏 99% · 工具条 95% · 轨道 99% · **卷帘 100%**（曾经 0%）· 左栏 78% · 状态栏 100%。
+> 也可以直接调总强度旋钮：`./run.sh -Ptuner.glass=0.6`（更透）/`1.2`（更实）。
 >
 > **三个实测踩过的坑**（都写在代码注释里，别再重踩）：
 > ① JNA 的 `Pointer.NULL` **字面上就是 Java null**（"Convenience constant, same as null"）——
@@ -981,7 +990,7 @@ src/desktopMain/composeResources/drawable/
 
 AGENT.md                      开发工作指南（铁律/文件地图/SOP/坑速查 —— 给接手的 AI 或新成员）
 
-src/desktopTest/kotlin/tuner/          （共 236 个用例，= 各文件 @Test 之和）
+src/desktopTest/kotlin/tuner/          （共 237 个用例，= 各文件 @Test 之和）
 ├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
 ├── AudioIntegrationTest.kt     5 个音频链路用例（真解码真 FLAC / 合成器可用）
 ├── AudioWriteContinuityTest.kt 3 个播放写入用例（内容连续 / 跳转 / 字节级一致）
@@ -1011,7 +1020,7 @@ src/desktopTest/kotlin/tuner/          （共 236 个用例，= 各文件 @Test 
 
 ## 测试
 
-`236 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
+`237 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
 
 ⚠️ **前提：测试素材不在仓库里**。180 秒的 `四万秋中古汉语-f.flac` 是大文件，已从 git 索引移除，
 所以新机器上先把它放到工程目录、上一级目录或 `~/音乐`（查找逻辑见 `Constants.DEFAULT_AUDIO`），

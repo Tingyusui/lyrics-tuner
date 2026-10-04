@@ -56,6 +56,9 @@ val skikoArgs = buildList {
     // 想强制指定：./run.sh -Pskiko.renderApi=SOFTWARE_FAST
     // 【真原生装饰的实验开关】-Ptuner.nativeDecoration=true → 传给 JVM（macOS 分支实验用，见 app/NativeWindow.kt）
     if (findProperty("tuner.nativeDecoration") == "true") add("-Dtuner.nativeDecoration=true")
+    // 【液态玻璃的总强度旋钮】-Ptuner.glass=0.5（更透）/1.5（更实）；不给就用默认浓度。
+    // 玻璃浓淡是"口味"问题，交给用户一个数调，比来回改代码快（见 ui/MacMaterials.kt 的 strength）。
+    findProperty("tuner.glass")?.let { add("-Dtuner.glass=$it") }
     val renderApi = (findProperty("skiko.renderApi") as String?)
         ?: if (buildOs.isLinux) "SOFTWARE_FAST" else null
     if (renderApi != null) add("-Dskiko.renderApi=$renderApi")

@@ -76,12 +76,20 @@ class MacVibrancyTest {
         }
         println("[玻璃] scrim 规则：onMac=${MacMaterials.onMac} → alpha=${one.alpha}")
 
-        // 三档材质：轨道最浓、侧栏中等、工具条最透（这个相对关系在哪个平台都成立）
+        // 材质浓度的**不变式**（2026-10-05 重新平衡后定的；这几条比"谁比谁大"更本质）：
+        //   ① 画在轨道底**之上**的 tint 必须比轨道底更淡 —— 否则两层叠加又变不透明（用户实测报障的根因）
+        //   ② 工具条（玻璃板）必须比轨道底更透 —— 它是"最像玻璃"的一条
+        //   ③ 浓度都必须在 (0,1) 开区间：0 = 完全看不见界面，1 = 完全不透明（都不是玻璃）
         val t = MacMaterials.track(opaque).alpha
+        val tint = MacMaterials.tint(opaque).alpha
         val s = MacMaterials.sidebar(opaque).alpha
         val c = MacMaterials.chrome(opaque).alpha
-        assertTrue(t >= s && s >= c, "浓度顺序应是 轨道 ≥ 侧栏 ≥ 工具条（实际 $t/$s/$c）")
-        println("[玻璃] 三档浓度：轨道 $t · 侧栏 $s · 工具条 $c")
+        assertTrue(tint < t, "★ tint 必须比 track 更淡（否则叠加回不透明）：tint=$tint track=$t")
+        assertTrue(c < t, "工具条应比轨道更透：chrome=$c track=$t")
+        for ((name, v) in listOf("track" to t, "tint" to tint, "sidebar" to s, "chrome" to c)) {
+            assertTrue(v > 0f && v < 1f, "$name 浓度必须在 (0,1)：$v")
+        }
+        println("[玻璃] 浓度：轨道 $t · tint $tint · 侧栏 $s · 工具条 $c（不变式：tint<track、chrome<track）")
     }
 
     // ============================================

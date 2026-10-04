@@ -27,6 +27,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged   // 监听歌词输入框焦点（打字时全局快捷键让位）
 import androidx.compose.ui.unit.dp
@@ -121,6 +123,20 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
         // weight(1.4f) = 把"标题/按钮/chip 之外剩下的高度"按比例分给输入框，
         // 窗口多大它就多长（配合下面的 chip 区一起分配）。
         // maxLines 给一个大数：让它自己长，滚不滚由 BasicTextField 内部处理。
+        // ============================================
+        // 【歌词框玻璃化】用户实测（2026-10-05）："并没有透明，你似乎保留了所有不透明元素"。
+        // 自动审计（同一界面换背景渲染两次、看哪些像素不变）指认出的最后一块 0% 就在这儿：
+        // 框架的 Input 用 `Theme.color.backgroundVariant` 画底（不透明浅色），在暗色玻璃上是一块白板。
+        // 框架不让外面换颜色主题（LocalColorTheme 是 internal）；直接给 Input 加 Modifier.alpha
+        // **实测无效**（BasicTextField 内部自绘装饰层，不吃外层 alpha）——
+        // 所以改用**容器图层**包一层：graphicsLayer 的 alpha 作用于整棵子树 ✓。
+        // ============================================
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1.4f)
+                .graphicsLayer { alpha = if (MacMaterials.onMac) 0.88f else 1f }
+        ) {
         Input(   // Rachel 的多行输入框
             state = inputState,                  // 输入内容存在这个 state 里（外面读它解析歌词）
             hint = "还没有歌词：把歌词粘进来（一行一句），点「生成字帧」",
@@ -128,11 +144,21 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
             minLines = 8,                        // 最少 8 行高（空着也有一块像样的输入区）
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1.4f)                    // 吃掉剩余高度的大头（窗口越大歌词框越长）
+                .fillMaxHeight()                 // 高度由外层 Box（weight）决定
+                // ============================================
+                // 【歌词框也玻璃化】用户实测（2026-10-05）："并没有透明，你似乎保留了所有不透明元素"。
+                // 自动审计（同一界面换背景渲染两次、看哪些像素不变）指认出的最后一块 0% 就在这儿：
+                // 框架的 Input 用 `Theme.color.backgroundVariant` 画底（不透明浅色），在暗色玻璃上
+                // 就是一块扎眼的白板。框架不让外面换颜色主题（LocalColorTheme 是 internal），
+                // 所以这里用 Modifier.alpha 把**整个输入框**（底 + 字）一起调半透明 ——
+                // 白底透出后面的暗玻璃 = 磨砂玻璃质感，字仍然清楚（0.9 只压掉一成）。
+                // ============================================
+
                 // 【焦点监听】Rachel 的 Input 会把 modifier 直接交给 BasicTextField，
                 // 所以这个 onFocusChanged 报的就是"光标在不在歌词框里"
                 .onFocusChanged { onFocusChanged(it.isFocused) }
         )
+        }   // Box（给歌词框整体加 alpha 的容器图层）
 
         // 【按钮行】重新解析歌词 + 打开音频
         // 【为什么不再是"生成字帧"】字帧（时间槽）是你在波形上点出来的，不是从歌词生成的：

@@ -50,8 +50,11 @@ object Palette {
     val keyframeNode = Color(0xFFD1B3FF)   // 关键帧方块（淡紫）
 
     // 【卷帘黑键行】黑键行的底色比白键行深（一眼分清半音）
-    val pianoBlackRow = Color(0xFF1B1E24)   // 卷帘黑键行底色（深）
-    val pianoWhiteRow = Color(0xFF20242C)   // 卷帘白键行底色（浅）
+    // ★ 用户实测反馈（2026-10-05）："并没有透明，你似乎保留了所有不透明元素" ——
+    //   卷帘行底色是**整窗最大的一块**，之前是不透明的，直接把背板的模糊盖死了。
+    //   自动审计（渲染两次换背景、看哪些像素不变）指认出的"0% 变化"区域就是这里。
+    val pianoBlackRow = MacMaterials.tint(Color(0xFF1B1E24))   // 卷帘黑键行底色（深；mac 上半透明）
+    val pianoWhiteRow = MacMaterials.tint(Color(0xFF20242C))   // 卷帘白键行底色（浅；mac 上半透明）
 
     // 【图标/按钮】传输条
     val iconFg = Color(0xFFCFD8DC)   // 图标/文字前景色（浅灰蓝）

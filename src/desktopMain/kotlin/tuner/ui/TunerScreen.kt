@@ -346,7 +346,7 @@ private fun StatusBar(state: TunerState) {   // 状态栏：状态消息 + 设�
         modifier = Modifier
             .fillMaxWidth()
             .height(Font.scaled(24))           // 状态栏固定高（24dp × 缩放系数）
-            .background(Palette.laneBg)
+            .background(MacMaterials.chrome(Palette.laneBg))   // 状态栏：玻璃板浓度（mac 上透出背板）
             .padding(horizontal = 10.dp),      // 左右各留 10dp
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically   // 内容垂直居中
     ) {
