@@ -23,7 +23,6 @@
 package tuner.app
 
 import love.yinlin.platform.Platform
-import java.awt.Desktop
 import java.awt.EventQueue
 import java.awt.Frame
 import java.awt.event.ActionEvent
@@ -98,27 +97,24 @@ object NativeMenuBar {
     }
 
     // ============================================
-    // 【install】按平台把菜单装到该装的地方
-    //   macOS → 系统菜单栏（屏幕顶部，融进原生 UI，mac 独一份）
-    //   其他  → Compose 窗口的 JMenuBar（窗口内顶部）
+    // 【install】主分支：装到**窗口内的顶部菜单栏**（用户 2026-10-05：
+    //   "我想说的是 mac 里面红框这些功能都应该做到蓝框那个地方……显然 windows/linux 没有那个地方，
+    //    但你也要做到顶部的菜单里。哦说错了，我在主分支里。这个分支不应该做到蓝框里，但 mac 的分支确实要做"）
+    //   → 主分支 = 窗口内顶栏（Win/Linux 形态，三个平台一致，"做到顶部的菜单里"）；
+    //   → 蓝框（macOS 系统菜单栏）是 **mac 分支**的事（那边的 install 用 useScreenMenuBar 融进去）。
+    //
+    // 【为什么不是 setDefaultMenuBar】实测：从 jar/gradle 跑的进程不是"真正的 app bundle"，
+    //   setDefaultMenuBar 的菜单在系统菜单栏里根本不出现（截图里只有进程名 "MainKt" + 苹果菜单）。
+    //   而且它必须在"app 名"注册好之后才有意义 —— 主分支不折腾这个，老老实实挂窗口内顶栏。
     // ============================================
     fun install(state: TunerState) {
         val bar = build(state)
-        if (Platform.contains(Platform.MacOS)) {
-            // 【macOS 的坑】setDefaultMenuBar 必须在 EDT 上调（AWT 规矩）；
-            // 没桌面环境（headless）会抛 → 兜住，菜单装不上只是少了入口，绝不能让程序起不来
-            EventQueue.invokeLater {
-                runCatching {
-                    if (Desktop.isDesktopSupported()) Desktop.getDesktop().setDefaultMenuBar(bar)
-                }.onFailure { println("[菜单] 系统菜单栏装不上（不影响使用）：${it.message}") }
-            }
-        } else {
-            // Windows/Linux：Compose 窗口就是 JFrame；等首帧建好再从窗口列表里找它挂上去
-            EventQueue.invokeLater {
-                val frame = Frame.getWindows().filterIsInstance<Frame>().firstOrNull { it is javax.swing.JFrame }
-                if (frame is javax.swing.JFrame) frame.jMenuBar = bar
-                else println("[菜单] 没找到可挂菜单栏的窗口（不影响使用）")
-            }
+        // Compose 窗口就是 JFrame；等首帧建好再从窗口列表里找它挂上去
+        // （为什么等：窗口没建好时 Frame.getWindows() 是空的，菜单就悄悄丢了）
+        EventQueue.invokeLater {
+            val frame = Frame.getWindows().filterIsInstance<javax.swing.JFrame>().firstOrNull()
+            if (frame != null) frame.jMenuBar = bar
+            else println("[菜单] 没找到可挂菜单栏的窗口（不影响使用）")
         }
     }
 }
