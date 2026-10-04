@@ -192,6 +192,15 @@ class ShortcutsTest {
             "${expected}+←", Shortcuts.hint("Ctrl+←"),
             "把旧文案里的 Ctrl 换成平台主修饰键（macOS 上就是 ⌘）",
         )
+        // 【Alt 的名字】用户 2026-10-05："文字提示的 alt 选中改成 option，mac 没有 alt。
+        // 但你这个在 win 和 linux 上不能是 option。" —— 这里把两个平台的说法都钉住
+        val expectedAlt = if (Shortcuts.primaryIsMeta) "Option" else "Alt"
+        assertEquals(expectedAlt, Shortcuts.altName, "macOS 上那个键叫 Option，Win/Linux 上叫 Alt")
+        assertEquals(
+            "${expectedAlt}+左键", Shortcuts.hint("Alt+左键建字帧").substringBefore("建字帧"),
+            "提示里的 Alt 要按平台改成 Option（mac）/ Alt（Win-Linux）",
+        )
+        assertEquals("${expected}+Z", Shortcuts.undoHint, "撤销键的名字也要跟平台（⌘Z / CtrlZ）")
         // 指针修饰符与键盘事件都按真实平台造（TestModifiers 是测试侧的唯一入口）
         assertEquals(Shortcuts.primaryIsMeta, TestModifiers.primaryIsMeta)
         val pm: PointerKeyboardModifiers = TestModifiers.primaryPointer()

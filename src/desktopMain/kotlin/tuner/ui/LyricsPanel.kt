@@ -35,6 +35,7 @@ import love.yinlin.compose.ui.text.Input
 import love.yinlin.compose.ui.text.InputState
 import love.yinlin.compose.ui.text.Text
 import love.yinlin.compose.ui.input.PrimaryButton
+import tuner.app.Shortcuts
 import tuner.app.TunerState
 import tuner.model.formatTime
 
@@ -200,7 +201,7 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))   // 圆角 4dp（chip 的形状）
                         .background(bg.copy(alpha = if (selected) 1f else 0.6f))   // 选中的不透明，其余半透明
-                        // 【下一个要打的位置】描一圈亮黄边：告诉用户"Alt+左键点波形会在这里加一个槽"
+                        // 【下一个要打的位置】描一圈亮黄边：告诉用户"Alt/Option+左键点波形会在这里加一个槽"
                         .then(
                             if (i == frameCount) Modifier.border(1.dp, Palette.charFlag, RoundedCornerShape(4.dp))
                             else Modifier
@@ -222,7 +223,11 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
         // 【空态提示】一句引导（手稿要求"暂时没有歌词文件"给明确引导）
         if (state.project.chars.isEmpty() && state.project.lyricCount == 0) {   // 空态提示
             Text(   // 引导语
-                "先把歌词粘到上面的框里（实时生效），然后 Alt+左键点波形：每点一下加一个字帧（单击空白是定位播放条）",
+                // 文案按平台生成：macOS 上 Alt 键叫 Option（用户 2026-10-05 指出）——
+                // 统一走 Shortcuts.hint，正文里不再硬编某个平台的键名
+                Shortcuts.hint(
+                    "先把歌词粘到上面的框里（实时生效），然后 Alt+左键点波形：每点一下加一个字帧（单击空白是定位播放条）"
+                ),
                 color = Palette.iconFg.copy(alpha = 0.5f),
                 fontSize = Font.small
             )

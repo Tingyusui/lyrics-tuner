@@ -37,7 +37,22 @@ object Shortcuts {
     val primaryName: String get() = if (primaryIsMeta) "⌘" else "Ctrl"
 
     /** "只选中"这个动作的修饰键名字（macOS 上是 ⌘+单击；Win/Linux 是 Ctrl+单击） */
-    val selectOnlyHint: String get() = if (primaryIsMeta) "⌘+单击" else "Ctrl+单击"
+    val selectOnlyHint: String get() = "$primaryName+单击"
+
+    // ============================================
+    // 【Alt 在 macOS 上叫 Option】用户 2026-10-05："文字提示的 alt 选中改成 option，mac 没有 alt。
+    // 但你这个在 win 和 linux 上不能是 option。"
+    // 优雅的做法：名字放在这里一处，界面文案统一走 hint() 生成本平台的说法 ——
+    // 于是同一行提示在 mac 上写 "Option+左键"，在 Win/Linux 上写 "Alt+左键"，谁都不用在正文里
+    // 硬编某个平台的名字（也就不会再出现"改了 mac 忘了 win"这种事）。
+    // ============================================
+    val altName: String get() = if (primaryIsMeta) "Option" else "Alt"
+
+    /** "建字帧"那个动作的修饰键名字（macOS 上是 Option+左键；Win/Linux 是 Alt+左键） */
+    val createFrameHint: String get() = "$altName+左键"
+
+    /** "撤销上一次删除"的键名（macOS = ⌘+Z，Win/Linux = Ctrl+Z） */
+    val undoHint: String get() = "$primaryName+Z"
 
     // ============================================
     // 【isPrimary】纯函数：这一组修饰键是不是"主修饰键组合"
@@ -76,7 +91,10 @@ object Shortcuts {
     }
 
     // ============================================
-    // 【给用户看的提示文案】状态栏/说明里不要再硬编 Ctrl（用户就是在 mac 上被这个绊到的）
+    // 【给用户看的提示文案】状态栏/说明里不要再硬编 Ctrl 或 Alt
+    // （用户就是在 mac 上被这个绊到的：mac 上主修饰键是 ⌘，而且 mac 没有 Alt、那个键叫 Option）
+    // 只替换带 "+" 的组合写法（"Ctrl+" / "Alt+"）—— 避免误伤正文里偶然出现的这三个字母。
     // ============================================
-    fun hint(text: String): String = text.replace("Ctrl", primaryName)
+    fun hint(text: String): String =
+        text.replace("Ctrl+", "$primaryName+").replace("Alt+", "$altName+")
 }
