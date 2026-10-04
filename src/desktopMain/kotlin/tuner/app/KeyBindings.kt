@@ -35,6 +35,7 @@ import tuner.Constants
 private val PRIMARY_HOTKEY_KEYS: Set<Key> = setOf(
     Key.DirectionLeft, Key.DirectionRight,   // ⌘/Ctrl + ←/→ = 选中字帧**逐帧**微调时间位置
     Key.DirectionUp, Key.DirectionDown,      // 钢琴窗换八度（次要键位）
+    Key.Z,                                   // ⌘/Ctrl + Z = 撤销上一次删除（误删兜底，见 TunerState.undoLastDelete）
 )
 
 // 【微调步长】见 Constants.NUDGE_FINE_US / NUDGE_COARSE_US
@@ -193,6 +194,18 @@ fun handleKeyEvent(state: TunerState, lyricsFocused: Boolean, event: KeyEvent): 
         }
         key == Key.DirectionRight && Shortcuts.isPrimaryKeyEvent(event.isMetaPressed, event.isCtrlPressed) -> {   // ⌘/Ctrl+→ = 字帧右移 0.5ms（Shift：10ms）
             state.nudgeChar(Constants.usToFrames(nudgeUs(event), sampleRate))
+            true
+        }
+        // ============================================
+        // 【⌘/Ctrl+Z】撤销上一次删除
+        // 用户 2026-10-05 报障："我发现缩放这个操作竟然能意外删除字帧" —— 触发条件已在
+        // ui/CleanClickGuard.kt 修掉（右键删除要过"干净点击"判定），这条是**兜底**：
+        // 删除不可逆太危险，误删了要能一键放回去。
+        // 【为什么不跟文本框冲突】歌词框聚焦时上面早就 return false 了（原样交给文本框），
+        // 所以打字时的 ⌘Z 仍然是文本框自己的撤销。
+        // ============================================
+        Shortcuts.isPrimaryKeyEvent(event.isMetaPressed, event.isCtrlPressed) && key == Key.Z -> {
+            state.undoLastDelete()
             true
         }
         // 【Shift+0】清空简谱（恢复空容器）

@@ -1593,11 +1593,65 @@ class TunerState {
     // 【删除字帧】（手稿"右键删除"）
     // 【注意】chars 是 SnapshotStateList，removeAt 之后界面【立刻】重画，
     // 不需要等播放（以前是普通 MutableList，删除后要等播放线把它"蹭"重画出来）
+    // ============================================
+    // 【撤销删除】用户 2026-10-05 报障："我发现缩放这个操作竟然能意外删除字帧"。
+    // 触发条件已经修了（右键删除要过 CleanClickGuard 的"干净点击"判定，见 ui/CleanClickGuard.kt），
+    // 但"删除不可逆"这件事本身就该有兜底：这里留一份"最近一次删除"的快照，⌘/Ctrl+Z 就能放回去。
+    //
+    // 【为什么敢原地放回】拿 editRevision 当凭据：删除本身会让版本号 +1，于是
+    // "现在 == 删除后那一刻"就意味着**删除之后没有任何别的改动** —— 此时按下标插回原处，
+    // 顺序不变式（时间递增、已打轴是前缀）必然仍然成立。
+    // 中途改过别的东西就**拒绝撤销**并说清原因：宁可不撤销，也绝不把工程弄乱。
+    // ============================================
+    private var lastDeletedChar: Pair<Int, CharFrame>? = null             // 最近删掉的字帧（原下标 + 对象）
+    private var lastDeletedKeyframe: Pair<Int, PitchKeyframe>? = null     // 最近删掉的关键帧
+    // 删除**完成那一刻**的版本号（不是删除前！删除自己可能 bump 多次 —— 比如删关键帧要
+    // refreshTransposes()，那里面也会 markEdited()。用"完成时的值"才不依赖这种细节）
+    private var revisionAfterDelete: Int = -1
+
+    /** 最近这次删除还能不能撤销（界面/测试看状态用） */
+    val canUndoDelete: Boolean
+        get() = (lastDeletedChar != null || lastDeletedKeyframe != null) && editRevision == revisionAfterDelete
+
+    /** 【撤销上一次删除】成功 = true；没有可撤销的 / 删除后又改过 → false（状态栏写明原因） */
+    fun undoLastDelete(): Boolean {
+        if (!canUndoDelete) {
+            statusMessage = if (lastDeletedChar == null && lastDeletedKeyframe == null) {
+                "没有可撤销的删除"
+            } else {
+                "撤销不了：那次删除之后又改过工程（又改了 ${editRevision - revisionAfterDelete} 次）"
+            }
+            return false
+        }
+        lastDeletedChar?.let { (idx, frame) ->
+            project.chars.add(idx.coerceIn(0, project.chars.size), frame)   // 插回原来的位置
+            lastDeletedChar = null
+            statusMessage = "已撤销删除：字帧放回第 ${idx + 1} 位（时间不变）"
+            checkOrder("undoLastDelete")   // 收尾自查：不变式必须成立
+            markEdited()                   // 界面立刻重画
+            piano.invalidate()             // 钢琴要响的内容变回去了 → 重渲
+            return true
+        }
+        lastDeletedKeyframe?.let { (idx, kf) ->
+            project.keyframes.add(idx.coerceIn(0, project.keyframes.size), kf)   // 插回原处
+            project.keyframes.sortBy { it.frame }   // 保险：关键帧列表必须按帧升序（不变式）
+            lastDeletedKeyframe = null
+            refreshTransposes()            // 变调曲线跟着回去
+            statusMessage = "已撤销删除：变调关键帧放回去了"
+            markEdited()
+            piano.invalidate()
+            return true
+        }
+        return false
+    }
+
     fun deleteChar(index: Int) {   // 删除字帧（右键）
         if (index !in project.chars.indices) return    // 下标越界 = 什么都不做
         val gone = project.lyricTextAt(index)          // 这个槽当时贴的是哪个字（写状态栏用；删掉就不再有它了）
         val wasPlaced = project.chars[index].isPlaced  // 删的是不是"已经打了轴"的那个
         val placedBefore = project.placedCount         // 删之前打了多少个（写状态栏用）
+        lastDeletedChar = index to project.chars[index]   // 【撤销用】存快照（原下标 + 对象本身）
+        lastDeletedKeyframe = null                        // 撤销只针对"最近一次删除"
         project.chars.removeAt(index)                  // 只删它一个：后面的字帧自动"整体前移一位"
         // ============================================
         // 【删除语义】用户明确要求："你不能删除后面所有字帧，你得全部向前移位"
@@ -1616,6 +1670,7 @@ class TunerState {
         checkOrder("deleteChar")   // 收尾自查：不变式必须成立
         markEdited()   // 【用户报障点】删除必须立刻重画，不能等播放
         piano.invalidate()   // 钢琴要响的内容变了 → 标记钢琴轨失效（后台自动重渲）
+        revisionAfterDelete = editRevision   // 【撤销用】记下"删除完成时"的版本号（见 canUndoDelete）
     }
 
     // 【微调字帧】Ctrl+←/→ 键：deltaFrames 正 = 右移（开始+结束一起移，长度不变）
@@ -1795,12 +1850,15 @@ class TunerState {
     // 【删除关键帧】
     fun deleteSelectedKeyframe() {   // 删除选中的关键帧
         val ki = project.selectedKeyframe ?: return
+        lastDeletedKeyframe = ki to project.keyframes[ki]   // 【撤销用】存快照
+        lastDeletedChar = null
         project.keyframes.removeAt(ki)                // 删掉它
         project.selectedKeyframe = null
         refreshTransposes()                           // 删掉后那段变调变了，刷新缓存
         statusMessage = "已删除变调关键帧"
         markEdited()   // 删了关键帧 → 曲线立刻重画
         piano.invalidate()   // 钢琴要响的内容变了 → 标记钢琴轨失效（后台自动重渲）
+        revisionAfterDelete = editRevision   // 【撤销用】删除完成时的版本号（refreshTransposes 里也 bump 过）
     }
 
     // 【刷新所有字帧的变调缓存】关键帧变了之后调

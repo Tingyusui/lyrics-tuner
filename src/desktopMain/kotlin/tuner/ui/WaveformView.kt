@@ -139,6 +139,9 @@ fun WaveformView(state: TunerState, modifier: Modifier = Modifier) {   // 细节
     // remember = 整个生命周期只建一个（瞬态状态：拖动模式/按下点/Alt/Ctrl 都存在里面）。
     // ============================================
     val gestures = remember { WaveformGestures() }
+    // 【误删防护】右键删除要过一次"干净点击"判定（滚轮/触控板手势期间与刚结束时的右键不算 —
+    // 用户报障"缩放竟然能意外删除字帧"，见 CleanClickGuard）
+    val clickGuard = remember { CleanClickGuard() }
 
     // 【为什么用 BoxWithConstraints 而不是普通 Box】
     // 叠加的文字层要知道画布尺寸，才能把字放进"小房子的正方形"里。
@@ -196,6 +199,9 @@ fun WaveformView(state: TunerState, modifier: Modifier = Modifier) {   // 细节
                 // ============================================
                 .onPointerEvent(PointerEventType.Scroll, PointerEventPass.Initial) { event ->
                     val change = event.changes.firstOrNull() ?: return@onPointerEvent
+                    // 【误删防护】任何滚动/缩放都要告诉守卫：它会作废"正在候选的右键删除"，
+                    // 并记下时刻（刚滚完不久的那次右键不算点击 —— 见 CleanClickGuard）
+                    clickGuard.onScroll(System.currentTimeMillis())
                     val scroll = change.scrollDelta
                     val width = canvasSize.width.coerceAtLeast(1).toFloat()
                     if (Shortcuts.isPrimary(event.keyboardModifiers.isMetaPressed, event.keyboardModifiers.isCtrlPressed)) {
@@ -228,6 +234,8 @@ fun WaveformView(state: TunerState, modifier: Modifier = Modifier) {   // 细节
                 // ============================================
                 .onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { event ->
                     event.changes.firstOrNull()?.let {
+                        // 交给误删守卫：记下"这一下是不是右键、按在哪"（删除要等抬起时确认干净）
+                        clickGuard.onPress(it.position.x, it.position.y, secondary = event.buttons.isSecondaryPressed)
                         gestures.onPress(
                             alt = event.keyboardModifiers.isAltPressed,
                             // ★ 只选中用的"主修饰键"：macOS = ⌘，Win/Linux = Ctrl。
@@ -243,13 +251,20 @@ fun WaveformView(state: TunerState, modifier: Modifier = Modifier) {   // 细节
                     }
                 }
                 // ============================================
-                // 【右键】删除点到的字帧（手稿"右键删除"，宽松判定见 WaveformGestures）
+                // 【右键删除】手稿"右键删除"（宽松判定见 WaveformGestures），但**不再"按下就删"**。
+                //
+                // 用户 2026-10-05 报障："我发现缩放这个操作竟然能意外删除字帧" —— 根因就是这里原来挂在
+                // Press 上：macOS 触控板的双指轻点=右键（系统默认），缩放/滚动时手指多停一下、
+                // 或手势收尾带出一个轻点，就变成一次删除。
+                // 现在：按下只记候选，**抬起时由 CleanClickGuard 确认这是一次干净的点击**才删
+                // （期间/之前不久有滚动、或按下滑动过 → 一律不算）。
+                //
                 // ⚠️ macOS 上 Control+左键会被系统翻译成右键（用户指出过）—— 所以 mac 上
-                //    "只选中"必须按 ⌘+单击；Control+单击在这里等于右键 = 删除。
+                //    "只选中"必须按 ⌘+单击；Control+单击在这里等于右键。
                 // ============================================
-                .onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { event ->
-                    val change = event.changes.firstOrNull() ?: return@onPointerEvent   // 没有按下点就退出
-                    if (event.buttons.isSecondaryPressed) {   // isSecondaryPressed = 右键
+                .onPointerEvent(PointerEventType.Release, PointerEventPass.Initial) { event ->
+                    val change = event.changes.firstOrNull() ?: return@onPointerEvent   // 没有抬起点就退出
+                    if (clickGuard.onRelease(System.currentTimeMillis(), change.position.x, change.position.y)) {
                         val width = canvasSize.width.coerceAtLeast(1).toFloat()
                         gestures.onRightPress(state, change.position.x, width, glyphHalfW())
                     }
