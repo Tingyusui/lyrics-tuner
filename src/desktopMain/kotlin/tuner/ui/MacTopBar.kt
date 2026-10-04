@@ -29,14 +29,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 
 // 借状态与重组
 import androidx.compose.runtime.Composable
@@ -50,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 
 // 借几何与绘制（字形是画出来的，不是贴图：任意缩放都清晰）
 import androidx.compose.ui.geometry.Offset
@@ -106,7 +110,13 @@ private enum class TrafficGlyph { CLOSE, MINIMIZE, ZOOM }
 // ============================================
 @Composable
 fun MacTopBar(controller: WindowController, onExit: () -> Unit) {
-    // 【同一套背景】和 DefaultTopBar 完全一致：primaryContainer 的竖向渐变
+    // ============================================
+    // 【工作软件的顶栏（2026-10-05 升级）】用户："这种工作软件的顶栏设计你懂吧，这个 mac 独一份。"
+    // 三层 mac 观感（都在 ui/GlassSurface.kt 里）：
+    //   ① 液态玻璃材质：半透明底 + 顶部高光描边 + 内侧反光（不是不透明的色块）
+    //   ② 阴影层级：顶栏是最高一层（Elevations.toolbar）—— 下面的内容"沉"在它后面
+    //   ③ 底部一条发丝分隔线（工作软件顶栏与内容区的界限，玻璃边的高光感）
+    // ============================================
     val backgroundColor = Theme.color.primaryContainer
     val bgBrush = remember(backgroundColor) {
         Brush.verticalGradient(colors = listOf(backgroundColor.copy(alpha = 0.75f), backgroundColor))
@@ -115,8 +125,34 @@ fun MacTopBar(controller: WindowController, onExit: () -> Unit) {
     val focused = LocalWindowInfo.current.isWindowFocused
 
     ThemeContainer {
+        Column {   // 顶栏本体 + 底部分隔线（Column 是为了分隔线在阴影之外）
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    // ① 阴影层级：顶栏是最高一层（真实模糊阴影，内容区"沉"在它后面）
+                    .shadow(Elevations.toolbar, RoundedCornerShape(0.dp))
+                    // ② 液态玻璃材质：半透明 + 顶部高光描边 + 内侧反光
+                    .background(GlassColors.surface)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(GlassColors.edgeTop, GlassColors.edgeBottom, GlassColors.edgeBottom)
+                        )
+                    )
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(GlassColors.sheenTop, GlassColors.sheenBottom),
+                            startY = 0f, endY = Float.POSITIVE_INFINITY,
+                        )
+                    )
+                    // ③ 玻璃边：顶部一条 1px 高光（macOS 窗口顶部那条"反光"）
+                    .background(
+                        Brush.verticalGradient(listOf(GlassColors.edgeTop, Color.Transparent)),
+                        RoundedCornerShape(topStart = 0.dp, topEnd = 0.dp),
+                    )
+                    .padding(Theme.padding.value9),
+            ) {
         Row(
-            modifier = Modifier.fillMaxWidth().background(bgBrush).padding(Theme.padding.value9),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // ① 左上角：三个圆点（关闭 / 最小化 / 缩放）
@@ -129,6 +165,15 @@ fun MacTopBar(controller: WindowController, onExit: () -> Unit) {
             }
             Spacer(modifier = Modifier.width(LIGHTS_WIDTH))
         }
+            }   // Box（顶栏本体）
+            // ④ 底部发丝分隔线：顶栏与内容区的界限（玻璃边高光感，macOS 窗口顶部那条"反光"的对面）
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Brush.horizontalGradient(listOf(Color.Transparent, GlassColors.edgeTop, Color.Transparent)))
+            )
+        }   // Column（顶栏 + 分隔线）
     }
 }
 

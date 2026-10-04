@@ -95,11 +95,20 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
         if (inputState.text != state.lyricsText) inputState.text = state.lyricsText
     }
 
-    Column(   // 竖排
+    // ============================================
+    // 【mac 观感的面板】用户 2026-10-05："阴影层级区分、部分液态玻璃效果"。
+    // GlassSurface = 半透明玻璃底 + 高光描边 + 阴影层级（浮起一层，内容"沉"在它旁边）；
+    // 只在 macOS 上有玻璃效果，Windows/Linux 退回不透明的扁平底（外来物不放过去）。
+    // ============================================
+    GlassSurface(
         modifier = modifier
             .width(Font.scaled(280))            // 固定宽 280dp（原 260：字体放大后要宽一点才装得下同行的字）
-            .fillMaxHeight()                    // 高度占满
-            .background(Palette.laneBg)
+            .fillMaxHeight(),                   // 高度占满
+        elevation = Elevations.panel,
+    ) {
+    Column(   // 竖排
+        modifier = Modifier
+            .fillMaxWidth()
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)   // 子元素间距
     ) {
@@ -272,4 +281,5 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
             )
         }
     }
+    }   // GlassSurface 的内容
 }
