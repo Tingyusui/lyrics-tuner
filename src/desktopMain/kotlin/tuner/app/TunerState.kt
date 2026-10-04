@@ -163,10 +163,19 @@ class TunerState {
         private set
     var songName by mutableStateOf<String?>(null)       // 歌名（来自 MOD 的 config）
         private set
-    // 【界面回调】⇧⌘S 要弹"导出为…"的保存对话框，而对话框属于界面层（Swing）——
-    // TunerScreen 启动时把自己的回调登记进来，KeyBindings 只负责"按键 → 调用"
-    // （这样键盘处理不依赖 Swing，测试里也能直接换成一个假的回调）
-    var exportDialog: (() -> Unit)? = null
+    // ============================================
+    // 【界面回调】对话框属于界面层（Swing），而菜单栏/键盘只负责"动作 → 调用"。
+    // TunerScreen 启动时把自己的对话框回调登记进来；这样：
+    //   · 键盘（⇧⌘S 等）不依赖 Swing，测试里也能换成假回调；
+    //   · 顶部菜单栏（Main.kt 里装的 JMenuBar）也能用同一套回调（菜单项 → 弹对话框）。
+    // null = 界面还没挂上（菜单里点它会没反应 —— 但菜单只有在界面起来后才装）。
+    // ============================================
+    var exportDialog: (() -> Unit)? = null            // 导出为 .rachel…（⇧⌘S / 菜单"导出为"）
+    var openAudioDialog: (() -> Unit)? = null         // 打开音频…（⌘O / 菜单）
+    var openRachelDialog: (() -> Unit)? = null        // 打开 .rachel 工程…（菜单）
+    var openModDialog: (() -> Unit)? = null           // 加载 MOD 文件夹…（菜单）
+    var importLyricsDialog: (() -> Unit)? = null      // 导入歌词/谱面…（菜单）
+    var exportWavDialog: (() -> Unit)? = null         // 导出 WAV…（菜单）
     private var mediaSourceDir: File? = null            // 只读的 MOD 来源目录
     private var mediaFiles: Map<String, File> = emptyMap()   // 已解出来的媒体槽位（打开 .rachel 后）
 

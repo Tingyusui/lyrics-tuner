@@ -206,9 +206,18 @@ fun TunerScreen(state: TunerState = remember { TunerState() }) {   // 主界面�
     // 【保存 ⌘/Ctrl+S】写回当前 .rachel（没导出过时状态栏会提示先导出）
     val onSaveRachel: () -> Unit = { state.saveRachel() }
 
-    // 【键盘也能触发导出】⇧⌘S/⇧Ctrl+S 要弹保存对话框，而对话框属于界面层 ——
-    // 这里把回调登记到状态上，KeyBindings 只负责"按键 → 调用"（保持键盘处理不依赖 Swing）
-    state.exportDialog = onExportRachel
+    // ============================================
+    // 【对话框回调登记】对话框属于界面层（Swing），而顶部菜单栏（Main.kt 装的 JMenuBar）
+    // 与键盘都要用同一套"动作" —— 所以全部登记到状态上（见 TunerState 的"界面回调"说明）。
+    // KeyBindings 只负责"按键 → 调用"，保持键盘处理不依赖 Swing。
+    // ============================================
+    state.exportDialog = onExportRachel          // 导出为 .rachel…（⇧⌘S / 菜单）
+    state.openAudioDialog = onOpenAudio          // 打开音频…（⌘O / 菜单）
+    state.openRachelDialog = onOpenRachel        // 打开 .rachel 工程…（菜单）
+    state.openModDialog = onOpenMod              // 加载 MOD 文件夹…（菜单）
+    state.importLyricsDialog = onImportLyrics    // 导入歌词/谱面…（菜单）
+    // 【WAV 导出】按钮上那个"导出 WAV"没有对话框（直接导到工作目录）；菜单里走同一函数
+    state.exportWavDialog = { state.exportMixToWav() }
 
     // 【根布局】Box：收键盘焦点 + onPreviewKeyEvent（全局快捷键）
     Box(   // 根布局：收键盘焦点

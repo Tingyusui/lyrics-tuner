@@ -236,6 +236,7 @@ src/desktopMain/kotlin/tuner/
 ├── app/                      ★ 状态与命令层（单一数据源）
 │   ├── TunerState.kt         单一数据源外观：状态字段 + 载入/播放/编辑/导入命令
 │   ├── PianoBaker.kt         钢琴轨烘焙状态机（失效→去抖400ms→后台渲→装轨；TunerState 的专职协作者）
+│   ├── NativeMenuBar.kt      ★顶部菜单栏（macOS 融进系统菜单栏 / Win-Linux 用窗口内 JMenuBar）
 │   ├── Shortcuts.kt          ★修饰键的平台口径（主修饰键 = mac 的 ⌘ / Win-Linux 的 Ctrl；纯函数可单测）
 │   ├── KeyBindings.kt        全局快捷键（焦点让位、主修饰键白名单、简谱数字键）
 │   └── CrashGuard.kt         崩溃兜底：crash.log（追加写）+ 状态栏摘要
@@ -263,7 +264,7 @@ src/desktopMain/kotlin/tuner/
 2. **加测试**：对应测试文件（见 README 目录结构），复用 `TestAudio`（全曲只解码一次）；
    UI 验收用 `ImageComposeScene` 离屏渲染（UiRenderTest 模式），别用截屏工具。
 3. **冒烟清单 +1 行**（2.5 铁律），改动记录表 +1 行（日期/轮次/改了什么/新增冒烟项）。
-4. **跑全量**：`./run.sh desktopTest`（约 26 秒~2 分钟，223 用例）。全绿才算完。
+4. **跑全量**：`./run.sh desktopTest`（约 26 秒~2 分钟，229 用例）。全绿才算完。
    ⚠️ **测试素材不在仓库里**：`四万秋中古汉语-f.flac` 是大文件，已从 git 索引移除。
    新机器上先把它放到工程目录 / 上一级目录 / `~/音乐`（查找逻辑见 `Constants.DEFAULT_AUDIO`），
    否则需要音频的那批用例会**齐刷刷**报 `找不到测试素材：…`（`TestAudio` 的"早失败"，不是代码坏了）。
@@ -351,4 +352,4 @@ src/desktopMain/kotlin/tuner/
 - **TunerState 是外观**：1159 行 → 1000 出头，钢琴轨状态机已拆 `PianoBaker`（内部协作者，
   `host` 引用 + internal 小接口）。对外 API（`state.pianoState` 等）是稳定转发，测试零改动。
 - **UI 只读不写**：状态全在 state；UI 文件之间不共享数据。加新轨道 = 新 @Composable 文件 + 在 TunerScreen 加 weight。
-- **测试是资产**：223 用例覆盖每条用户规则；改行为先看有没有测试钉着，改了行为必须改对应测试。
+- **测试是资产**：229 用例覆盖每条用户规则；改行为先看有没有测试钉着，改了行为必须改对应测试。

@@ -148,6 +148,11 @@ class TunerApplication : PlatformApplication<TunerApplication>(mApp, PlatformCon
     override fun BeginContent() {   // 窗口内容开始前的钩子：这里只做"启动即最大化" + macOS 的 Dock 图标
         LaunchedEffect(Unit) {   // 只跑一次（换主题/重画都不会重跑）
             withFrameNanos { }   // 等第一帧过去：让框架先设好 maximizedBounds（Windows 的任务栏修复）
+            // 【顶部菜单栏】把"保存/导入/导出"这些工程动作做专业（用户 2026-10-05 的要求）：
+            //   macOS → 融进**系统菜单栏**（屏幕顶部，原生 UI，mac 独一份）；
+            //   Windows/Linux → 窗口内的 JMenuBar。
+            // 必须等首帧：Windows/Linux 那条路要"从窗口列表里找 Compose 窗口"，窗口没建好就找不到。
+            tuner.app.NativeMenuBar.install(state)
             if (!controller.maximize) controller.toggleMaximize()   // 没最大化就最大化（框架自带的切换）
             setDockIconOnMac()   // macOS：Dock 图标要单独设一次（见下面的说明）
             // 启动日志打一行：跟 GESTURE_BUILD 同样的用途 —— 确认跑的确实是新代码（窗口行为肉眼容易看错）
