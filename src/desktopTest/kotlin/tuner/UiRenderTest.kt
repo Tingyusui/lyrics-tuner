@@ -613,6 +613,35 @@ class UiRenderTest {
     // 播放线就被画到画布左边界之外，直接盖在隔壁的歌词面板上。
     // 字帧字形、字帧文字标签也有同样问题（x 为负时溢出）。
     // ============================================
+    // ============================================================
+    // 【工程文件按钮必须真的画出来】左栏的「打开 .rachel 工程 / 导出为 .rachel… / 保存」
+    // 是这次新增的最高频动作（用户要求"之后所有修改都在该 rachel 文件的基础上"）。
+    // 左栏是个纵向 Column，自己加东西最容易把别人挤没（用户报过"按钮被 Row 悄悄裁掉"），
+    // 所以这里量一下：这三个按钮的底色像素必须真实存在。
+    // 【用合成音频】这条与"音频里是什么歌"无关 —— 不依赖那个 400MB 素材。
+    // ============================================================
+    @Test
+    fun projectFileButtonsAreVisibleInTheLeftPanel() {
+        val state = syntheticLoadedState()
+        state.applyLyrics("按钮可见性")
+        // 【用设计基准窗口尺寸】和 toolStripIsFullyVisible 同一个口径（1920×1080）——
+        // 版式断言要对着"设计基准"量，不然窗口一小，量的位置就整体上移了
+        val scene = ImageComposeScene(width = Constants.WINDOW_WIDTH, height = Constants.WINDOW_HEIGHT, density = Density(1f)) {
+            TunerScreen(state = state)
+        }
+        val img = renderFrame(scene)
+        // 主按钮底色（从渲染结果采样：RGB 36,113,163）。左栏 x<300、三个工程按钮在 y≈750..870
+        val buttonBlue = Color(0xFF2471A3)
+        val n = colorCount(img, 0, 300, 750, 870, listOf(buttonBlue))
+        println("[左栏] 工程文件按钮的底色像素 = $n")
+        // 先把渲染结果落盘（失败时才有东西可看），再断言
+        val out = File("build/ui-project-buttons.png")
+        out.parentFile?.mkdirs()
+        out.writeBytes(assertNotNull(scene.render().encodeToData()).bytes)
+        assertTrue(n > 8_000, "左栏的工程文件按钮（打开 .rachel / 导出为 / 保存）应当可见（底色像素 $n）")
+        scene.close()
+    }
+
     @Test
     fun toolStripIsFullyVisible() {
         // 【用户报"默认窗口再大一点，都要装不下了"】工具行（八度/钢琴轨/导出/人声/谱图/
