@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import love.yinlin.compose.ui.input.Slider   // Rachel 的滑块（纯 Compose 画，三平台一致）
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.width   // 滑块宽度
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -74,9 +76,13 @@ fun TransportBar(state: TunerState, modifier: Modifier = Modifier) {   // 传输
 
         // 【时间显示】当前 / 总长（m:ss.mmm）
         Text(   // 时间显示：当前位置 / 总长
+            // 【★ 必须等宽】用户报障（2026-10-04）："时间的字体竟然不是等宽的，后面连着的所有文字
+            // 都在前后抖动，很鬼畜。" —— 时间每帧都在变，比例字体下"1"比"8"窄，整行宽度就跟着变，
+            // 右边的提示文字被推来推去。等宽字体让每个数字同宽 → 整行宽度恒定 → 不抖。
             text = "${formatTime(state.position, sr)} / ${formatTime(audio?.frames ?: 0L, sr)}",
             color = Palette.iconFg,
-            fontSize = Font.body
+            fontSize = Font.body,
+            fontFamily = Font.mono
         )
 
         // 【操作提示】右侧（手稿的操作说明）
@@ -149,14 +155,10 @@ fun KeySignatureStrip(state: TunerState, modifier: Modifier = Modifier) {   // �
                 onClick = { state.setKey(k) }                     // 点它 = 定这个调
             )
         }
-        // 【当前调回显】右边再写一遍"= X 调"，免得用户要在 12 个 chip 里找哪个亮着
-        Text(
-            text = "= ${keyChipLabel(state.project.key)} 调",
-            color = Palette.charSelected,                        // 橙色：和选中的 chip 同色系
-            fontSize = Font.small
-        )
-
-        // 【当前调回显】右边再写一遍"= X 调"，免得用户要在 12 个 chip 里找哪个亮着
+        // 【当前调回显】右边再写一遍"= X 调" —— 12 个 chip 里哪个亮着一眼能看，但"到底选了哪个"
+        // 写在旁边更省眼力（打轴时要频繁确认调性）。
+        // ⚠️ 这里曾经**重复了两遍**（复制粘贴留下的），视觉上就是"同一句话印两次" ——
+        // 用户 2026-10-04 说界面臃肿，这类重复也算。已删掉一份。
         Text(
             text = "= ${keyChipLabel(state.project.key)} 调",
             color = Palette.charSelected,                        // 橙色：和选中的 chip 同色系
@@ -366,43 +368,104 @@ private fun TransportChip(   // 传输条的圆形小按钮
 // （第二行拆分时被误删过一次，已按原行为恢复：两条线各一条滑块 + 一个静音键）
 // ============================================
 @Composable
-fun MixerStrip(state: TunerState, modifier: Modifier = Modifier) {   // 混音条：两条线各一条滑块 + 静音
+fun MixerStrip(state: TunerState, modifier: Modifier = Modifier) {   // 混音条：两条线各一条滑块 + M/S
+    // ============================================
+    // 【用户报障（2026-10-04）】"UI 出现元素重叠，如响度滑条和是否静音。对了，改成 M S 表示
+    // Mute 和 Solo 吧，这个逻辑你要会写。"
+    //   · 重叠的根因：原来是 [滑块 56dp][静音 两字 chip] —— 中文两字 chip 很宽，
+    //     两条线加起来把这一行挤爆，滑块和 chip 视觉上就压到一起了；
+    //   · 改法：**紧凑方形 M / S 按钮**（单个字母、固定 22dp）—— 一个字母比"静音"两个字窄得多，
+    //     两条线各两个按钮也比原来各一个两字 chip 更省地方，且是 DAW 的通用写法（一眼懂）。
+    //   · 逻辑在 app/Mixer.kt（纯函数）：Mute 优先于 Solo；Solo 非独占。
+    // ============================================
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        // 【钢琴（MIDI）线】滑块 0~100% + 静音键
+        // 【钢琴（MIDI）线】滑块 + M + S
         Text("🎹", color = Palette.iconFg, fontSize = Font.body)
         Slider(
             value = state.midiVolume,
             onValueChange = { state.setMidiVolume(it) },
             onValueChangeFinished = { },
-            modifier = Modifier.width(Font.scaled(56)),
+            modifier = Modifier.width(Font.scaled(48)),
             trackColor = Palette.laneBorder,
             activeColor = Palette.note,
             thumbColor = Palette.iconFg,
         )
-        // 【静音键】点一下切换；静音时高亮，一眼看出"这条线没声"
-        ToolChip(
-            text = if (state.midiMuted) "静音" else "响",
-            selected = state.midiMuted,
+        MixButton(
+            letter = "M",
+            active = state.midiMuted,                          // M 按下 = 这条线静音
+            activeColor = Palette.charSelected,                // M 用琥珀色（DAW 惯例）
             onClick = { state.setMidiMuted(!state.midiMuted) },
         )
+        MixButton(
+            letter = "S",
+            active = state.midiSolo,                           // S 按下 = solo（其它线静音）
+            activeColor = Palette.charFlag,                    // S 用亮黄（和 M 区分开）
+            onClick = { state.setMidiSolo(!state.midiSolo) },
+        )
 
-        Box(Modifier.width(Font.scaled(8)))   // 两条线之间隔开
+        Box(Modifier.width(Font.scaled(10)))   // 两条线之间隔开（比按钮间距大，分组清楚）
 
-        // 【伴奏/字帧线】滑块 0~100% + 静音键
+        // 【伴奏/字帧线】滑块 + M + S
         Text("🔊", color = Palette.iconFg, fontSize = Font.body)
         Slider(
             value = state.audioVolume,
             onValueChange = { state.setAudioVolume(it) },
             onValueChangeFinished = { },
-            modifier = Modifier.width(Font.scaled(56)),
+            modifier = Modifier.width(Font.scaled(48)),
             trackColor = Palette.laneBorder,
             activeColor = Palette.playhead,
             thumbColor = Palette.iconFg,
         )
-        ToolChip(
-            text = if (state.audioMuted) "静音" else "响",
-            selected = state.audioMuted,
+        MixButton(
+            letter = "M",
+            active = state.audioMuted,
+            activeColor = Palette.charSelected,
             onClick = { state.setAudioMuted(!state.audioMuted) },
+        )
+        MixButton(
+            letter = "S",
+            active = state.audioSolo,
+            activeColor = Palette.charFlag,
+            onClick = { state.setAudioSolo(!state.audioSolo) },
+        )
+
+        // 【Solo 模式提示】任一条线 solo 时给一个明确的状态字 —— 否则用户会以为"另一条轨坏了"
+        // （这是专业软件都有的反馈：Solo 是个"全局模式"，必须看得见）
+        if (state.soloActive) {
+            Text("SOLO", color = Palette.charFlag, fontSize = Font.tiny)
+        }
+    }
+}
+
+// ============================================
+// 【MixButton】混音条上的 M / S 小按钮（固定 22dp 见方，一个字母）
+// 【为什么不用通用 ToolChip】ToolChip 有 10dp 横向内边距（为中文两字设计的），
+// 拿来做单字母按钮会虚胖、又把这一行挤满 —— 这正是用户报的"元素重叠"的成因。
+// ============================================
+@Composable
+private fun MixButton(
+    letter: String,
+    active: Boolean,
+    activeColor: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(Font.scaled(22))                                          // 见方，够点又不占地
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(5.dp))
+            .background(if (active) activeColor.copy(alpha = 0.30f) else Palette.laneBg)
+            .border(
+                width = androidx.compose.ui.unit.Dp(1f),
+                color = if (active) activeColor else Palette.laneBorder,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(5.dp),
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = letter,
+            color = if (active) activeColor else Palette.iconFg.copy(alpha = 0.75f),
+            fontSize = Font.small,
         )
     }
 }

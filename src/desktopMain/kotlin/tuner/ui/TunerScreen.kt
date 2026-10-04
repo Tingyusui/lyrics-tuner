@@ -375,9 +375,11 @@ private fun StatusBar(state: TunerState) {   // 状态栏：状态消息 + 设�
             append(" · 八度 C${state.octave}")     // 钢琴卷帘当前八度
         }
         Text(   // 设备信息（右）
+            // 【等宽】这里的"缓冲85ms"每帧都在变 —— 比例字体下整串会左右抖（和传输条时间同一个病）
             text = device,
             color = Palette.iconFg.copy(alpha = 0.6f),   // 比状态消息再淡一点（次要信息）
-            fontSize = Font.small
+            fontSize = Font.small,
+            fontFamily = Font.mono
         )
     }
 }
