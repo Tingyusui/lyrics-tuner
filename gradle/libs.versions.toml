@@ -15,6 +15,12 @@ rachel = "3.6.1"
 skiko = "0.144.6"
 # FLAC 解码器（Java Sound SPI，纯 Java 实现，Maven Central 有）
 jflac = "1.5.2"
+# JNA（Java Native Access）：调 macOS 原生 Objective-C（AppKit 的 NSVisualEffectView）——
+# 【为什么必须要它】真正的"液态玻璃"（透出/模糊窗口**背后**的内容）是 AppKit 的原生视图能力，
+# Compose Desktop 1.11 没有 backdrop-blur 这种 API；只有调原生才做得到。
+# 【为什么只在 mac 分支】Windows/Linux 不需要（那两个平台保持扁平 DAW 风格），
+# master 分支一个依赖都不加。
+jna = "5.14.0"
 # JSON 解析（Rachel 生态同款库；★ 只用它的 JsonElement 运行时 API，
 # 不写 @Serializable 注解 —— 那需要额外的编译器插件，离线环境里不一定有）
 # 用途：解析茶舍音游谱面数据（RhymeLyricsConfig 的 JSON）
@@ -48,5 +54,7 @@ skiko-macos-x64 = { module = "org.jetbrains.skiko:skiko-awt-runtime-macos-x64", 
 skiko-macos-arm64 = { module = "org.jetbrains.skiko:skiko-awt-runtime-macos-arm64", version.ref = "skiko" }
 # FLAC 解码：org.jflac 提供 Java Sound 的 SPI（AudioSystem 自动认出 .flac）
 jflac = { module = "org.jflac:jflac-codec", version.ref = "jflac" }
+# JNA：调原生 Objective-C（macOS 的 vibrancy / Liquid Glass，见 ui/MacVibrancy.kt）
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 # JSON 解析：解析音游谱面/歌词数据（用 JsonElement API，不需要编译器插件）
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinxSerialization" }

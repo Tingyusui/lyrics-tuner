@@ -223,7 +223,8 @@ fun TunerScreen(state: TunerState = remember { TunerState() }) {   // 主界面�
     Box(   // 根布局：收键盘焦点
         modifier = Modifier
             .fillMaxSize()
-            .background(Palette.laneBg)
+            // 根背景：mac 上给"玻璃板"浓度（背板模糊从这层透出来），其他平台原色
+            .background(MacMaterials.chrome(Palette.laneBg))
             .focusRequester(focusRequester)       // 焦点请求器挂上
             .focusable()                          // 可获得焦点（收键盘的前提）
             .onPreviewKeyEvent { event ->
@@ -243,7 +244,7 @@ fun TunerScreen(state: TunerState = remember { TunerState() }) {   // 主界面�
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(Font.scaled(40))            // 固定一行高（随字号一起缩放）
-                    .background(Palette.laneBg)
+                    .background(MacMaterials.chrome(Palette.laneBg))
                     .padding(horizontal = 10.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically   // 两组件都垂直居中
             ) {
@@ -260,7 +261,7 @@ fun TunerScreen(state: TunerState = remember { TunerState() }) {   // 主界面�
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(Font.scaled(40))            // 与调性行同高（随字号缩放）
-                    .background(Palette.laneBg)
+                    .background(MacMaterials.chrome(Palette.laneBg))
                     .padding(horizontal = 10.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
             ) {

@@ -8,7 +8,7 @@
 ```bash
 cd lyrics-tuner
 ./run.sh              # 启动窗口程序（默认自动载入四万秋中古汉语-f.flac）
-./run.sh desktopTest  # 只跑测试，不开窗口（232 个用例，含 64 条冒烟清单）
+./run.sh desktopTest  # 只跑测试，不开窗口（236 个用例，含 65 条冒烟清单）
 ./run.sh clean        # 清理构建产物
 ```
 
@@ -105,7 +105,7 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 ## 冒烟测试清单（每次改动的验收底线）
 
 **[docs/冒烟测试清单.md](docs/冒烟测试清单.md)** 是一张"点一遍就知道有没有坏"的清单：
-64 条（S01~S65）覆盖所有用户可见功能，每条都写明**怎么点 → 应该看到什么 → 哪条自动化测试守着它**。
+65 条（S01~S66）覆盖所有用户可见功能，每条都写明**怎么点 → 应该看到什么 → 哪条自动化测试守着它**。
 规矩：**每实现一个功能、或修掉一个 bug，必须往清单里加一行冒烟测试**。
 这条规矩不是靠自觉 —— `SmokeTest.smokeChecklistIsInSync` 会读清单里"自动化测试"那一列的函数名，
 逐个到测试源码里核对：**清单里写了不存在的测试、或者测试被删了，这条断言就会红**。
@@ -118,7 +118,7 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 [冒烟] ✔ S05 单击空白=定位，播放条与音频都到 800909 附近
 [冒烟] ✔ S06 手抖 1~4px 落点全部等于干净单击（481818 帧）
 ...
-[冒烟] ✔ 清单一致性：64 条冒烟项都能在测试源码里找到对应用例
+[冒烟] ✔ 清单一致性：65 条冒烟项都能在测试源码里找到对应用例
 ```
 > ⚠️ **改了鼠标交互后必须重启 app 再验**：Compose Hot Reload **不会**可靠替换
 > `pointerInput` 里正在跑的手势协程（它挂在 `Unit` key 上，热重载时协程不会重建），
@@ -218,6 +218,32 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
     + 离屏渲染量出来的轨道高度）。
 
 所有轨道共用同一个 `Timeline`（左边缘 + 每像素帧数），所以播放线跨轨天然对齐。
+
+## macOS 液态玻璃（本分支专属：真正的"透出窗口背后"）
+
+用户 2026-10-05："没有真正的 ios27 的液态玻璃的高级感。我说的液态玻璃可是**能透过本窗口看到
+底下一层窗口的颜色**的那种。你去查查苹果官方开发者文档吧。"
+
+按苹果官方文档（AppKit）实现，**三层叠出真玻璃**：
+
+| 层 | 是什么 | 在哪 |
+|---|---|---|
+| ① **窗口背板** | `NSGlassEffectView`（macOS 26+ 的 Liquid Glass；没有则退回 `NSVisualEffectView` + `blendingMode = behindWindow` = "模糊窗口背后的内容"） | `ui/MacVibrancy.kt`（JNA 调 Objective-C） |
+| ② **scrim 半透明** | 压在背板上的半透明色：轨道 0.86 / 侧栏 0.72 / 工具条 0.55 —— 完全不透明就不是玻璃，没有色又看不清字 | `ui/MacMaterials.kt` |
+| ③ **高光边 + 圆角 + 阴影** | 玻璃的物理感：边**上亮下暗**（渐变描边）、内侧反光、柔和投影、"海拔"分层 | `ui/GlassSurface.kt` |
+
+> **为什么必须调原生**：Compose Desktop 1.11 没有 backdrop-blur（`Modifier.blur` 只模糊节点自己），
+> "模糊窗口背后"是 AppKit 的能力 → 只能走 JNA。**依赖只在 mac 分支**（master 一个都没加）。
+>
+> **三个实测踩过的坑**（都写在代码注释里，别再重踩）：
+> ① JNA 的 `Pointer.NULL` **字面上就是 Java null**（"Convenience constant, same as null"）——
+>    传给变参 `objc_msgSend` 会抛 `NULL must not be null`；空指针要用 `Pointer.createConstant(0)`。
+> ② AppKit 只能在**主线程**碰视图层级：直接在 AWT-EventQueue 里 `addSubview:` 会抛
+>    `NSInternalInconsistencyException: Modifications to the layout engine...`。
+>    （GCD 主队列在 JBR 下回调不触发；`performSelectorOnMainThread:` 才是正道 —— OpenJDK 自己就用它。）
+> ③ 光加子视图不够：图层树会是 `[0] AWTMetalLayer(画布) → [1] 背板`，**玻璃盖在界面上**。
+>    必须用 `insertSublayer:below:` 把它排到画布层下面（CALayer 修改是线程安全的）；
+>    启动日志会打印最终图层树自查：`[0]★背板 → [1]AWTMetalLayer` 才对。
 
 ## 顶部菜单栏（文件/编辑/工程/视图）
 
@@ -955,7 +981,7 @@ src/desktopMain/composeResources/drawable/
 
 AGENT.md                      开发工作指南（铁律/文件地图/SOP/坑速查 —— 给接手的 AI 或新成员）
 
-src/desktopTest/kotlin/tuner/          （共 232 个用例，= 各文件 @Test 之和）
+src/desktopTest/kotlin/tuner/          （共 236 个用例，= 各文件 @Test 之和）
 ├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
 ├── AudioIntegrationTest.kt     5 个音频链路用例（真解码真 FLAC / 合成器可用）
 ├── AudioWriteContinuityTest.kt 3 个播放写入用例（内容连续 / 跳转 / 字节级一致）
@@ -977,6 +1003,7 @@ src/desktopTest/kotlin/tuner/          （共 232 个用例，= 各文件 @Test 
 ├── TestAudio.kt                共用的"只解码一次"素材（路径走 Constants.DEFAULT_AUDIO，三平台通用）
 ├── MacTopBarTest.kt            3 个 macOS 标题栏用例（圆点位置/颜色/间距 / 悬停字形 / 三个动作接线）
 ├── DeleteSafetyTest.kt         14 个"误删防护"用例（缩放不删字帧的守卫 + 撤销删除 + 键盘入口）
+├── MacVibrancyTest.kt        4 个液态玻璃用例（材质枚举对齐苹果文档 / scrim 平台口径 / 底色半透明 / 无窗口安静失败）
 ├── NativeMenuBarTest.kt        6 个顶部菜单栏用例（结构 / 加速键平台口径 / 动作触发 / 真状态保存与撤销 / 重复触发无害）
 ├── ShortcutsTest.kt            8 个"修饰键平台口径"用例（mac ⌘ / Win-Linux Ctrl：纯逻辑两平台 + 手势级点击语义）
 ├── TestModifiers.kt            测试侧造"主修饰键"事件的帮手（按真实平台造，不许硬编 isCtrlPressed）└── TestMods.kt                MOD 工作目录的相对查找（帮助类，没有 @Test；写死路径会让整组测试静默跳过）
@@ -984,7 +1011,7 @@ src/desktopTest/kotlin/tuner/          （共 232 个用例，= 各文件 @Test 
 
 ## 测试
 
-`232 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
+`236 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
 
 ⚠️ **前提：测试素材不在仓库里**。180 秒的 `四万秋中古汉语-f.flac` 是大文件，已从 git 索引移除，
 所以新机器上先把它放到工程目录、上一级目录或 `~/音乐`（查找逻辑见 `Constants.DEFAULT_AUDIO`），

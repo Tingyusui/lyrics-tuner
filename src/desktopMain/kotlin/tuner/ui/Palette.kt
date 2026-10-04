@@ -9,13 +9,19 @@ import androidx.compose.ui.graphics.Color
 
 // 【object】单例：全局一份，Palette.waveBg 这样用
 object Palette {
-    // 【轨道底色】深灰蓝（DAW 风格，波形看得清）
-    val laneBg = Color(0xFF16181D)            // 整幅预览/波形/卷帘/变调轨共用的底
+    // ============================================
+    // 【底色 = mac 材质】用户 2026-10-05："液态玻璃可是能透过本窗口看到底下一层窗口的颜色。"
+    // 背板（AppKit 的 NSVisualEffectView）已经装在窗口最底层（ui/MacVibrancy.kt），
+    // 所以这里的底色在 macOS 上必须**带透明度** —— 否则原生模糊被不透明色整块盖住，等于没装。
+    // Windows/Linux 拿到的仍是不透明原色（MacMaterials 内部按平台分叉，这两平台观感不变）。
+    // ============================================
+    // 【轨道底色】深灰蓝（DAW 风格，波形看得清）；mac 上 = 透出背板一点的 scrim
+    val laneBg = MacMaterials.track(Color(0xFF16181D))   // 整幅预览/波形/卷帘/变调轨共用的底
     val laneGrid = Color(0xFF23262E)          // 网格线（比底色浅一点）
     val laneBorder = Color(0xFF2E323C)        // 轨道边框
 
     // 【波形标尺】顶部刻针区：底色比轨道略亮，刻度线再亮一点，一眼能区分"这里不建字帧"
-    val rulerBg = Color(0xFF1C1F27)   // 标尺底色（比轨道略亮，一眼认出"这里不建字帧"）
+    val rulerBg = MacMaterials.track(Color(0xFF1C1F27))   // 标尺底色（mac 上同样透出背板）
     val rulerTick = Color(0xFF454B59)   // 标尺刻度线（再亮一点）
 
     // 【波形】左半 + 右半（立体声感）；高亮段（播放线附近）

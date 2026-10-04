@@ -110,6 +110,14 @@
     框架的关闭只有一条路（标题栏关闭按钮 → onExit），在 `TopBar` 覆写里把 onExit 包一层
     `ui/CloseGuard.kt`（样式仍用框架默认栏 DefaultTopBar，一个像素没改）；
     Swing 对话框在 EDT 上直接弹（TopBar 点击就在 EDT）；判定是纯函数（`CloseGuard.plan`，可单测）；
+  · ★ **macOS 液态玻璃（分支专属）**：真玻璃 = 窗口背板（AppKit `NSGlassEffectView` /
+    `NSVisualEffectView` + `blendingMode = behindWindow`，走 JNA，见 `ui/MacVibrancy.kt`）
+    + Compose 侧半透明 scrim（`ui/MacMaterials.kt`：轨道 0.86 / 侧栏 0.72 / 工具条 0.55）
+    + 高光边/圆角/阴影（`ui/GlassSurface.kt`）。**不许在 master 加 JNA/玻璃**（用户："master 分支不用做"）。
+    三个实测坑（改这块前必读）：① JNA `Pointer.NULL` 就是 Java null（空指针用 `Pointer.createConstant(0)`）；
+    ② AppKit 碰视图层级必须在主线程（AWT-EventQueue 里直接 addSubview 会崩；GCD 主队列在 JBR 下不触发，
+    用 `performSelectorOnMainThread:`）；③ 加完子视图还要 `insertSublayer:below:` 把背板排到画布层下面，
+    否则玻璃盖在界面上（启动日志会自查图层树）。
   · **自动保存默认关**（用户："可以设计，但是默认关闭"）：`TunerState.autoSave` 默认 false，
     开了之后"最后一次编辑 2 秒没再动"自动 ⌘S（去抖，重写 120MB 归档不能每次编辑都来）。
 - **加载 MOD（ModLoader + openMod）**：工作目录形态的 `.rachelres` 只是槽位名、内容是
@@ -269,7 +277,7 @@ src/desktopMain/kotlin/tuner/
 2. **加测试**：对应测试文件（见 README 目录结构），复用 `TestAudio`（全曲只解码一次）；
    UI 验收用 `ImageComposeScene` 离屏渲染（UiRenderTest 模式），别用截屏工具。
 3. **冒烟清单 +1 行**（2.5 铁律），改动记录表 +1 行（日期/轮次/改了什么/新增冒烟项）。
-4. **跑全量**：`./run.sh desktopTest`（约 26 秒~2 分钟，232 用例）。全绿才算完。
+4. **跑全量**：`./run.sh desktopTest`（约 26 秒~2 分钟，236 用例）。全绿才算完。
    ⚠️ **测试素材不在仓库里**：`四万秋中古汉语-f.flac` 是大文件，已从 git 索引移除。
    新机器上先把它放到工程目录 / 上一级目录 / `~/音乐`（查找逻辑见 `Constants.DEFAULT_AUDIO`），
    否则需要音频的那批用例会**齐刷刷**报 `找不到测试素材：…`（`TestAudio` 的"早失败"，不是代码坏了）。
@@ -357,4 +365,4 @@ src/desktopMain/kotlin/tuner/
 - **TunerState 是外观**：1159 行 → 1000 出头，钢琴轨状态机已拆 `PianoBaker`（内部协作者，
   `host` 引用 + internal 小接口）。对外 API（`state.pianoState` 等）是稳定转发，测试零改动。
 - **UI 只读不写**：状态全在 state；UI 文件之间不共享数据。加新轨道 = 新 @Composable 文件 + 在 TunerScreen 加 weight。
-- **测试是资产**：232 用例覆盖每条用户规则；改行为先看有没有测试钉着，改了行为必须改对应测试。
+- **测试是资产**：236 用例覆盖每条用户规则；改行为先看有没有测试钉着，改了行为必须改对应测试。

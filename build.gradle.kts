@@ -100,6 +100,9 @@ kotlin {
 
             // FLAC 解码：Java Sound SPI，加上它 AudioSystem 就认得 .flac
             implementation(libs.jflac)
+            // 【mac 分支专属】JNA：调 AppKit 原生视图做真正的液态玻璃（vibrancy）
+            // （放在 desktopMain：整包只有桌面端用；Windows/Linux 上代码路径不会走，但 jar 在 classpath 上）
+            implementation(libs.jna)
 
             // JSON 解析：解析茶舍音游谱面数据（RhymeLyricsConfig）。
             // 只用 JsonElement 运行时 API（Json.parseToJsonElement），不写 @Serializable ——

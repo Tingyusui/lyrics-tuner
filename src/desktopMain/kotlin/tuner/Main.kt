@@ -175,6 +175,15 @@ class TunerApplication : PlatformApplication<TunerApplication>(mApp, PlatformCon
             //   Windows/Linux → 窗口内的 JMenuBar。
             // 必须等首帧：Windows/Linux 那条路要"从窗口列表里找 Compose 窗口"，窗口没建好就找不到。
             tuner.app.NativeMenuBar.install(state)
+
+            // ============================================
+            // 【真正的液态玻璃】用户 2026-10-05："没有真正的 ios27 的液态玻璃的高级感。
+            // 我说的液态玻璃可是**能透过本窗口看到底下一层窗口的颜色**的那种。"
+            // → AppKit 的 NSVisualEffectView（blendingMode = behindWindow）：整窗背板，模糊窗口背后的内容。
+            // 必须在首帧之后（那时 NSApp 才有窗口）；装上后 Compose 侧只要用半透明色，背板就透出来。
+            // 装上/没装上都会打印一行日志（没装上是"没玻璃"，不影响使用）。
+            // ============================================
+            tuner.ui.MacVibrancy.install()
             if (!controller.maximize) controller.toggleMaximize()   // 没最大化就最大化（框架自带的切换）
             setDockIconOnMac()   // macOS：Dock 图标要单独设一次（见下面的说明）
             // 启动日志打一行：跟 GESTURE_BUILD 同样的用途 —— 确认跑的确实是新代码（窗口行为肉眼容易看错）

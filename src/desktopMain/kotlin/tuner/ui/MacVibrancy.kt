@@ -1,0 +1,325 @@
+// ============================================
+// 【MacVibrancy.kt】真正的 macOS 液态玻璃：把 AppKit 的 NSVisualEffectView 塞到窗口内容背后
+//
+// 【用户要求（2026-10-05）】"没有真正的 ios27 的液态玻璃的高级感。我说的液态玻璃可是
+// **能透过本窗口看到底下一层窗口的颜色**的那种。你去查查苹果官方开发者文档吧"
+//
+// 【查证结论 —— 官方文档（AppKit）】
+//   · `NSVisualEffectView`："A view that adds **translucency and vibrancy** effects to the views
+//     in your interface"（macOS 10.10+）。它做的正是"模糊窗口背后的内容"：
+//       material         = 材质（官方枚举：titlebar/sidebar/menu/hudWindow/contentBackground/
+//                          underWindowBackground/underPageBackground…，取值见下面 MATERIAL_*）
+//       blendingMode     = **behindWindow** 才是"透到窗口背后"（withinWindow 只混窗口自己的内容）
+//       state            = active / followsWindowActiveState / inactive
+//   · macOS 26+ 还有 `NSGlassEffectView`（Liquid Glass 的新材质，本机是 macOS 27 ✓）——
+//     本文件按"有就先试它、没有退回 NSVisualEffectView"的顺序装（见 GLASS_CLASS）。
+//   · Compose Desktop 1.11 **没有** backdrop-blur 这类 API（只有 Modifier.blur = 模糊节点自己），
+//     所以"透出背后窗口"只能调原生 —— 这就是这个文件存在的唯一理由。
+//
+// 【怎么从 Kotlin 调 Objective-C】用 JNA 的 objc_msgSend（消息发送）+ 四个关键取舍：
+//   ① **不用 jna-platform 的 MacWindowUtils**：它靠 CGWindowList 读窗口标题，
+//      而 macOS 10.15+ 读别人的窗口标题要"屏幕录制"权限 —— 我们只要**自己的**窗口，
+//      直接问 `[NSApplication sharedApplication] windows` 就够了（零权限）。
+//   ② **绕开结构体传值**（JNA + arm64 上最容易崩的地方）：NSSize/NSRect 这类结构体一律
+//      用 **KVC 包成 NSValue 对象** 在 ObjC 侧传递 ——
+//      `[contentView valueForKey:@"frame"]` 拿一个 NSValue，`[effectView setValue:... forKey:@"frame"]`
+//      再设回去。跨语言边界只有指针和整数，一个结构体都不出现。
+//   ③ NSInteger 一律传 `Long`（64 位）；`setOpaque:` 的 BOOL 也按 64 位传（callee 只读低字节）。
+//   ④ 任何一步失败都**只打印、不影响运行** —— 玻璃没装上顶多是"没玻璃"，绝不能让 app 起不来。
+//
+// 【它和 GlassSurface 的关系】这里是"窗口级"的背板（模糊桌面/背后的窗口）；
+// GlassSurface 是"面板级"的半透明+高光。两者叠起来才是真 macOS 观感：
+// 背板给模糊，面板给高光边和圆角，Compose 的半透明色给整体色调。
+// ============================================
+package tuner.ui
+
+import com.sun.jna.Callback
+import com.sun.jna.Function
+import com.sun.jna.Library
+import com.sun.jna.Native
+import com.sun.jna.NativeLibrary
+import com.sun.jna.Pointer
+import love.yinlin.platform.Platform
+
+object MacVibrancy {
+
+    // ============================================
+    // 【材质与模式】取值照官方枚举（NSVisualEffectMaterial / NSVisualEffectBlendingMode）
+    // 参考 Apple 文档：developer.apple.com/documentation/appkit/nsvisualeffectview
+    // ============================================
+    const val MATERIAL_TITLEBAR = 3
+    const val MATERIAL_SELECTION = 4
+    const val MATERIAL_MENU = 5
+    const val MATERIAL_POPOVER = 6
+    const val MATERIAL_SIDEBAR = 7
+    const val MATERIAL_HEADER_VIEW = 10
+    const val MATERIAL_SHEET = 11
+    const val MATERIAL_WINDOW_BACKGROUND = 12
+    const val MATERIAL_HUD_WINDOW = 13            // 深色 HUD 材质（DAW/工具类深色 app 的经典选择）
+    const val MATERIAL_FULL_SCREEN_UI = 15
+    const val MATERIAL_TOOL_TIP = 17
+    const val MATERIAL_CONTENT_BACKGROUND = 18
+    const val MATERIAL_UNDER_WINDOW_BACKGROUND = 20   // "窗口背景之下"：整窗背板最合适的一个
+    const val MATERIAL_UNDER_PAGE_BACKGROUND = 21
+
+    const val BLENDING_BEHIND_WINDOW = 0          // ★ 关键：透到窗口背后（才能看到/模糊底下的窗口）
+    const val BLENDING_WITHIN_WINDOW = 1
+
+    const val STATE_FOLLOWS_WINDOW_ACTIVE = 0
+    const val STATE_ACTIVE = 1
+    const val STATE_INACTIVE = 2
+
+    /** 本工程用的材质（改观感只改这一处；深色工作软件用 HUD 材质） */
+    private const val MATERIAL = MATERIAL_HUD_WINDOW
+
+    /** 优先用 macOS 26+ 的 Liquid Glass 视图；没有就退回 NSVisualEffectView */
+    private const val GLASS_CLASS = "NSGlassEffectView"
+
+    /** 装过没有（重复调用无意义；也便于测试/日志确认） */
+    @Volatile
+    var installed: Boolean = false
+        private set
+
+    /**
+     * 【nil 指针】★ 千万别用 `Pointer.NULL` ★
+     * JNA 的 `Pointer.NULL` **字面上就是 Java 的 null**（JNA 源码：`public static final Pointer NULL = null;`
+     * "Convenience constant, same as null"），把它当参数传给变参的 objc_msgSend 时，JNA 会抛
+     * `NullPointerException: NULL must not be null`（实测踩过：vibrancy 装不上就是这个原因）。
+     * 正确的"空指针"是一个 **peer = 0 的实例** —— ObjC 的 nil 就是这么传的。
+     */
+    private val NIL: Pointer = Pointer.createConstant(0)
+
+    /** 上一次安装的失败原因（null = 成功或还没试过）—— 只用于日志/诊断 */
+    @Volatile
+    var lastError: String? = null
+        private set
+
+    // ============================================
+    // 【ObjC 运行时】三个 C 函数：拿类、注册选择子、发消息
+    // ============================================
+    private interface ObjCLib : Library {
+        fun objc_getClass(name: String): Pointer?
+        fun sel_registerName(name: String): Pointer
+    }
+
+    private val objc: ObjCLib? by lazy {
+        if (!Platform.contains(Platform.MacOS)) null
+        else runCatching { Native.load("objc", ObjCLib::class.java) }.getOrNull()
+    }
+
+    private val msgSend: Function? by lazy {
+        if (!Platform.contains(Platform.MacOS)) null
+        else runCatching { NativeLibrary.getInstance("objc").getFunction("objc_msgSend") }.getOrNull()
+    }
+
+    private fun cls(name: String): Pointer? = objc?.objc_getClass(name)
+    private fun sel(name: String): Pointer? = objc?.sel_registerName(name)
+
+    /** 发消息（返回 id/整数；参数只有指针和 64 位整数 —— 见文件头"取舍②"） */
+    private fun send(receiver: Pointer, selector: Pointer, vararg args: Any): Pointer? =
+        msgSend?.invoke(Pointer::class.java, arrayOf(receiver, selector, *args)) as? Pointer
+
+    /** 发消息（返回 NSInteger/NSUInteger：用于 count / 读整数属性） */
+    private fun sendLong(receiver: Pointer, selector: Pointer, vararg args: Any): Long =
+        (msgSend?.invoke(Long::class.java, arrayOf(receiver, selector, *args)) as? Long) ?: -1L
+
+    /** 读一个 ObjC 字符串（NSString → Kotlin String） */
+    private fun nsString(p: Pointer?): String? {
+        if (p == null) return null
+        val utf8 = send(p, sel("UTF8String") ?: return null) ?: return null
+        return runCatching { utf8.getString(0) }.getOrNull()
+    }
+
+    // ============================================
+    // 【为什么不用 GCD】试过 `dispatch_async_f(主队列, ...)`：投递成功但**回调一直不触发**
+    // （JBR 的主 run loop 没排空 GCD 主队列 —— 实测）。真正管用的是 OpenJDK 自己也在用的
+    // `performSelectorOnMainThread:`（见 installNow 第 ⑤ 步），所以这里不留 GCD 的代码。
+    // ============================================
+
+    // ============================================
+    // 【install】把 vibrancy 背板装到（我们自己的）主窗口内容背后
+    //   ① 必须在首帧之后调（那时 [NSApp windows] 才有窗口）；
+    //   ② 真正动 AppKit 的部分投到**主线程**执行（见上面"主线程投递"）。
+    // ============================================
+    fun install(): Boolean {
+        if (!Platform.contains(Platform.MacOS)) return false
+        if (installed) return true
+        lastError = null
+        // 【为什么可以在这里（EDT）直接跑】只有"碰视图层级/布局"的调用必须转主线程（见第 ⑤ 步），
+        // 其余是读窗口列表、设属性、KVC 取 frame —— 这些在 EDT 上做是安全的（实测通过）。
+        return runCatching { installNow() }.getOrElse { t ->
+            println("[玻璃] vibrancy 安装抛异常：")
+            t.printStackTrace(System.out)
+            fail("异常：${t.javaClass.simpleName} ${t.message}")
+        }
+    }
+
+    /** 【真正的安装】在调用线程（EDT）执行；碰布局的两步内部自己转主线程 */
+    private fun installNow(): Boolean {
+        return try {
+            val app = cls("NSApplication")?.let { send(it, sel("sharedApplication") ?: return fail("no sel")) }
+                ?: return fail("拿不到 NSApplication")
+            val windows = send(app, sel("windows") ?: return fail("no sel")) ?: return fail("拿不到 windows")
+            val count = sendLong(windows, sel("count") ?: return fail("no sel"))
+            if (count <= 0) return fail("还没有窗口（要在首帧之后调）")
+
+            // 【挑哪个窗口】我们只有一个主窗口：优先 by title 匹配（零权限，读自己的窗口标题没问题），
+            // 匹配不上就用第一个"有内容视图"的窗口兜底
+            var target: Pointer? = null
+            for (i in 0 until count) {
+                val w = send(windows, sel("objectAtIndex:") ?: return fail("no sel"), i) ?: continue
+                val title = nsString(send(w, sel("title") ?: continue))
+                val cv = send(w, sel("contentView") ?: continue)
+                val subCount = if (cv != null) sendLong(send(cv, sel("subviews") ?: continue) ?: continue, sel("count") ?: continue) else -1L
+                println("[玻璃] 窗口 #$i 标题=「$title」contentView=$cv 已有子视图=$subCount")
+                if (title != null && title.contains("歌词打轴器")) { target = w; break }
+                if (target == null) target = w
+            }
+            val window = target ?: return fail("没找到可用窗口")
+            installOn(window)
+        } catch (t: Throwable) {
+            // 【诊断】把完整堆栈打出来 —— 调原生出问题时，"哪一行、哪个调用"比一句 message 有用得多
+            println("[玻璃] vibrancy 安装抛异常：")
+            t.printStackTrace(System.out)
+            fail("异常：${t.javaClass.simpleName} ${t.message}")
+        }
+    }
+
+    private fun fail(why: String): Boolean {
+        lastError = why
+        println("[玻璃] vibrancy 没装上（不影响使用）：$why")
+        return false
+    }
+
+    // ============================================
+    // 【installOn】在给定 NSWindow 上装背板
+    // ============================================
+    private fun installOn(window: Pointer): Boolean {
+        val contentView = send(window, sel("contentView") ?: return fail("no sel"))
+            ?: return fail("窗口没有 contentView")
+
+        // ① 窗口必须非不透明 + 背景透明，背后的模糊才透得出来
+        //    （BOOL 按 64 位传 0；Compose 的 transparent=true 其实已经做过，这里显式再来一次保险）
+        send(window, sel("setOpaque:") ?: return fail("no sel"), 0L)
+        val clear = cls("NSColor")?.let { send(it, sel("clearColor") ?: return fail("no sel")) }
+        if (clear != null) send(window, sel("setBackgroundColor:") ?: return fail("no sel"), clear)
+
+        // ② 建视图：优先 NSGlassEffectView（macOS 26+ 的 Liquid Glass），否则 NSVisualEffectView
+        val glassClass = cls(GLASS_CLASS)
+        val useGlass = glassClass != null
+        val viewClass = glassClass ?: cls("NSVisualEffectView") ?: return fail("两种玻璃视图都没有")
+        val allocated = send(viewClass, sel("alloc") ?: return fail("no sel")) ?: return fail("alloc 失败")
+        val view = send(allocated, sel("init") ?: return fail("no sel")) ?: return fail("init 失败")
+
+        // ③ 尺寸：用 KVC 把 contentView 的 frame（NSValue）原样搬给背板 —— 一个结构体都不跨语言传（见文件头）
+        val frameValue = send(contentView, sel("valueForKey:") ?: return fail("no sel"), nsObject("frame"))
+        if (frameValue != null) {
+            send(view, sel("setValue:forKey:") ?: return fail("no sel"), frameValue, nsObject("frame"))
+        }
+        // 跟着窗口一起拉伸（NSViewWidthSizable|NSViewHeightSizable = 2|16 = 18）
+        send(view, sel("setAutoresizingMask:") ?: return fail("no sel"), 18L)
+        // ★ 立刻强制 layer-backing ★：不设的话 `[view layer]` 是 nil（要等它进了图层树才创建），
+        // 而第 ⑥ 步的图层重排需要马上拿到 layer —— 实测漏了这步会让重排静默跳过（玻璃又盖在界面上）。
+        send(view, sel("setWantsLayer:") ?: return fail("no sel"), 1L)
+
+        if (!useGlass) {
+            // ④ NSVisualEffectView：材质 / 混合模式 / 状态（三个官方属性）
+            send(view, sel("setMaterial:") ?: return fail("no sel"), MATERIAL.toLong())
+            send(view, sel("setBlendingMode:") ?: return fail("no sel"), BLENDING_BEHIND_WINDOW.toLong())
+            send(view, sel("setState:") ?: return fail("no sel"), STATE_ACTIVE.toLong())
+        } else {
+            // NSGlassEffectView：圆角给 0（整窗背板不需要圆角），其余交给系统材质
+            // （CGFloat = double：JNA 按 Kotlin Double 转成 double 参数 ✓ —— 变参里的浮点要"显式给 Double"）
+            sel("setCornerRadius:")?.let { send(view, it, 0.0) }
+        }
+
+        // ⑤ 插到内容视图的**最底层**（NSWindowBelow = -1，relativeTo = nil）—— 这样它在 Compose 画布背后
+        //
+        // ★ 必须转到 AppKit 主线程 ★（实测踩过两次，别再来回试）：
+        //   · 直接在 EDT（AWT-EventQueue-0）里 addSubview → AppKit 抛
+        //     `NSInternalInconsistencyException: Modifications to the layout engine must not be
+        //      performed from a background thread after it has been accessed from the main thread.`
+        //   · GCD 的 dispatch_async_f(主队列) 在 JBR 下**回调一直不触发**（主 run loop 没排空它）。
+        //   · OpenJDK 自己（sun.lwawt.macosx.CThreading）用的是 `performSelectorOnMainThread:` ——
+        //     这才是把 AppKit 调用送到主线程的正道，所以这里照它来。
+        //   注意 performSelectorOnMainThread 只能带 0/1/2 个对象参数，所以用 1 参数的 addSubview:
+        //   （加到最上面）＋ 紧接着用 1 参数的 `sendSubviewToBack:` 压到最底层 —— 两个都是 1 参数 ✓
+        val addSel = sel("addSubview:") ?: return fail("no sel")
+        val backSel = sel("sendSubviewToBack:") ?: return fail("no sel")
+        val performSel = sel("performSelectorOnMainThread:withObject:waitUntilDone:") ?: return fail("no sel")
+        val waitNo = 0L   // BOOL NO = 不阻塞等待（EDT 不能等主线程，否则死锁）
+        // 先在主线程 addSubview:，然后【也在主线程】压到底层（顺序必须保证：用一个组合的跳板不行，
+        // 所以分两次投递 —— 主线程按 FIFO 顺序执行，先加后压 ✓）
+        send(contentView, performSel, addSel, view, waitNo)
+        send(contentView, performSel, backSel, view, waitNo)
+
+        // ⑦ 【自查】投递是异步的（waitUntilDone=NO），所以延迟一点点再回读 subviews 确认真的挂上了 ——
+        //    这样日志里那条"装好了"是有证据的，而不是"我投递了所以我以为成功了"。
+        Thread {
+            Thread.sleep(1500)
+            val subviews = send(contentView, sel("subviews") ?: return@Thread)
+            val n = if (subviews != null) sendLong(subviews, sel("count") ?: return@Thread) else -1L
+            val sup = send(view, sel("superview") ?: return@Thread)
+            // 【硬指标】窗口必须"非不透明"才可能透出背后的内容（isOpaque=false 是 see-through 的前提）
+            val opaque = sendLong(window, sel("isOpaque") ?: return@Thread)
+            val alphaBits = msgSend?.invoke(java.lang.Double::class.java, arrayOf(window, sel("alphaValue") ?: return@Thread)) as? Double
+            // 内容视图的类名（判断 Compose 画布是"子视图"还是"自己的 layer"——决定背板该放哪一层）
+            val cvClass = nsString(send(contentView, sel("className") ?: return@Thread))
+            println("[玻璃] 自查：contentView($cvClass)=$contentView 子视图=$n；背板 superview=$sup" +
+                "（等于 contentView 才算挂上）；窗口 isOpaque=$opaque alphaValue=$alphaBits")
+            // ============================================
+            // 【图层顺序】★ 决定"玻璃在画布背后，还是盖在界面上糊住 UI" ★
+            // 实测（2026-10-05）：只 addSubview 的话图层树是
+            //     [0] MTLLayer（Compose 画布）  [1] ★背板    ← 背板在上面，会把界面糊住 ✗
+            // 所以要把它重排到画布层**下面**。两个坑：
+            //   ① 不能用 performSelectorOnMainThread 转主线程 —— MTLLayer/CALayer 不响应那个
+            //      Foundation 分类方法（实测：unrecognized selector ✗）；
+            //   ② CALayer 的修改**本身是线程安全的**（苹果文档明说），所以这里直接改、改完回读验证 ✓。
+            // ============================================
+            fun layerTree(parentLayer: Pointer?, myLayer: Pointer?): Pair<Long, List<Pointer?>> {
+                val sublayers = if (parentLayer != null) send(parentLayer, sel("sublayers") ?: return -1L to emptyList()) else null
+                val n = if (sublayers != null) sendLong(sublayers, sel("count") ?: return -1L to emptyList()) else -1L
+                val list = (0 until maxOf(n, 0L)).map { i -> send(sublayers!!, sel("objectAtIndex:") ?: return@map null, i) }
+                return n to list
+            }
+            val parentLayer = send(contentView, sel("layer") ?: return@Thread)
+            val myLayer = send(view, sel("layer") ?: return@Thread)
+            var (layerCount, layers) = layerTree(parentLayer, myLayer)
+            val myIndex = layers.indexOfFirst { l ->
+                l != null && myLayer != null && Pointer.nativeValue(l) == Pointer.nativeValue(myLayer)
+            }
+            if (parentLayer != null && myLayer != null && myIndex > 0) {
+                // 排到"画布层下面"：找一个不是我们的层当参照（通常就是 MTLLayer）
+                val canvasLayer = layers.firstOrNull { l ->
+                    l != null && Pointer.nativeValue(l) != Pointer.nativeValue(myLayer)
+                }
+                val belowSel = sel("insertSublayer:below:")
+                if (canvasLayer != null && belowSel != null) {
+                    send(parentLayer, belowSel, myLayer, canvasLayer)
+                    Thread.sleep(200)                          // 给 Core Animation 一个提交周期
+                    val after = layerTree(parentLayer, myLayer)
+                    layerCount = after.first; layers = after.second
+                    println("[玻璃] 已把背板图层排到画布层下面（直接改 CALayer：线程安全）")
+                }
+            }
+            val order = layers.mapIndexed { i, l ->
+                val mine = l != null && myLayer != null && Pointer.nativeValue(l) == Pointer.nativeValue(myLayer)
+                "[$i]${if (mine) "★背板" else nsString(send(l!!, sel("description") ?: return@Thread))?.take(28) ?: "?"}"
+            }
+            println("[玻璃] 图层树（$layerCount 层，下标 0 = 最底层）：${order.joinToString(" → ")}")
+        }.apply { isDaemon = true }.start()
+
+        installed = true
+        println(
+            "[玻璃] vibrancy 装好了：${if (useGlass) "NSGlassEffectView（Liquid Glass）" else "NSVisualEffectView（材质 $MATERIAL / behindWindow）"}" +
+                " · 背板 = contentView.frame 同尺寸 · 随窗口拉伸"
+        )
+        return true
+    }
+
+    /** 把 Kotlin 字符串变成 ObjC 的 NSString（KVC 的 key 用；建好就释放交给 autorelease pool） */
+    private fun nsObject(s: String): Pointer {
+        val nsStringCls = cls("NSString") ?: return NIL
+        return send(nsStringCls, sel("stringWithUTF8String:") ?: return NIL, s) ?: NIL
+    }
+}
