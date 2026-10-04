@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 // 字号统一走 Font 表（见 Typography.kt），这里不再直接用 .sp
 import love.yinlin.compose.ui.text.Input
 import love.yinlin.compose.ui.text.InputState
+import love.yinlin.compose.ui.input.CheckBox
 import love.yinlin.compose.ui.text.Text
 import love.yinlin.compose.ui.input.PrimaryButton
 import tuner.app.Shortcuts
@@ -188,6 +189,14 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
                 onClick = onSaveRachel
             )
         }
+
+        // 【自动保存】默认关（用户 2026-10-05："可以设计，但是默认关闭"）：
+        // 开了之后"最后一次编辑 2 秒没再动"就自动 ⌘S；没导出过时仍然靠关闭提示兜底
+        CheckBox(
+            checked = state.autoSave,
+            onChecked = { state.setAutoSave(it) },
+            text = "自动保存（编辑 2 秒后自动 ⌘S）",
+        )
 
         // 【逐字状态行】每个字一个 chip：未打轴灰 / 已打轴蓝 / 选中橙
         // FlowRow = 自动换行的行（字多时往下一行排）

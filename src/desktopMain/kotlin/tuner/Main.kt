@@ -26,6 +26,11 @@ import androidx.compose.runtime.withFrameNanos
 // 借 Rachel 的应用基类：★核心★ 你的应用类必须继承它（框架"反过来调用你"）
 import love.yinlin.compose.PlatformApplication
 
+// 借 Rachel 的窗口控制器与默认标题栏：**样式仍是框架默认栏**（用户要求 master 与 ylcs 统一），
+// 覆写 TopBar 只是为了把"关闭"包一层未保存提示 —— 视觉上一个像素都没改
+import love.yinlin.compose.DefaultTopBar
+import love.yinlin.compose.WindowController
+
 // 借平台判断：macOS 的 Dock 图标要单独设一次，所以得知道自己在哪个平台
 // （框架给的 platform 值，内部按 os.name 判定，不是自己再解析一遍系统信息）
 import love.yinlin.platform.Platform
@@ -179,11 +184,29 @@ class TunerApplication : PlatformApplication<TunerApplication>(mApp, PlatformCon
         }.onFailure { println("[启动] Dock 图标设置失败（不影响使用）：${it.message}") }
     }
 
+    // ============================================
+    // 【状态放在应用级】整个工程唯一的一份 TunerState：放这里（应用级单例），
+    // 让"关闭提示"（TopBar 的关闭动作）与"界面"（Content）都能拿到它 ——
+    // 原来它建在 TunerScreen 的 remember 里，TopBar 那边根本够不着，关闭提示就没法拦。
+    // ============================================
+    val state = tuner.app.TunerState()
+
     // 【界面插槽】框架画界面时会调用这个函数 —— 你唯一需要"填空"的地方
     // 真正的界面在 TunerScreen() 里（ui/TunerScreen.kt），这里只负责"接上去"
     @Composable
     override fun Content() {   // 框架画界面时调这里——你唯一要"填空"的地方
-        tuner.ui.TunerScreen()   // 真正的界面（ui/TunerScreen.kt）
+        tuner.ui.TunerScreen(state)   // 真正的界面（ui/TunerScreen.kt）；状态注入（应用级那一份）
+    }
+
+    // ============================================
+    // 【关闭前的保存提示】用户 2026-10-05："最重要的应该是关闭软件要有保存提示。"
+    // 框架的关闭只有一条路（标题栏关闭按钮 → onExit = destroyPoolBefore + exitApplication），
+    // 所以在这里把 onExit 包一层：有未保存的改动就先问（保存并退出 / 不保存退出 / 取消）。
+    // ★ 样式与行为都还是框架默认栏（DefaultTopBar 原样），一个像素都没改。
+    // ============================================
+    @Composable
+    override fun TopBar(controller: WindowController, onExit: () -> Unit) {
+        DefaultTopBar(controller, onExit = { tuner.ui.CloseGuard.confirmBeforeExit(state, onExit) })
     }
 }
 

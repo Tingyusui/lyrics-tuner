@@ -68,6 +68,10 @@ data class TunerFileDto(
     val settings: TunerSettingsDto = TunerSettingsDto(),
     val songId: String? = null,             // 媒体 id（MOD 目录名 / 归档 media id）
     val songName: String? = null,           // 歌名（来自 MOD 的 config，便于人看）
+    // 【歌词原文】带换行的整段文本（歌词框里的原样）。存它有两个用处：
+    //   ① 重开时逐字还原歌词框（lyricChars 是解析结果，丢原文会丢掉换行/标点结构）；
+    //   ② 导出 rhyme 槽位时按它分行（生态的谱面是"行"结构，我们的字帧是扁平的 —— 分行全靠原文）。
+    val lyricsText: String? = null,
 )
 
 // ============================================
@@ -103,6 +107,7 @@ object TunerFile {
         settings: TunerSettingsDto = TunerSettingsDto(),
         songId: String? = null,
         songName: String? = null,
+        lyricsText: String? = null,
     ): TunerFileDto = TunerFileDto(
         sampleRate = project.sampleRate,
         totalFrames = project.totalFrames,
@@ -113,6 +118,7 @@ object TunerFile {
         settings = settings,
         songId = songId,
         songName = songName,
+        lyricsText = lyricsText,
     )
 
     // ---------- DTO → JSON 文本 ----------
@@ -150,6 +156,7 @@ object TunerFile {
                     put("noteSlots", l.noteSlots)
                 }
             }
+            dto.lyricsText?.let { put("lyricsText", it) }
         }
         return json.encodeToString(JsonElement.serializer(), root)
     }
@@ -178,6 +185,7 @@ object TunerFile {
             settings = TunerSettingsDto(settingsObj.int("octave", 4), settingsObj.float("displayThreshold", 0.8f)),
             songId = root.str("songId"),
             songName = root.str("songName"),
+            lyricsText = root.str("lyricsText"),
         )
     }
 

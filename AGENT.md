@@ -96,7 +96,22 @@
   · 写入是读取的**严格逆过程**（填充字节写 0，可复现），有回写往返测试守着：
     真实 `base.rachel`（64MB）读出来再写一遍、读回去逐槽位字节必须一致；
   · 状态层三个字段：`currentArchive`（保存目标）/`archiveDirty`（界面 ● ）/`mediaSourceDir`+`mediaFiles`（媒体来源）；
-    **打开音频与打开 MOD 都必须记媒体来源** —— 否则导出的 `.rachel` 缺音频槽位、以后打不开（实测踩过）。
+    **打开音频与打开 MOD 都必须记媒体来源** —— 否则导出的 `.rachel` 缺音频槽位、以后打不开（实测踩过）；
+  · ★ **BASE 五项必须齐全 + rhyme 必打**（用户 2026-10-05："base 五项当然要齐全，此外动态歌词
+    （也叫音游配置）也当然要打包进去"）：缺的 BASE 槽位**生成占位**（config=官方 MusicInfo 形状、
+    lyrics=LRC、record=方形 512 封面、background=9:16 的 720×1280，见 `lyrics/PlaceholderArt.kt`）；
+    **rhyme = 我们的打轴结果按生态格式写出**（`lyrics/RhymeLyricsWriter.kt`，与官方
+    `RhymeLyricsParser.scaleToJianpu` 互逆：简谱 1..7→scale、高八度点→+7、低八度点→+14、
+    一字多音→Slur 数组；没填简谱/休止不写 scale；没打轴的行不进谱面）。
+    rhyme 分行全靠**歌词原文**（`lyricsText` 存在 tuner 槽位里）逐行 parseLyrics 分组；
+    有"逐行槽数之和 == 字帧槽总数"的分组自检（不一致就改按时间间隙分行，防丢音 —— 实测踩过：
+    行内游标没推进导致 379 个音写出 377 个）；
+  · ★ **关软件前必须有保存提示**（用户："最重要的应该是关闭软件要有保存提示"）：
+    框架的关闭只有一条路（标题栏关闭按钮 → onExit），在 `TopBar` 覆写里把 onExit 包一层
+    `ui/CloseGuard.kt`（样式仍用框架默认栏 DefaultTopBar，一个像素没改）；
+    Swing 对话框在 EDT 上直接弹（TopBar 点击就在 EDT）；判定是纯函数（`CloseGuard.plan`，可单测）；
+  · **自动保存默认关**（用户："可以设计，但是默认关闭"）：`TunerState.autoSave` 默认 false，
+    开了之后"最后一次编辑 2 秒没再动"自动 ⌘S（去抖，重写 120MB 归档不能每次编辑都来）。
 - **加载 MOD（ModLoader + openMod）**：工作目录形态的 `.rachelres` 只是槽位名、内容是
   原始字节（不是加密容器、不是 ZIP，不要去解 v5 二进制 —— 那是 `.rachel` 归档的形态）。
   槽位：config=MusicInfo JSON、accompaniment=伴奏音频、lyrics=LRC 行时间、
@@ -248,7 +263,7 @@ src/desktopMain/kotlin/tuner/
 2. **加测试**：对应测试文件（见 README 目录结构），复用 `TestAudio`（全曲只解码一次）；
    UI 验收用 `ImageComposeScene` 离屏渲染（UiRenderTest 模式），别用截屏工具。
 3. **冒烟清单 +1 行**（2.5 铁律），改动记录表 +1 行（日期/轮次/改了什么/新增冒烟项）。
-4. **跑全量**：`./run.sh desktopTest`（约 26 秒~2 分钟，214 用例）。全绿才算完。
+4. **跑全量**：`./run.sh desktopTest`（约 26 秒~2 分钟，223 用例）。全绿才算完。
    ⚠️ **测试素材不在仓库里**：`四万秋中古汉语-f.flac` 是大文件，已从 git 索引移除。
    新机器上先把它放到工程目录 / 上一级目录 / `~/音乐`（查找逻辑见 `Constants.DEFAULT_AUDIO`），
    否则需要音频的那批用例会**齐刷刷**报 `找不到测试素材：…`（`TestAudio` 的"早失败"，不是代码坏了）。
@@ -336,4 +351,4 @@ src/desktopMain/kotlin/tuner/
 - **TunerState 是外观**：1159 行 → 1000 出头，钢琴轨状态机已拆 `PianoBaker`（内部协作者，
   `host` 引用 + internal 小接口）。对外 API（`state.pianoState` 等）是稳定转发，测试零改动。
 - **UI 只读不写**：状态全在 state；UI 文件之间不共享数据。加新轨道 = 新 @Composable 文件 + 在 TunerScreen 加 weight。
-- **测试是资产**：214 用例覆盖每条用户规则；改行为先看有没有测试钉着，改了行为必须改对应测试。
+- **测试是资产**：223 用例覆盖每条用户规则；改行为先看有没有测试钉着，改了行为必须改对应测试。

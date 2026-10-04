@@ -21,6 +21,16 @@
 // ============================================
 package tuner.lyrics
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import tuner.model.TunerProject
 import tuner.model.TunerFile
 import tuner.model.TunerFileDto
 import java.io.File
@@ -38,6 +48,8 @@ class RachelProject(
 )
 
 object RachelPackager {
+
+    private val json = Json { prettyPrint = true }   // 生成的 config/LRC 人可读（ylcs 那边解析也不在乎）
 
     // 【协议对齐（2026-10-05 拿到官方 mod.md 后收紧）】官方的 `ModFactory.Merge`
     //   "只收集扩展名为 rachelres 且 **type 已知**、位于 filters 中的文件" —— 所以这里也只收
@@ -67,13 +79,99 @@ object RachelPackager {
     )
 
     // ============================================
-    // 【packFromDir】把 MOD 工作目录（只读来源）+ 我们的工程数据，导出成一个 .rachel
+    // 【BASE 五项必须齐全】用户 2026-10-05："要符合人家规定啊，base 五项当然要齐全，
+    // 此外动态歌词（也叫音游配置）也当然要打包进去。"
+    // 生态的 ModManager 认定"可用源目录至少具有 config、audio、record、background、lyrics"，
+    // 所以缺哪项就**生成**哪项（占位内容也符合官方的内容约定），绝不导出一个残缺文件。
+    // ============================================
+    private val BASE_TYPES = listOf("config", "audio", "record", "background", "lyrics")
+
+    /** 生成缺的 BASE 槽位 + rhyme（我们的谱面）；返回 (补全后的槽位表, 从 config 里读到的信息) */
+    private fun completeSlots(
+        slots: LinkedHashMap<String, ByteArray>,
+        id: String,
+        songName: String?,
+        project: TunerProject,
+        lyricsText: String?,
+    ): Pair<Map<String, String>, List<Pair<Long, Long>>> {
+        // ① 先从（可能存在的）config 里读官方信息：媒体 ID 应从 config 内容读（官方明说），chorus 也在里面
+        var configId: String? = null
+        var chorus: List<Pair<Long, Long>> = emptyList()
+        slots[RachelSlots.CONFIG]?.let { bytes ->
+            runCatching {
+                val root = Json.parseToJsonElement(bytes.toString(Charsets.UTF_8)) as? JsonObject ?: return@let
+                fun str(k: String) = (root[k] as? JsonPrimitive)?.content
+                configId = str("id")
+                chorus = (root["chorus"] as? JsonArray)?.mapNotNull { e ->
+                    (e as? JsonObject)?.let { o ->
+                        val st = (o["start"] as? JsonPrimitive)?.content?.toLongOrNull()
+                        val en = (o["end"] as? JsonPrimitive)?.content?.toLongOrNull()
+                        if (st != null && en != null) st to en else null
+                    }
+                } ?: emptyList()
+            }
+        }
+        val effectiveId = configId?.takeIf { it.isNotEmpty() } ?: id
+
+        // ② config：没有就生成一份官方 MusicInfo 形状的（字段全给，空串也行）
+        if (RachelSlots.CONFIG !in slots) {
+            val info = buildJsonObject {
+                put("version", "1.0")
+                put("author", "lyrics-tuner")
+                put("id", effectiveId)
+                put("name", songName ?: effectiveId)
+                put("singer", "")
+                put("lyricist", "")
+                put("composer", "")
+                put("album", "")
+                putJsonArray("chorus") { for ((a, b) in chorus) addJsonObject { put("start", a); put("end", b) } }
+            }
+            slots[RachelSlots.CONFIG] = json.encodeToString(JsonElement.serializer(), info).toByteArray(Charsets.UTF_8)
+        }
+        // ③ lyrics：没有就生成 LRC（官方内容约定 = "LRC 逐行歌词文本"）：
+        //   标签行 + 已打轴的逐字时间（一个字一行也是合法 LRC，且对打轴结果最有用）
+        if (RachelSlots.LYRICS !in slots) {
+            val lrc = buildString {
+                appendLine("[ti:${songName ?: effectiveId}]")
+                appendLine("[ar:lyrics-tuner]")
+                for ((i, c) in project.chars.withIndex()) {
+                    if (!c.isPlaced) continue
+                    val totalMs = c.startFrame * 1000 / project.sampleRate
+                    val mm = totalMs / 60000
+                    val ss = (totalMs % 60000) / 1000
+                    val cs = (totalMs % 1000) / 10
+                    appendLine("[%02d:%02d.%02d]%s".format(mm, ss, cs, project.lyricTextAt(i)))
+                }
+            }
+            slots[RachelSlots.LYRICS] = lrc.toByteArray(Charsets.UTF_8)
+        }
+        // ④ record（官方内容约定 = "方形封面图片"）：没有就生成一张占位封面
+        if (RachelSlots.RECORD !in slots) {
+            slots[RachelSlots.RECORD] = PlaceholderArt.squareCover(songName ?: effectiveId)
+        }
+        // ⑤ background（官方内容约定 = "9:16 背景图片"）：没有就生成一张占位
+        if (RachelSlots.BACKGROUND !in slots) {
+            slots[RachelSlots.BACKGROUND] = PlaceholderArt.background9x16()
+        }
+        // ⑥ rhyme（官方内容约定 = "动态歌词/琴韵数据"，就是音游配置）：没有就把**我们的谱面**写进去
+        //   （我们的打轴结果本来就是逐字时间+简谱+滑音 —— 按生态格式写出来，游戏端能直接用）
+        if (RachelSlots.RHYME !in slots) {
+            val durationMs = project.totalFrames * 1000 / project.sampleRate
+            slots[RachelSlots.RHYME] = RhymeLyricsWriter.serialize(
+                project, lyricsText, durationMs, chorus, effectiveId,
+            ).toByteArray(Charsets.UTF_8)
+        }
+        return (mapOf("id" to effectiveId) to chorus)
+    }
+
     // 媒体字节直接从磁盘上的 `.rachelres` / `base.rachel` 取（不经过内存里的整份副本）。
     // ============================================
     fun packFromDir(
         modDir: File,
         mediaId: String,
         tunerDto: TunerFileDto,
+        tunerProject: TunerProject,       // 工程（生成 lyrics/rhyme 占位、按行分组都要它）
+        lyricsText: String?,              // 歌词原文（rhyme 分行全靠它）
         out: File,
     ): File {
         val id = sanitizeMediaId(mediaId)
@@ -96,9 +194,13 @@ object RachelPackager {
                 }
             }
         }
-        // ③ 我们的工程数据
-        slots[RachelSlots.TUNER] = TunerFile.encode(tunerDto).toByteArray(Charsets.UTF_8)
-        RachelArchive.write(out, listOf(RachelMedia(id, slots)), info)
+        // ③ BASE 五项必须齐全 + rhyme（音游配置）必须打包进去（用户 2026-10-05 的要求）
+        //    缺的生成占位（符合官方内容约定）；音频缺失在调用方（TunerState）已经拦住
+        val (configInfo, chorusFromConfig) = completeSlots(slots, id, tunerDto.songName, tunerProject, lyricsText)
+        // ④ 我们的工程数据（权威：字帧/简谱/八度点/关键帧/调性/歌词原文/设置）
+        val tunerWithText = tunerDto.copy(lyricsText = lyricsText, songId = configInfo["id"])
+        slots[RachelSlots.TUNER] = TunerFile.encode(tunerWithText).toByteArray(Charsets.UTF_8)
+        RachelArchive.write(out, listOf(RachelMedia(configInfo["id"] ?: id, slots)), info)
         return out
     }
 
@@ -111,6 +213,8 @@ object RachelPackager {
         info: String,
         mediaFiles: Map<String, File>,
         tunerDto: TunerFileDto,
+        tunerProject: TunerProject,       // 工程（生成 lyrics/rhyme 占位、按行分组都要它）
+        lyricsText: String?,              // 歌词原文（rhyme 分行全靠它）
         out: File,
     ): File {
         val id = sanitizeMediaId(mediaId)      // 官方约束：ID 只含字母/数字（跨平台路径最安全）
@@ -124,8 +228,11 @@ object RachelPackager {
             if (slot in slots || slot !in KNOWN_TYPES || slot in NOT_PACKED) continue
             if (f.isFile) slots[slot] = f.readBytes()
         }
-        slots[RachelSlots.TUNER] = TunerFile.encode(tunerDto).toByteArray(Charsets.UTF_8)
-        RachelArchive.write(out, listOf(RachelMedia(id, slots)), info)
+        // BASE 五项必须齐全 + rhyme（音游配置）必须打包进去（用户 2026-10-05 的要求）
+        val (configInfo, chorusFromConfig) = completeSlots(slots, id, tunerDto.songName, tunerProject, lyricsText)
+        val tunerWithText = tunerDto.copy(lyricsText = lyricsText, songId = configInfo["id"])
+        slots[RachelSlots.TUNER] = TunerFile.encode(tunerWithText).toByteArray(Charsets.UTF_8)
+        RachelArchive.write(out, listOf(RachelMedia(configInfo["id"] ?: id, slots)), info)
         return out
     }
 

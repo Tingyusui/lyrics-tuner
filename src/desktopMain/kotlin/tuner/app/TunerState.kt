@@ -126,6 +126,37 @@ class TunerState {
     // ============================================
     var currentArchive by mutableStateOf<File?>(null)   // 当前 .rachel（保存目标）
         private set
+
+    // ============================================
+    // 【自动保存】用户 2026-10-05："暂时不要自动保存，或者你可以设计，但是默认关闭。"
+    // → 做了，但**默认关**：开了之后"最后一次编辑 2 秒没再动"就自动 ⌘S 一次
+    //（只在已经有工程文件时才有意义；没导出过时仍然靠关闭提示兜底）。
+    // 为什么去抖：打轴时一秒能改十几次，每次都重写 120MB 的归档太浪费。
+    // ============================================
+    var autoSave by mutableStateOf(false)               // 自动保存开关（默认关）
+        @JvmName("autoSaveProperty") private set        // 避开和下面 fun setAutoSave 的 JVM 签名冲突（同 octave 的做法）
+    private var autoSaveTimer: java.util.Timer? = null
+
+    fun setAutoSave(v: Boolean) {   // 界面开关调这里
+        autoSave = v
+        if (!v) autoSaveTimer?.cancel()
+        statusMessage = if (v) "自动保存：开（最后一次编辑 2 秒后自动 ⌘S）" else "自动保存：关"
+    }
+
+    /** 编辑后调度一次自动保存（markEdited 里调；只在有工程文件时） */
+    private fun scheduleAutoSave() {
+        autoSaveTimer?.cancel()
+        val task = object : java.util.TimerTask() {
+            override fun run() {
+                CoroutineScope(EmptyCoroutineContext).launch {
+                    Coroutines.main {   // 保存要回主线程（Compose 状态别在后台线程碰）
+                        if (autoSave && archiveDirty) saveRachel()
+                    }
+                }
+            }
+        }
+        autoSaveTimer = java.util.Timer().apply { schedule(task, 2000) }
+    }
     var archiveDirty by mutableStateOf(false)           // 有没有未保存的改动（界面显示 ●）
         private set
     var songId by mutableStateOf<String?>(null)         // 媒体 id（MOD 目录名 / 归档 media id）
@@ -379,6 +410,7 @@ class TunerState {
         // 那个 rachel 文件的基础上；界面要能看出"还没保存"）。currentArchive == null 表示
         // 还没导出过（MOD 目录只是只读来源），UI 会显示"未导出"。
         archiveDirty = true
+        if (autoSave && currentArchive != null) scheduleAutoSave()   // 自动保存（默认关；开了才调度）
         editRevision++
         // 【按需诊断】设了环境变量 TUNER_DEBUG_DUMP=1 时，把"已打轴的字帧"真实数据打到控制台。
         // 为什么要这个开关：界面上的 chip 是"渲染出来的样子"，排查时不能拿它当数据源 ——
@@ -540,9 +572,10 @@ class TunerState {
             // 是不同层级 —— 写成规范形状，ylcs 那边解析才不犯嘀咕
             val archiveInfo = """{"author":"无名"}"""
             if (dir != null) {
-                RachelPackager.packFromDir(dir, id, dto, target)          // 从 MOD 目录打包（只读来源）
+                // 从 MOD 目录打包（只读来源）；工程与歌词原文一起给（BASE 五项齐全 + rhyme 生成要用）
+                RachelPackager.packFromDir(dir, id, dto, project, lyricsText, target)
             } else {
-                RachelPackager.packFromProject(id, archiveInfo, mediaFiles, dto, target)
+                RachelPackager.packFromProject(id, archiveInfo, mediaFiles, dto, project, lyricsText, target)
             }
             currentArchive = target
             archiveDirty = false

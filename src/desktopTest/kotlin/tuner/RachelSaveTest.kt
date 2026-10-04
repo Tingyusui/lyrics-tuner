@@ -186,7 +186,7 @@ class RachelSaveTest {
         RachelPackager.packFromProject(
             mediaId = "1201", info = "{}",
             mediaFiles = mapOf(RachelSlots.AUDIO to synthWav, RachelSlots.CONFIG to configJson()),
-            tunerDto = dto, out = out,
+            tunerDto = dto, tunerProject = s.project, lyricsText = "存档测试", out = out,
         )
         println("[存档] 导出 → ${out.name}（${out.length() / 1024}KB），槽位=${RachelArchive.read(out).single().slots.keys}")
 
@@ -238,7 +238,7 @@ class RachelSaveTest {
             keyframes = emptyList(), lyricChars = emptyList(),
             songId = "1252", songName = "测试",
         )
-        RachelPackager.packFromDir(dir, "1252", dto, out)
+        RachelPackager.packFromDir(dir, "1252", dto, tuner.model.TunerProject(40_000, 1_000_000), lyricsText = null, out = out)
         val cost = System.currentTimeMillis() - t0
         val media = RachelArchive.read(out).single()
         println("[存档] 从 1252 导出：${out.length() / 1048576}MB，耗时 ${cost}ms，槽位=${media.slots.keys}")
@@ -402,7 +402,7 @@ class RachelSaveTest {
             sampleRate = 40_000, totalFrames = 1_000, key = 0,
             chars = emptyList(), keyframes = emptyList(), lyricChars = emptyList(),
         )
-        RachelPackager.packFromDir(dir, "1201", dto, out)
+        RachelPackager.packFromDir(dir, "1201", dto, tuner.model.TunerProject(40_000, 1_000_000), lyricsText = null, out = out)
         val slots = RachelArchive.read(out).single().slots
         assertTrue(slots.containsKey(RachelSlots.CONFIG), "已知 type 要打包")
         assertTrue(!slots.containsKey("weird-slot"), "★ 未知 type 不打包（对齐官方 Merge 的口径）")
@@ -444,6 +444,169 @@ class RachelSaveTest {
         assertFailsWith<IllegalArgumentException> {
             RachelArchive.write(out, listOf(RachelMedia("1201", mapOf(RachelSlots.AUDIO to big))))
         }
+    }
+
+
+    // ============================================================
+    // 【九】BASE 五项齐全 + rhyme（音游配置）必须打包（用户 2026-10-05 的要求）
+    // ============================================================
+    @Test
+    fun exportFromPlainAudioHasAllFiveBaseSlotsPlusRhyme() {
+        // 从"普通音频文件"建的工程没有 config/lyrics/record/background —— 导出时必须生成齐
+        val s = openedAudioState(seconds = 8)
+        s.applyLyrics(" BASE五项齐全 ")
+        s.placeCharAt(40_000L)
+        s.selectChar(0)
+        s.setJianpu(5)
+        s.placeCharAt(120_000L)
+        s.selectChar(1)
+        s.setJianpu(6)
+
+        val out = tmp("base-complete")
+        assertTrue(s.exportAsRachel(out), s.statusMessage)
+        val media = RachelArchive.read(out).single()
+        println("[存档] 导出槽位 = ${media.slots.keys}")
+
+        // ① BASE 五项都在
+        for (t in listOf("config", "audio", "record", "background", "lyrics")) {
+            assertTrue(media.slots.containsKey(t), "BASE 槽位 `$t` 必须在（用户要求五项齐全）")
+            assertTrue(media.slots[t]!!.isNotEmpty(), "槽位 `$t` 不能是空的（协议要求长度 > 0）")
+        }
+        assertTrue(media.slots.containsKey(RachelSlots.TUNER), "我们的工程数据要在（tuner）")
+
+        // ② config 是官方 MusicInfo 形状（含 id/name/version）
+        val config = Json.parseToJsonElement(media.slots["config"]!!.toString(Charsets.UTF_8))
+        assertTrue(config is JsonObject, "config 应是 JSON 对象")
+        val cfg = config as JsonObject
+        for (k in listOf("version", "author", "id", "name", "singer", "lyricist", "composer", "album")) {
+            assertTrue(cfg[k] != null, "MusicInfo.$k 必须在（官方字段全给）")
+        }
+        val configId = (cfg["id"] as JsonPrimitive).content
+        println("[存档] config.id = $configId · state.songId = ${s.songId}")
+        // 【按官方口径比】"ID 只含字母或数字" —— 所以 config 里写的是**净化后**的 ID；
+        // 状态里的 songId 来自文件名（可能带连字符），两者应该只差净化
+        assertEquals(
+            tuner.lyrics.RachelPackager.sanitizeMediaId(s.songId), configId,
+            "config 里的 ID 应是净化后的媒体 ID；config.id=$configId state.songId=${s.songId}",
+        )
+
+        // ③ lyrics 是合法 LRC（含已打轴的逐字时间）
+        val lrc = media.slots["lyrics"]!!.toString(Charsets.UTF_8)
+        assertTrue(lrc.contains("[ti:"), "LRC 应有标题标签")
+        assertTrue(lrc.contains("[00:01.00]"), "LRC 应有已打轴的时间行（1 秒处那个字）")
+        println("[存档] LRC 生成 = ${lrc.lines().take(4)}")
+
+        // ④ record 是方形图 / background 是 9:16（官方内容约定）
+        val record = javax.imageio.ImageIO.read(media.slots["record"]!!.inputStream())
+        assertEquals(512, record.width, "封面应是方形")
+        assertEquals(512, record.height)
+        val bg = javax.imageio.ImageIO.read(media.slots["background"]!!.inputStream())
+        println("[存档] background = ${bg.width}x${bg.height}（比例 ${(bg.width * 16.0 / bg.height).toString().take(5)}:16）")
+        assertEquals(720, bg.width, "背景应是 9:16 的 720 宽")
+        assertEquals(1280, bg.height, "背景应是 9:16 的 1280 高")
+
+        // ⑤ rhyme 是生态音游配置的形状（id/duration/chorus/lyrics）
+        val rhyme = Json.parseToJsonElement(media.slots[RachelSlots.RHYME]!!.toString(Charsets.UTF_8))
+        assertTrue(rhyme is JsonObject && (rhyme as JsonObject)["lyrics"] != null, "rhyme 应含 lyrics 数组（官方形状）")
+        // 而且能被我们自己的解析器读回来（= 生态能读）
+        val back = tuner.lyrics.RhymeLyricsParser.parse(media.slots[RachelSlots.RHYME]!!.toString(Charsets.UTF_8))
+        assertTrue(back.chars.isNotEmpty(), "rhyme 应能被解析器读回（逐字时间 + 简谱）")
+        assertEquals(5, back.chars.first { it.jianpu != -1 }.jianpu, "rhyme 里应带着我们填的简谱")
+        println("[存档] rhyme 往返 OK：${back.chars.size} 个音，第一个音的简谱 = ${back.chars.first { it.jianpu != -1 }.jianpu}")
+        out.delete()
+    }
+
+    @Test
+    fun rhymeWriterRoundTripsTheRealChart() {
+        // 真实 1201 谱面 → 解析 → 用我们的 writer 写回生态格式 → 再解析 → 数据必须一致
+        val dir = TestMods.dir("1201") ?: return
+        val rhymeFile = File(dir, "rhyme.rachelres")
+        if (!rhymeFile.isFile) { println("[存档] 本机没有 1201 的 rhyme，跳过"); return }
+        val first = tuner.lyrics.RhymeLyricsParser.parse(rhymeFile.readText())
+        assertTrue(first.chars.isNotEmpty())
+
+        // 用解析结果造一个工程（字帧 = 解析出的逐字时间），再写回生态格式
+        val sr = 40_000
+        val project = tuner.model.TunerProject(sr, first.durationMs ?: (180_000L * sr / 1000))
+        println("[存档] 原谱面里没有时间的音：${first.chars.count { !it.hasTime }} 个")
+        for (c in first.chars) {
+            if (!c.hasTime) continue
+            val start = c.startMs!! * sr / 1000
+            val end = start + (c.durationMs ?: 1L) * sr / 1000
+            project.chars.add(tuner.model.CharFrame(start, end, jianpu = c.jianpu, jianpuOctave = c.octave))
+        }
+        val text = tuner.lyrics.RhymeLyricsWriter.serialize(
+            project, first.text, first.durationMs, chorus = emptyList(), id = "1201",
+        )
+        val second = tuner.lyrics.RhymeLyricsParser.parse(text)
+
+        println("[存档] 原谱面解析 ${first.chars.size} 个音；写回后再解析 ${second.chars.size} 个音")
+        // 找出丢的位置：逐字对比 text，第一个不一致的下标
+        for (i in 0 until minOf(first.chars.size, second.chars.size)) {
+            if (first.chars[i].text != second.chars[i].text) { println("[存档] 第 $i 个字开始不一致：原=${first.chars[i].text} 新=${second.chars[i].text}"); break }
+        }
+        assertEquals(first.chars.size, second.chars.size, "★ 逐字数必须一致（写回后不能丢字/多字）")
+        for (i in first.chars.indices) {
+            assertEquals(first.chars[i].text, second.chars[i].text, "第 $i 个字的字面")
+            assertEquals(first.chars[i].jianpu, second.chars[i].jianpu, "第 $i 个字的简谱")
+            assertEquals(first.chars[i].octave, second.chars[i].octave, "第 $i 个字的八度点")
+        }
+        println("[存档] 真实谱面往返 OK：${first.chars.size} 个字/音，逐字简谱与八度点完全一致")
+    }
+
+
+    // ============================================================
+    // 【十】关闭提示的判定（用户 2026-10-05："最重要的应该是关闭软件要有保存提示"）
+    //   Swing 对话框那层没法离屏测，但"这次关闭该怎么处理"是纯函数 —— 钉住它。
+    // ============================================================
+    @Test
+    fun closePlanFollowsTheSaveState() {
+        val s = openedAudioState(seconds = 5)
+        s.applyLyrics("关闭")
+        s.placeCharAt(40_000L)
+        // ① 还没导出 + 有改动 → 问"导出为 .rachel…"
+        assertEquals(tuner.ui.CloseGuard.Plan.AskExport, tuner.ui.CloseGuard.plan(s), "没导出过 → 应提示先导出")
+        // ② 导出后干净 → 直接退（不烦人）
+        val out = tmp("close")
+        assertTrue(s.exportAsRachel(out), s.statusMessage)
+        assertEquals(tuner.ui.CloseGuard.Plan.ExitNow, tuner.ui.CloseGuard.plan(s), "刚保存完 → 不该烦人")
+        // ③ 改一笔 → 问"保存并退出"
+        s.selectChar(0)
+        s.setJianpu(3)
+        val p = tuner.ui.CloseGuard.plan(s)
+        assertTrue(p is tuner.ui.CloseGuard.Plan.AskSave, "有未保存改动 → 应问保存并退出（实际 $p）")
+        // ④ "保存并退出"路径：saveRachel 是同步的，存完 dirty 就清了
+        assertTrue(s.saveRachel(), s.statusMessage)
+        assertEquals(tuner.ui.CloseGuard.Plan.ExitNow, tuner.ui.CloseGuard.plan(s))
+        out.delete()
+    }
+
+    @Test
+    fun cleanCloseDoesNotPrompt() {
+        // 干净时确认函数必须**直接退**（不弹窗、不写文件）—— 用假 exit 验证
+        val s = openedAudioState(seconds = 5)
+        s.applyLyrics("不提示")
+        s.placeCharAt(40_000L)
+        var exited = false
+        // 还没导出 + 有改动 → 会弹窗（测试里不能弹），所以先导出再测"干净关闭"
+        val out = tmp("clean")
+        s.exportAsRachel(out)
+        tuner.ui.CloseGuard.confirmBeforeExit(s) { exited = true }
+        assertTrue(exited, "干净关闭应当直接退出（不弹窗）")
+        out.delete()
+    }
+
+    // ============================================================
+    // 【十一】自动保存：默认关（用户："可以设计，但是默认关闭"）
+    // ============================================================
+    @Test
+    fun autoSaveIsOffByDefaultAndCanBeToggled() {
+        val s = TestAudio.syntheticState(seconds = 5)
+        assertFalse(s.autoSave, "★ 自动保存必须默认关闭（用户要求）")
+        s.setAutoSave(true)
+        assertTrue(s.autoSave, "开关要能打开")
+        s.setAutoSave(false)
+        assertFalse(s.autoSave, "开关要能关回去")
     }
 
 }
