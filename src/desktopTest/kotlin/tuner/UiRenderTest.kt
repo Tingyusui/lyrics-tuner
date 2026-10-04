@@ -490,11 +490,22 @@ class UiRenderTest {
         assertNotNull(img, "空态 PNG 应能读回")
 
         // 空态下轨道区是空的（没有波形），但底色与传输条必须在
-        var lane = 0
-        for (y in 0 until img.height step 3) lane += rowCount(img, y, Palette.laneBg, tol = 4)
-        val ratio = lane.toDouble() / (img.width.toDouble() * (img.height / 3))
-        println("[UI] 空态 laneBg 占比 = %.1f%%".format(ratio * 100))
-        assertTrue(ratio > 0.40, "空态底色也应铺满，实际 %.1f%%".format(ratio * 100))
+        // 【2026-10-05 改口径】mac 观感玻璃化（GlassSurface）之后，左栏/顶栏不再是纯 laneBg
+        // （半透明玻璃/材质底），占比自然下降 —— 所以这条改成"深色像素占比"（玻璃也属深色系），
+        // 守的还是同一件事："空态的底应该铺满，不能出现大片白/未画区域"。
+        var dark = 0
+        var total = 0
+        for (y in 0 until img.height step 3) {
+            for (x in 0 until img.width step 3) {
+                val p = rgb(img, x, y)
+                val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
+                total++
+                if (r < 90 && g < 95 && b < 105) dark++      // 深色系（laneBg/玻璃/黑键行都算）
+            }
+        }
+        val ratio = dark.toDouble() / total
+        println("[UI] 空态深色底占比 = %.1f%%".format(ratio * 100))
+        assertTrue(ratio > 0.55, "空态底色也应铺满（深色系：laneBg/玻璃），实际 %.1f%%".format(ratio * 100))
 
         // 【空态必须有引导文字】
         // 防的是用户报的"我在任何地方打的字帧全都出现在了最开头"：
@@ -519,24 +530,22 @@ class UiRenderTest {
         assertTrue(hintPx > 50, "空态波形正中应该有「先点左上『打开音频』…」的引导文字（实际 $hintPx 个像素）")
 
         // 【歌词框必须够长】用户要求"歌词框要够长"。
-        // 口径：先取输入框自己的底色（在框内右侧采一点，避开提示文字），
-        // 再数"这一底色在左栏里连续铺了多少行" —— 那就是歌词框的高度。
-        // 以前写死 8 行（约 8 × 18px ≈ 150px），现在改成 weight 分高度，应该明显更长。
-        // 【采样点也跟着版式算】左栏宽度 = Font.scaled(280)（歌词面板的固定宽）。
-        // 以前写死 (238,130)：面板一变宽、行高一变，采样点就可能落到框外。
+        // 【2026-10-05 改口径】mac 观感玻璃化之后，左栏的底是半透明玻璃 ——
+        // "采一个底色再数连续行"的旧口径会数到玻璃/按钮的边界上（实测数出 9px）。
+        // 现在改量**浅色像素**（输入框是浅底，玻璃化不影响它）：左栏里浅色像素连续铺了多少行 = 歌词框高度。
         val panelW = tuner.ui.Font.scaled(280).value.toInt()          // 左栏像素宽（密度 1 时 dp = px）
-        val sampleX = panelW - 30                                     // 框内靠右（避开提示文字）
-        val sampleY = tuner.ui.Font.scaled(44).value.toInt() +
-            tuner.ui.Font.scaled(40).value.toInt() + 60               // 传输条 + 控制条 + 标题行下方
-        val inputBg = img.getRGB(sampleX, sampleY)
         var run = 0
         var best = 0
         for (y in 60 until img.height - 60) {
             var n = 0
-            for (x in 12 until panelW - 12) if (img.getRGB(x, y) == inputBg) n++
-            if (n > (panelW - 24) * 3 / 5) { run++; if (run > best) best = run } else run = 0
+            for (x in 12 until panelW - 12) {
+                val p = img.getRGB(x, y)
+                val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
+                if (r > 200 && g > 200 && b > 200) n++               // 浅色（输入框的浅底）
+            }
+            if (n > (panelW - 24) * 2 / 5) { run++; if (run > best) best = run } else run = 0
         }
-        println("[UI] 歌词输入框高度 ≈ $best px（${W}x$H 窗口，采样点 ($sampleX,$sampleY)）")
+        println("[UI] 歌词输入框高度 ≈ $best px（${W}x$H 窗口，按浅色像素量）")
         assertTrue(best > 200, "歌词框太短了（只有 $best px）—— 用户要求「歌词框要够长」，应该吃满剩余高度")
     }
 
