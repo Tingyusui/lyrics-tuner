@@ -235,6 +235,16 @@ class TunerApplication : PlatformApplication<TunerApplication>(mApp, PlatformCon
 // 事件分发/主题），你永远不用写 —— 这就是"框架"
 // ============================================
 fun main() {
+    // ============================================
+    // 【最先做的事：macOS 的两个 -D 属性】（分支：菜单融进"蓝框"）
+    //   apple.laf.useScreenMenuBar = true → Swing 的 JMenuBar 搬到屏幕顶部（蓝框）
+    //   apple.awt.application.name        → 蓝框里 App 菜单显示的名字（从 jar 跑默认是 "MainKt"）
+    // ★ 时机是生死线：必须在 **AWT 初始化之前**设置（CrashGuard/建窗口都会初始化 AWT），
+    //   晚了就无效 —— 所以放在 main() 的第一行，比崩溃兜底还早。
+    // ============================================
+    System.setProperty("apple.laf.useScreenMenuBar", "true")
+    System.setProperty("apple.awt.application.name", "歌词打轴器")
+
     // 【第一件事】装崩溃兜底：任何线程的未捕获异常都写进 crash.log
     // （必须在建窗口之前装，否则启动阶段的异常照样没记录）
     tuner.app.CrashGuard.install()

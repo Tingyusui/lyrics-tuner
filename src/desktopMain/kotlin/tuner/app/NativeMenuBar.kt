@@ -23,7 +23,6 @@
 package tuner.app
 
 import love.yinlin.platform.Platform
-import java.awt.Desktop
 import java.awt.EventQueue
 import java.awt.Frame
 import java.awt.event.ActionEvent
@@ -105,20 +104,40 @@ object NativeMenuBar {
     fun install(state: TunerState) {
         val bar = build(state)
         if (Platform.contains(Platform.MacOS)) {
-            // 【macOS 的坑】setDefaultMenuBar 必须在 EDT 上调（AWT 规矩）；
-            // 没桌面环境（headless）会抛 → 兜住，菜单装不上只是少了入口，绝不能让程序起不来
-            EventQueue.invokeLater {
-                runCatching {
-                    if (Desktop.isDesktopSupported()) Desktop.getDesktop().setDefaultMenuBar(bar)
-                }.onFailure { println("[菜单] 系统菜单栏装不上（不影响使用）：${it.message}") }
-            }
+            // ============================================
+            // 【macOS：菜单融进"蓝框"（屏幕顶部的系统菜单栏）—— 用户要的"mac 独一份"】
+            //
+            // 【标准做法：useScreenMenuBar，不是 setDefaultMenuBar】
+            //   `apple.laf.useScreenMenuBar = true` 是 macOS Java 的官方开关：Swing 的 JMenuBar
+            //   **搬到屏幕顶部**（和 Finder/Xcode 同一个位置）；之后正常 `frame.jMenuBar = bar`
+            //   就会出现在蓝框里，加速键也自动变成 ⌘ —— 这正是"融入原生 UI"。
+            //   （实测 setDefaultMenuBar 那条路在"从 jar/gradle 直接跑"的进程上根本不出现：
+            //     截图里系统菜单栏只有进程名 MainKt + 苹果菜单 —— 那条路要真正的 app bundle。）
+            //
+            // 【时机是生死线】这两个 -D 属性必须在 **AWT 初始化之前**设置（晚了就无效）——
+            //   所以它们放在 main() 的最前面（见 Main.kt），不在 instal 里；这里只是双保险再设一次。
+            // ============================================
+            runCatching {
+                System.setProperty("apple.laf.useScreenMenuBar", "true")
+                System.setProperty("apple.awt.application.name", APP_NAME)
+                // 【同一套 JMenuBar】挂到窗口上 → useScreenMenuBar 让它出现在蓝框里
+                EventQueue.invokeLater {
+                    val frame = Frame.getWindows().filterIsInstance<javax.swing.JFrame>().firstOrNull()
+                    if (frame != null) frame.jMenuBar = bar
+                    else println("[菜单] 没找到可挂菜单栏的窗口（不影响使用）")
+                }
+            }.onFailure { println("[菜单] 蓝框融合失败（不影响使用）：${it.message}") }
         } else {
-            // Windows/Linux：Compose 窗口就是 JFrame；等首帧建好再从窗口列表里找它挂上去
+            // Windows/Linux：本分支不上玻璃/蓝框（用户："这个分支不应该做到蓝框里"）——
+            // 老老实实挂窗口内顶栏
             EventQueue.invokeLater {
-                val frame = Frame.getWindows().filterIsInstance<Frame>().firstOrNull { it is javax.swing.JFrame }
-                if (frame is javax.swing.JFrame) frame.jMenuBar = bar
+                val frame = Frame.getWindows().filterIsInstance<javax.swing.JFrame>().firstOrNull()
+                if (frame != null) frame.jMenuBar = bar
                 else println("[菜单] 没找到可挂菜单栏的窗口（不影响使用）")
             }
         }
     }
+
+    /** 【应用名】macOS 蓝框里显示的那个名字（App 菜单的名字）；从 jar 跑时默认是 "MainKt"，要显式设 */
+    const val APP_NAME = "歌词打轴器"
 }
