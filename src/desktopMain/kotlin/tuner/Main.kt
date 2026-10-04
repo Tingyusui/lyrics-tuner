@@ -38,6 +38,7 @@ import org.jetbrains.compose.resources.DrawableResource
 // src/desktopMain/composeResources/drawable/app_icon.png，包名在 build.gradle.kts 里钉成 tuner.resources）
 import tuner.resources.Res
 import tuner.resources.app_icon
+import tuner.resources.app_icon_mac   // macOS 专用：圆角方形 + 透明边（按平台二选一，见下面 icon 覆写）
 
 // 借平台上下文：全平台统一的单例 PlatformContext.Instance
 import love.yinlin.foundation.PlatformContext
@@ -83,7 +84,16 @@ class TunerApplication : PlatformApplication<TunerApplication>(mApp, PlatformCon
     // 现在换成工程自己的图标（ui 里那个"小房子 + 简谱 1 + 波形"，见 composeResources/drawable/）。
     // 这一处同时喂给两处：框架把它交给 Compose 的 Window(icon=)，标题栏（默认版）也读它。
     // ============================================
-    override val icon: DrawableResource = Res.drawable.app_icon   // 应用图标（标题栏 / 窗口图标）
+    // ============================================
+    // 【图标按平台选】用户 2026-10-05："应该在 mac 上做圆角方形透明边去做 mac 的适配，
+    // 但在 win 和 linux 上的先不改。"
+    //   · macOS  → app_icon_mac.png：内容缩进到 80.5%（Big Sur 图标栅格）+ squircle 圆角 + 四周透明；
+    //   · Win/Linux → app_icon.png：方形满幅（沿用原图那种"整块方形"的观感，不动）。
+    // 两个文件是同一套画法生成出来的（角色立绘 + 右上角金色小房子 + 青色波形），只是外边形状不同。
+    // ============================================
+    override val icon: DrawableResource =
+        if (Platform.contains(Platform.MacOS)) Res.drawable.app_icon_mac   // macOS：圆角方形 + 透明边
+        else Res.drawable.app_icon                                          // Win/Linux：方形满幅（先不改）
 
     // ============================================
     // 【屏幕工作区】= 当前显示器的尺寸 − 任务栏/Dock/菜单栏（AWT 的 maximumWindowBounds 就是"能摆窗口的区域"）
@@ -158,7 +168,8 @@ class TunerApplication : PlatformApplication<TunerApplication>(mApp, PlatformCon
     private suspend fun setDockIconOnMac() {
         if (!Platform.contains(Platform.MacOS)) return   // 只有 macOS 需要（也是唯一有 Dock 的平台）
         runCatching {
-            val bytes = Res.readBytes("drawable/app_icon.png")   // 同一份图标资源
+            // macOS 用 squircle（圆角方形透明边）那一版 —— 和上面 override val icon 的选择保持一致
+            val bytes = Res.readBytes("drawable/app_icon_mac.png")   // macOS 的图标资源
             val image = ImageIO.read(ByteArrayInputStream(bytes))
             // isSupported 是【实例方法】（不是静态方法）：先拿到 Taskbar 再问它支不支持设图标
             val taskbar = Taskbar.getTaskbar()
