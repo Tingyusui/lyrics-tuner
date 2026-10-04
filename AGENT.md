@@ -114,6 +114,9 @@
     `NSVisualEffectView` + `blendingMode = behindWindow`，走 JNA，见 `ui/MacVibrancy.kt`）
     + Compose 侧半透明 scrim（`ui/MacMaterials.kt`：轨道 0.86 / 侧栏 0.72 / 工具条 0.55）
     + 高光边/圆角/阴影（`ui/GlassSurface.kt`）。**不许在 master 加 JNA/玻璃**（用户："master 分支不用做"）。
+    ★ **框架自己还有一层不透明的窗口底色**（`Theme.kt`: `background ?: colorTheme.background`，画在圆角裁剪内）——
+    mac 上必须 `override val background = Color.Transparent`（框架开成 protected open），否则玻璃被整块盖住
+    （现象：只有圆角缝里看得见玻璃）。守卫：`MacGlassTransparencyTest.frameworkWindowBackgroundIsTransparentOnMac`。
     ★ **半透明会叠加**：单层浓度合适 ≠ 最终透明（0.86 叠 0.86 ≈ 0.98 = 看起来不透明，用户实测报障的根因）；
     按"最终叠加结果"定浓度，"画在底之上的一层"用更淡的 tint；改完跑 `MacGlassTransparencyTest`
     （两种背景渲染两遍、逐像素比：换背景不变的像素 = 被不透明元素盖住）当守卫。
@@ -280,7 +283,7 @@ src/desktopMain/kotlin/tuner/
 2. **加测试**：对应测试文件（见 README 目录结构），复用 `TestAudio`（全曲只解码一次）；
    UI 验收用 `ImageComposeScene` 离屏渲染（UiRenderTest 模式），别用截屏工具。
 3. **冒烟清单 +1 行**（2.5 铁律），改动记录表 +1 行（日期/轮次/改了什么/新增冒烟项）。
-4. **跑全量**：`./run.sh desktopTest`（约 26 秒~2 分钟，237 用例）。全绿才算完。
+4. **跑全量**：`./run.sh desktopTest`（约 26 秒~2 分钟，238 用例）。全绿才算完。
    ⚠️ **测试素材不在仓库里**：`四万秋中古汉语-f.flac` 是大文件，已从 git 索引移除。
    新机器上先把它放到工程目录 / 上一级目录 / `~/音乐`（查找逻辑见 `Constants.DEFAULT_AUDIO`），
    否则需要音频的那批用例会**齐刷刷**报 `找不到测试素材：…`（`TestAudio` 的"早失败"，不是代码坏了）。
@@ -368,4 +371,4 @@ src/desktopMain/kotlin/tuner/
 - **TunerState 是外观**：1159 行 → 1000 出头，钢琴轨状态机已拆 `PianoBaker`（内部协作者，
   `host` 引用 + internal 小接口）。对外 API（`state.pianoState` 等）是稳定转发，测试零改动。
 - **UI 只读不写**：状态全在 state；UI 文件之间不共享数据。加新轨道 = 新 @Composable 文件 + 在 TunerScreen 加 weight。
-- **测试是资产**：237 用例覆盖每条用户规则；改行为先看有没有测试钉着，改了行为必须改对应测试。
+- **测试是资产**：238 用例覆盖每条用户规则；改行为先看有没有测试钉着，改了行为必须改对应测试。

@@ -228,6 +228,20 @@ class TunerApplication : PlatformApplication<TunerApplication>(mApp, PlatformCon
     // ============================================
     val state = tuner.app.TunerState()
 
+    // ============================================
+    // 【覆写框架的窗口底色】框架的 Theme 会画一层 `background ?: colorTheme.background`（不透明），
+    // 而且画在圆角裁剪**里面** —— 那层把液态玻璃背板整块盖住（用户实测："我从左上角圆角漏出来的
+    // 看到了。你的玻璃垫在整个不透明的窗口的下方"）。框架把这里开成了 protected open（默认 null），
+    // 所以在 mac 上覆写成**全透明**：背板的模糊直接当窗口的底，暗色由我们自己的 scrim 提供。
+    // （非 mac 仍然返回 null = 用框架主题色，那两个平台本来就是不透明的扁平风格。）
+    // ============================================
+    override val background: androidx.compose.ui.graphics.Color?
+        get() = tuner.ui.MacMaterials.windowBackground
+
+    // 供测试/自检读取：框架读的是上面那个 protected 属性，这里只是把同一个值公开一份
+    // （玻璃那条链路的正确性有自动化守卫 —— 见 MacGlassTransparencyTest，它要能拿到这个值）
+    val windowBackground: androidx.compose.ui.graphics.Color? get() = background
+
     // 【界面插槽】框架画界面时会调用这个函数 —— 你唯一需要"填空"的地方
     // 真正的界面在 TunerScreen() 里（ui/TunerScreen.kt），这里只负责"接上去"
     @Composable

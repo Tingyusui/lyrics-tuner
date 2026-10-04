@@ -85,6 +85,19 @@ object MacMaterials {
     val cornerBar = 0                    // 贴边的工具条不需要圆角（窗口自身是方的）
 
     // ============================================
+    // 【窗口底色（框架那层）】★ 这是玻璃被"整块盖住"的真正原因 ★
+    // 框架的 Theme.kt 最后一行是：
+    //     Box(modifier = Modifier.background(background ?: colorTheme.background)) { content() }
+    // 而这一层画在 ComposedLayout 的 `clip(圆角)` **里面** —— 不透明的主题底色，
+    // 把背板的模糊整块盖住，只有圆角外那点缝能看到玻璃（用户实测原话："我从左上角圆角漏出来的
+    // 看到了。你的玻璃垫在整个不透明的窗口的下方"）。
+    // 框架把 Application.background 开成了 `protected open val`（默认 null = 用主题色），
+    // 所以我们在应用类里覆写成**全透明**（mac 上）—— 让背板的模糊直接成为窗口的底。
+    // 界面的暗色由我们自己的 scrim（轨道/侧栏/工具条三档）提供，不需要框架再铺一层。
+    // ============================================
+    val windowBackground: Color? get() = if (onMac) Color.Transparent else null
+
+    // ============================================
     // 【阴影层级】真实 macOS 的层次感：越"高"的元素阴影越大越柔
     //   （Compose 的 Modifier.shadow 在 Skiko 上是真实模糊阴影）
     // ============================================

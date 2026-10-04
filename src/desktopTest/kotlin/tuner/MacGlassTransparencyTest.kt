@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Density
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import tuner.ui.MacMaterials
 import tuner.ui.TunerScreen
@@ -106,6 +107,65 @@ class MacGlassTransparencyTest {
         if (MacMaterials.onMac) {
             val roll = changedRatio(a, b, 340, 480, W - 20, 640)
             assertTrue(roll > 0.6, "钢琴卷帘区曾经是 0%%（叠了两层 0.86），现在必须明显透出（实际 %.0f%%）".format(roll * 100))
+        }
+    }
+
+    // ============================================
+    // 【测试 2】框架那层"窗口底色"必须是透明的（用户实测报障的根因）
+    //   框架 Theme.kt 最后一行：Box(Modifier.background(background ?: colorTheme.background)) { content() }
+    //   —— 它画在圆角裁剪里面，不透明就把背板的模糊整块盖住（只有圆角缝里能看到玻璃）。
+    //   这里既断言"我们覆写后的值真的透明"，也**真的渲染一遍**（把框架那层包进来）验证透得出来。
+    // ============================================
+    @Test
+    fun frameworkWindowBackgroundIsTransparentOnMac() {
+        // ① 值：mac 上必须返回"全透明"（非 mac 返回 null = 用框架主题色，那两平台本该不透明）
+        val app = TunerApplication()      // 我们的应用类（background 覆写就在这里）
+        val bg = app.windowBackground
+        if (MacMaterials.onMac) {
+            assertTrue(bg != null, "★ mac 上必须覆写窗口底色（null = 框架会铺不透明的主题色，玻璃就被盖住）")
+            assertEquals(0f, bg!!.alpha, "★ 窗口底色必须全透明，实际 alpha=${bg.alpha}")
+            println("[玻璃审计] 框架窗口底色 = 全透明 ✓（覆盖前是 colorTheme.background，不透明）")
+        } else {
+            assertEquals(null, bg, "非 mac 应保持 null（用框架主题色）")
+        }
+
+        // ② 渲染：把框架那层 Theme 包进来（和真实窗口的层次一致），换背景看能不能透
+        val s = TestAudio.syntheticState(seconds = 8)
+        s.applyLyrics("窗口底色")
+        s.placeCharAt(40_000L)
+        fun renderPx(seed: Int, out: String): IntArray {
+            val scene = ImageComposeScene(width = W, height = H, density = Density(1f)) {
+                Box(Modifier.fillMaxSize()) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        if (seed == 0) drawRect(Brush.horizontalGradient(listOf(Color(0xFFE53935), Color(0xFF1E88E5))))
+                        else drawRect(Brush.horizontalGradient(listOf(Color(0xFF00E676), Color(0xFF111111))))
+                    }
+                    // ★ 关键：这层就是框架 ComposedLayout 干的事（Theme 会画 background）
+                    love.yinlin.compose.Theme(background = app.windowBackground) {
+                        TunerScreen(state = s)
+                    }
+                }
+            }
+            scene.render()
+            val f = File(out); f.parentFile?.mkdirs()
+            f.writeBytes(scene.render().encodeToData()!!.bytes)
+            scene.close()
+            val img = ImageIO.read(f.inputStream())
+            val px = IntArray(img.width * img.height)
+            img.getRGB(0, 0, img.width, img.height, px, 0, img.width)
+            return px
+        }
+        val a = renderPx(0, "build/glass-window-bg-a.png")
+        val b = renderPx(1, "build/glass-window-bg-b.png")
+        // 取整窗一大块（含轨道 + 卷帘）看透出比例
+        val ratio = changedRatio(a, b, 340, 240, W - 20, 700)
+        println("[玻璃审计] 含框架底色那层的整片区域：换背景后变化 %.0f%%".format(ratio * 100))
+        if (MacMaterials.onMac) {
+            assertTrue(
+                ratio > 0.5,
+                "★ 框架那层底色必须透明（现在只有 %.0f%% 会随背景变）——".format(ratio * 100) +
+                    "检查 TunerApplication.background 覆写还在不在",
+            )
         }
     }
 
