@@ -76,6 +76,16 @@ class UiRenderTest {
         return s
     }
 
+    // 【合成音频版 loadedState】给"跟音频里是什么歌无关"的版式/交互用例用：
+    // 它们只需要一条有时间轴的工程（见 TestAudio.syntheticState），
+    // 不该被那个 400MB 的真实素材卡住 —— 否则这些用例在任何没放素材的机器上都不跑。
+    private fun syntheticLoadedState(seconds: Int = 20): TunerState {
+        val s = TestAudio.syntheticState(seconds = seconds)
+        openedStates.add(s)
+        if (s.showSpectrogram) s.toggleSpectrogram()   // 同 loadedState：画面必须确定
+        return s
+    }
+
     // 颜色 → 便于断言的整数（ARGB）
     private fun argb(c: androidx.compose.ui.graphics.Color): Int {
         fun ch(v: Float) = (v * 255f + 0.5f).toInt().coerceIn(0, 255)
@@ -804,7 +814,8 @@ class UiRenderTest {
     // ============================================
     @Test
     fun rightClickDeleteRedrawsWhilePaused() {
-        val state = loadedState()
+        // 用合成音频：这条只验"删了立刻重画"，与音频内容无关（见 syntheticLoadedState）
+        val state = syntheticLoadedState()
         state.applyLyrics("删我啊")          // 3 个字帧
         state.placeCharAt(40000L * 4)             // 4s 处放第一个
         state.placeCharAt(40000L * 8)             // 8s 处放第二个
@@ -859,6 +870,50 @@ class UiRenderTest {
         val out = File("build/ui-render-after-delete.png")
         out.parentFile?.mkdirs()
         out.writeBytes(assertNotNull(scene.render().encodeToData()).bytes)
+        scene.close()
+    }
+
+    // ============================================================
+    // 【误删防护·真事件链路】缩放中的右键不许删；干净的右键照旧删
+    //
+    // 【为什么要这条】守卫的判据在 DeleteSafetyTest 里已经纯逻辑测过了，但那几条是**直接调守卫**；
+    // 这里要证的是**真事件链路接对了**：WaveformView 里 Press / Scroll / Release 三个钩子确实
+    // 把状态喂给了守卫 —— 否则"把删除从按下挪到抬起"完全可能把右键删除整个弄坏（而且不报错）。
+    // 用合成音频，所以任何机器都能跑。
+    // ============================================================
+    @Test
+    fun zoomingNeverDeletesButACleanRightClickDoes() {
+        val state = syntheticLoadedState()
+        state.applyLyrics("删我啊")
+        state.placeCharAt(40_000L * 4)
+        state.placeCharAt(40_000L * 8)
+        state.selectChar(null)
+        val scene = ImageComposeScene(width = 1440, height = 900, density = Density(1f)) {
+            TunerScreen(state = state)
+        }
+        val geo = trackGeom(renderFrame(scene))
+        val x = geo.windowX(state, state.project.chars[0].startFrame).toFloat()
+        val y = geo.bodyY()
+        val mods = TestModifiers.primaryPointer()
+
+        // ① 先缩放（主修饰键+滚轮），紧接着来一次右键 —— 必须什么都不发生
+        scene.sendPointerEvent(
+            PointerEventType.Scroll, Offset(x, y),
+            scrollDelta = Offset(0f, -1f), keyboardModifiers = mods,
+        )
+        scene.sendPointerEvent(PointerEventType.Press, Offset(x, y), buttons = PointerButtons(isSecondaryPressed = true))
+        scene.sendPointerEvent(PointerEventType.Release, Offset(x, y))
+        renderFrame(scene)
+        println("[误删防护] 缩放中右键之后：字帧数 = ${state.project.chars.size}（应为 2）")
+        assertEquals(2, state.project.chars.size, "★ 缩放期间的右键不许删字帧（用户报障的场景）")
+
+        // ② 等过守卫的"静默窗"（它用真实时钟，300ms），再来一次干净的右键 —— 这次必须删掉
+        Thread.sleep(350)
+        scene.sendPointerEvent(PointerEventType.Press, Offset(x, y), buttons = PointerButtons(isSecondaryPressed = true))
+        scene.sendPointerEvent(PointerEventType.Release, Offset(x, y))
+        renderFrame(scene)
+        println("[误删防护] 干净右键之后：字帧数 = ${state.project.chars.size}（应为 1）")
+        assertEquals(1, state.project.chars.size, "干净的右键仍然要能删（原有功能不能丢）")
         scene.close()
     }
 
