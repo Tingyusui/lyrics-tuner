@@ -223,7 +223,7 @@ fun WaveformView(state: TunerState, modifier: Modifier = Modifier) {   // 细节
                 }
                 // ============================================
                 // 【按下记录】detectTapGestures 的回调里拿不到修饰键，
-                // 所以在 Press 事件里先记下"按下时 Alt/Ctrl 是否按着 + 按下点坐标"。
+                // 所以在 Press 事件里先记下"按下时 Alt/主修饰键 是否按着 + 按下点坐标"。
                 // （Compose 的 onPointerEvent(Press) 在 tap 之前先到，这里记的状态是准的）
                 // ============================================
                 .onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { event ->

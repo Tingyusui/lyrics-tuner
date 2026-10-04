@@ -189,6 +189,11 @@ fun main() {
     // 【版本标记】这个项目最大的坑之一是"改了手势却以为没生效"：Compose Hot Reload
     // **不会**替换 pointerInput 里正在跑的手势协程，用户看到的还是旧行为（为这件事报障过三次）。
     // 所以启动时打一行带版本号的日志：确认自己跑的是不是新代码，看这一行最快。
-    println("[启动] 手势版本 = ${tuner.Constants.GESTURE_BUILD}（单击=定位播放条；Ctrl+单击=只选中）")
+    // 【主修饰键按平台写】macOS 上是 ⌘（用户 2026-10-05 指出 mac 的修饰键语义不同）——
+    // 这行是排查"跑的是不是新代码"时第一眼看的日志，写错会把人带偏，所以走 Shortcuts。
+    println(
+        "[启动] 手势版本 = ${tuner.Constants.GESTURE_BUILD}" +
+            "（单击=定位播放条；${tuner.app.Shortcuts.selectOnlyHint}=只选中）"
+    )
     TunerApplication().run()
 }   // 程序入口：建实例并跑起来
