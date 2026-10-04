@@ -65,6 +65,20 @@ object TestAudio {
     // 现在改成"临时生成一段 3 秒的轻正弦 WAV"：跑得快（3 秒 vs 整首歌）、到处都能跑。
     // ============================================================
     fun syntheticState(seconds: Int = 3, sampleRate: Int = tuner.Constants.DEFAULT_SAMPLE_RATE): TunerState {
+        val tmp = syntheticWav(seconds, sampleRate)
+        val loaded = loadAudio(tmp)
+        return TunerState().also {
+            it.installAudio(loaded, WaveformPeaks.build(loaded.pcm, loaded.format.channels))
+        }
+    }
+
+    // ============================================================
+    // 【syntheticWav】临时生成一段轻正弦 WAV，返回文件本身。
+    // 【为什么要单拎出来】有些用例要走**真实路径**：`TunerState.openAudio(路径)` → 解码 → 装状态
+    // （比如 .rachel 导出/打开那几条 —— 状态必须知道"音频来源在哪"，才能把音频打进工程文件）。
+    // 直接 installAudio 造出来的状态没有媒体来源，导出的 .rachel 会缺音频槽位。
+    // ============================================================
+    fun syntheticWav(seconds: Int = 3, sampleRate: Int = tuner.Constants.DEFAULT_SAMPLE_RATE): File {
         val frames = seconds * sampleRate
         val pcm = ShortArray(frames * 2)                    // 立体声 16bit
         for (i in 0 until frames) {                         // 220Hz 轻正弦（内容无所谓，只是"有声音"）
@@ -75,9 +89,6 @@ object TestAudio {
         val tmp = File.createTempFile("synthetic-audio", ".wav")
         tmp.deleteOnExit()
         WavWriter.write(tmp, pcm, sampleRate, 2)             // 用工程自己的写 WAV（顺便也验了它）
-        val loaded = loadAudio(tmp)
-        return TunerState().also {
-            it.installAudio(loaded, WaveformPeaks.build(loaded.pcm, loaded.format.channels))
-        }
+        return tmp
     }
 }

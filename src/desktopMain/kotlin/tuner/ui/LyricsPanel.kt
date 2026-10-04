@@ -51,6 +51,11 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
     modifier: Modifier = Modifier,
     onImportLyrics: () -> Unit = {},           // 导入 .qrc / .lrc / 音游谱面（主界面给文件对话框）
     onOpenMod: () -> Unit = {},                // 加载 MOD 文件夹（伴奏/LRC/琴韵谱面一把载入）
+    // 【.rachel 工程文件】用户 2026-10-05："mod 文件夹只能导入，第一次一定要导出成 rachel 文件
+    // 后面才能面向 rachel 文件做保存" —— 所以这三个动作是分开的（打开 / 导出为 / 保存）
+    onOpenRachel: () -> Unit = {},             // 打开 .rachel（继续之前的工作）
+    onExportRachel: () -> Unit = {},           // 导出为 .rachel…（第一次必须走这里，也是"另存为"）
+    onSaveRachel: () -> Unit = {},             // 保存（⌘/Ctrl+S；写回当前 .rachel）
     onFocusChanged: (Boolean) -> Unit = {},   // 输入框焦点变化回调（默认空实现）
 ) {
     // ============================================
@@ -158,6 +163,31 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
             modifier = Modifier.fillMaxWidth(),
             onClick = onOpenMod
         )
+
+        // ============================================
+        // 【工程文件 .rachel】一个按钮把"这首歌 + 我们的打轴结果"存成一个文件；
+        // 之后所有修改都保存到它上面（MOD 目录只是只读来源，绝不往里写）。
+        //   · 打开：继续之前的工作（音频与打轴数据都在文件里，自包含）
+        //   · 导出为：第一次必须走这一步；也是"另存为"
+        //   · 保存：⌘/Ctrl+S，写回当前文件（没导出过会提示先导出）
+        // ============================================
+        PrimaryButton(
+            text = "打开 .rachel 工程",
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onOpenRachel
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton(
+                text = "导出为 .rachel…",
+                modifier = Modifier.weight(1f),
+                onClick = onExportRachel
+            )
+            PrimaryButton(
+                text = if (state.currentArchive == null) "保存（未导出）" else "保存",
+                modifier = Modifier.weight(1f),
+                onClick = onSaveRachel
+            )
+        }
 
         // 【逐字状态行】每个字一个 chip：未打轴灰 / 已打轴蓝 / 选中橙
         // FlowRow = 自动换行的行（字多时往下一行排）

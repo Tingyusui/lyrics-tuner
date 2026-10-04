@@ -30,12 +30,17 @@ import tuner.audio.Spectrogram
 import tuner.audio.WaveformPeaks
 import tuner.audio.VocalIsolator
 import tuner.audio.loadAudio
+import tuner.lyrics.RachelPackager   // .rachel 打包/解包（纯函数）
+import tuner.lyrics.RachelSlots      // 槽位名（audio/accompaniment/tuner…）
 import tuner.model.CharFrame
 import tuner.model.JIANPU_EMPTY
 import tuner.model.JIANPU_OCTAVE_MAX
 import tuner.model.JIANPU_REST
 import tuner.model.PitchKeyframe
 import tuner.model.Timeline
+import tuner.model.TunerFile        // 工程数据 JSON（编解码 + 与模型的转换）
+import tuner.model.TunerFileDto
+import tuner.model.TunerSettingsDto
 import tuner.model.TunerProject
 import tuner.model.clampCharFrame
 import tuner.model.effectiveTransposeAt
@@ -107,6 +112,32 @@ class TunerState {
 
     // 【加载中】解码 300ms 期间给个提示（外部也能置位：打开文件对话框时）
     var isLoading by mutableStateOf(false)   // 解码中标志（状态栏尾部显示"处理中…"）
+
+    // ============================================
+    // 【.rachel 工程文件】用户要求（2026-10-05）：
+    //   "做一下保存逻辑：……做功能打包导出成 *.rachel。然后所有之后的修改就在该 rachel 文件的基础上。
+    //    …… mod 文件夹只能导入，第一次一定要导出成 rachel 文件后面才能面向 rachel 文件做保存。"
+    //
+    // 三个状态：
+    //   · mediaSourceDir = 从哪个 MOD 目录导入的（**只读来源**，我们从不往里写）；
+    //   · mediaFiles    = 打开 .rachel 时把媒体槽位落成的临时文件（重写时按需读，不占内存）；
+    //   · currentArchive= 当前的 .rachel（**保存目标**；null = 还没导出过，"保存"要提示先导出）。
+    // 打包/解包本体是纯函数（lyrics/RachelPackager.kt、model/TunerFile.kt），这里只做"应用动作"。
+    // ============================================
+    var currentArchive by mutableStateOf<File?>(null)   // 当前 .rachel（保存目标）
+        private set
+    var archiveDirty by mutableStateOf(false)           // 有没有未保存的改动（界面显示 ●）
+        private set
+    var songId by mutableStateOf<String?>(null)         // 媒体 id（MOD 目录名 / 归档 media id）
+        private set
+    var songName by mutableStateOf<String?>(null)       // 歌名（来自 MOD 的 config）
+        private set
+    // 【界面回调】⇧⌘S 要弹"导出为…"的保存对话框，而对话框属于界面层（Swing）——
+    // TunerScreen 启动时把自己的回调登记进来，KeyBindings 只负责"按键 → 调用"
+    // （这样键盘处理不依赖 Swing，测试里也能直接换成一个假的回调）
+    var exportDialog: (() -> Unit)? = null
+    private var mediaSourceDir: File? = null            // 只读的 MOD 来源目录
+    private var mediaFiles: Map<String, File> = emptyMap()   // 已解出来的媒体槽位（打开 .rachel 后）
 
     // 【试听】MIDI 合成器（打不开会自动降级）
     val noteSynth = NoteSynth()   // MIDI 试听（打不开会自动降级，不影响其他功能）
@@ -331,7 +362,23 @@ class TunerState {
         private set
 
     // 所有"改工程数据"的命令末尾都要调它（改完敲一下铃，界面立刻刷新）
+    // ============================================
+    // 【重建时间轴视窗】打开音频、打开 .rachel 装工程都走这里（一处定义，避免两处漂移）
+    // 初始视窗约 30 秒一屏（不是整曲一屏 —— 那样没东西可平移，而且字帧只有 2px 宽，字形看不清）
+    // ============================================
+    private fun rebuildTimeline(totalFrames: Long, sampleRate: Int) {
+        timeline = Timeline(
+            totalFrames = totalFrames,
+            framesPerPixel = (sampleRate.toDouble() * Constants.INITIAL_VIEW_SECONDS) / Constants.INITIAL_TRACK_WIDTH,
+            minFramesPerPixel = 1.0,
+        )
+    }
+
     private fun markEdited() {
+        // 【未保存标记】改了工程内容 → 与当前 .rachel 不一致了（用户要求：之后所有修改都保存在
+        // 那个 rachel 文件的基础上；界面要能看出"还没保存"）。currentArchive == null 表示
+        // 还没导出过（MOD 目录只是只读来源），UI 会显示"未导出"。
+        archiveDirty = true
         editRevision++
         // 【按需诊断】设了环境变量 TUNER_DEBUG_DUMP=1 时，把"已打轴的字帧"真实数据打到控制台。
         // 为什么要这个开关：界面上的 chip 是"渲染出来的样子"，排查时不能拿它当数据源 ——
@@ -372,6 +419,14 @@ class TunerState {
                 // 这里统一走主线程最稳）
                 Coroutines.main {   // 回主线程改 Compose 状态（最稳）
                     installAudio(loaded, peakPyramid)   // 装状态（和"已解码好的音频"走同一段代码）
+                    // 【把打开的这个音频记为媒体来源】否则从"普通音频文件"建的工程导出 .rachel 时
+                    // 不带上音频，导出的文件以后打不开（实测撞到过：报"这个 .rachel 里没有音频"）。
+                    // 记成 File 引用、不读进内存；导出/保存时按需读。
+                    mediaSourceDir = null
+                    mediaFiles = mapOf(RachelSlots.AUDIO to File(path))
+                    currentArchive = null               // 还没导出 → 保存会提示先导出
+                    songId = File(path).nameWithoutExtension
+                    songName = null
                 }
             } catch (e: AudioLoadException) {   // 业务异常（文件太长/格式不认）：提示语已经写好
                 // 我们自己抛的"业务异常"（文件太长/格式不认）：提示语已经写好
@@ -404,6 +459,108 @@ class TunerState {
     // 【为什么谱面在音频之后应用】谱面字帧的时间要按工程采样率换算、按总帧数夹取，
     //   所以必须先让音频就位（installAudio 重建工程）再应用谱面。
     // ============================================
+    // ============================================
+    // 【打开 .rachel】媒体（音频）从归档里解出来 → 走和打开音频同一条路（解码 → 重建工程 → 谱图），
+    // 再用文件里的工程数据**替换**那份空工程（字帧/简谱/关键帧/调性/歌词全部还原）。
+    // ============================================
+    fun openRachel(path: String) {
+        val file = File(path)
+        isLoading = true
+        statusMessage = "正在打开 ${file.name}…"
+        CoroutineScope(EmptyCoroutineContext).launch {
+            Coroutines.io {
+                try {
+                    val tempDir = File(System.getProperty("java.io.tmpdir"), "lyrics-tuner-open")
+                    val opened = RachelPackager.open(file, tempDir)          // 纯函数：解析归档 + 媒体落临时文件
+                    val audioFile = opened.mediaFiles[RachelSlots.AUDIO]
+                        ?: opened.mediaFiles[RachelSlots.ACCOMPANIMENT]
+                        ?: throw tuner.audio.AudioLoadException("这个 .rachel 里没有音频（audio/accompaniment 槽位都缺）")
+                    val loaded = tuner.audio.loadAudio(audioFile)
+                    val pyramid = WaveformPeaks.build(loaded.pcm, loaded.format.channels)
+                    Coroutines.main {
+                        installAudio(loaded, pyramid)                        // 先按音频建好工程/视窗/谱图
+                        // 再用文件里的工程数据替换（顺序不能反：installAudio 会重建一份空工程）
+                        installProject(TunerFile.toProject(opened.tuner), opened.tuner)
+                        mediaSourceDir = null
+                        mediaFiles = opened.mediaFiles
+                        currentArchive = file
+                        songId = opened.tuner.songId
+                        songName = opened.tuner.songName
+                        archiveDirty = false                                 // 刚打开 = 与文件一致
+                        val slots = opened.mediaFiles.keys.joinToString("/")
+                        statusMessage = "已打开 ${file.name} · ${loaded.frames / project.sampleRate} 秒 · " +
+                            "${project.chars.size} 个字帧 · 调性 ${project.key} · 槽位 $slots"
+                    }
+                } catch (e: Exception) {
+                    Coroutines.main {
+                        isLoading = false
+                        statusMessage = "打开 .rachel 失败：${e.message}"
+                    }
+                }
+            }
+        }
+    }
+
+    // ============================================
+    // 【装工程】把一份工程数据装进状态（打开 .rachel 用）：
+    //   · project 整份替换；
+    //   · 视窗按总帧数重建；歌词/调性/关键帧都在 project 里，一起生效；
+    //   · 顺手恢复设置项（钢琴窗八度、谱图阈值）—— 它们是"希望下次打开还在"的编辑口径。
+    // ============================================
+    private fun installProject(p: TunerProject, dto: TunerFileDto) {
+        project = p
+        rebuildTimeline(p.totalFrames, p.sampleRate)
+        octave = dto.settings.octave.coerceIn(0, 9)
+        spectrogramThreshold = dto.settings.displayThreshold.coerceIn(0f, 1f)
+        markEdited()
+        piano.invalidate()
+    }
+
+    // ============================================
+    // 【导出为 .rachel】第一次必须走这一步（MOD 目录只读，不能往里写）
+    //   · 媒体槽位：来源是 MOD 目录就从目录读，来源是已打开的 .rachel 就按槽位重读；
+    //   · 工程数据：当前 project + 设置 + 歌名信息；
+    //   · 成功后 currentArchive 指向它 —— 之后 ⌘S 都是重写这个文件。
+    // ============================================
+    fun exportAsRachel(target: File): Boolean {
+        return try {
+            val dto = TunerFile.toDto(
+                project = project,
+                settings = TunerSettingsDto(octave = octave, displayThreshold = spectrogramThreshold),
+                songId = songId ?: target.nameWithoutExtension,
+                songName = songName,
+            )
+            val id = songId ?: target.nameWithoutExtension
+            val dir = mediaSourceDir
+            if (dir != null) {
+                RachelPackager.packFromDir(dir, id, dto, target)          // 从 MOD 目录打包（只读来源）
+            } else {
+                RachelPackager.packFromProject(id, "{}", mediaFiles, dto, target)
+            }
+            currentArchive = target
+            archiveDirty = false
+            statusMessage = "已导出 ${target.name}（${target.length() / 1048576}MB）· 之后 ⌘/Ctrl+S 保存到它"
+            true
+        } catch (e: Exception) {
+            statusMessage = "导出失败：${e.message}"
+            false
+        }
+    }
+
+    // ============================================
+    // 【保存 ⌘/Ctrl+S】写回当前 .rachel
+    // 【为什么没有当前文件时不"另存到 MOD 目录"】用户明确："mod 文件夹只能导入，第一次一定要导出成
+    //   rachel 文件后面才能面向 rachel 文件做保存" —— 所以这里只提示，绝不乱写。
+    // ============================================
+    fun saveRachel(): Boolean {
+        val target = currentArchive
+        if (target == null) {
+            statusMessage = "还没有工程文件：先从 MOD 导入，再「导出为 .rachel」，之后就能 ⌘/Ctrl+S 保存"
+            return false
+        }
+        return exportAsRachel(target)
+    }
+
     fun openMod(dirPath: String) {
         val dir = File(dirPath)
         isLoading = true
@@ -487,6 +644,12 @@ class TunerState {
                             // 伴奏轨解不出来（jflac 死循环 bug / 采样率不一致）→ 说明 + 纯人声不可用
                             if (accompFailed) append(" · ⚠ 伴奏轨解码失败（纯人声/纯伴奏不可用），主功能不受影响")
                         }
+                        // 【记下只读来源】MOD 目录只导入、从不写入；此刻还没有工程文件（未导出）
+                        mediaSourceDir = dir
+                        mediaFiles = emptyMap()
+                        currentArchive = null
+                        songId = mod.id ?: dir.name
+                        songName = mod.name
                         val fromRhyme = rhymeImported != null
                         if (fromRhyme) {
                             statusMessage = "已加载 MOD $meta → 谱面字帧已预加载（${project.frameCount} 个字帧）· 请核对"
@@ -533,13 +696,7 @@ class TunerState {
         player?.setMuted(audioMuted)
         // 重建工程与视窗（总帧数有了，字帧才能夹取）
         project = TunerProject(sr, loaded.frames)   // 按新音频重建工程（旧字帧全部作废）
-        timeline = Timeline(   // 重建视窗（总帧数有了，字帧才能夹取）
-            totalFrames = loaded.frames,
-            // 初始视窗：约 30 秒一屏（不是整曲一屏 —— 那样没东西可平移，
-            // 而且字帧只有 2px 宽，新字形根本看不清）
-            framesPerPixel = (sr.toDouble() * Constants.INITIAL_VIEW_SECONDS) / Constants.INITIAL_TRACK_WIDTH,
-            minFramesPerPixel = 1.0,
-        )
+        rebuildTimeline(loaded.frames, sr)   // 重建视窗（打开音频 / 打开 .rachel 共用这一处）
         isPlaying = false   // 载入后是暂停态
         markEdited()        // 换了一整个工程 → 通知界面重画
         piano.invalidate()   // 钢琴要响的内容变了 → 标记钢琴轨失效（后台自动重渲）

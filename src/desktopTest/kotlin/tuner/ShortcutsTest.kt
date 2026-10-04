@@ -82,7 +82,9 @@ class ShortcutsTest {
 
     @Test
     fun lettersAreAlwaysLeftToTheSystem() {
-        for (k in listOf(Key.A, Key.C, Key.V, Key.X, Key.Z)) {
+        // 【注意这里没有 S 和 Z】它们现在是我们的快捷键（⌘S 保存 / ⌘Z 撤销删除）——
+        // 剪贴板那三件套（A/C/V/X）才是永远让位的
+        for (k in listOf(Key.A, Key.C, Key.V, Key.X)) {
             assertTrue(
                 Shortcuts.shouldYieldToSystem(k, meta = true, ctrl = false, hotkeyKeys = arrows, onMac = true),
                 "macOS：⌘+$k 是文本编辑（全选/复制/粘贴/剪切/撤销），必须让",

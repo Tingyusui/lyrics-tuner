@@ -36,6 +36,7 @@ private val PRIMARY_HOTKEY_KEYS: Set<Key> = setOf(
     Key.DirectionLeft, Key.DirectionRight,   // ⌘/Ctrl + ←/→ = 选中字帧**逐帧**微调时间位置
     Key.DirectionUp, Key.DirectionDown,      // 钢琴窗换八度（次要键位）
     Key.Z,                                   // ⌘/Ctrl + Z = 撤销上一次删除（误删兜底，见 TunerState.undoLastDelete）
+    Key.S,                                   // ⌘/Ctrl + S = 保存工程到当前 .rachel（⇧⌘S = 导出为…）
 )
 
 // 【微调步长】见 Constants.NUDGE_FINE_US / NUDGE_COARSE_US
@@ -206,6 +207,17 @@ fun handleKeyEvent(state: TunerState, lyricsFocused: Boolean, event: KeyEvent): 
         // ============================================
         Shortcuts.isPrimaryKeyEvent(event.isMetaPressed, event.isCtrlPressed) && key == Key.Z -> {
             state.undoLastDelete()
+            true
+        }
+        // ============================================
+        // 【⌘/Ctrl+S】保存工程（写到当前 .rachel）；⇧⌘S = 导出为…（弹保存对话框）
+        // 用户要求（2026-10-05）："所有之后的修改就在该 rachel 文件的基础上" —— 所以
+        // 保存是最高频的动作之一，必须给平台惯例键位（macOS 上就是 ⌘S）。
+        // 歌词框聚焦时上面早已 return（⌘S 不会跟我们抢）。
+        // ============================================
+        Shortcuts.isPrimaryKeyEvent(event.isMetaPressed, event.isCtrlPressed) && key == Key.S -> {
+            if (event.isShiftPressed) state.exportDialog?.invoke()   // ⇧⌘S = 另存为 / 第一次导出
+            else state.saveRachel()                                  // ⌘S = 保存到当前文件
             true
         }
         // 【Shift+0】清空简谱（恢复空容器）
