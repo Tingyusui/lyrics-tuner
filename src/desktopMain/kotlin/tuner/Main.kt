@@ -77,7 +77,7 @@ val app: TunerApplication by mApp   // 方便外部拿这个实例（by mApp = �
 // 【应用类】整个程序的核心：继承 PlatformApplication = "框架调用你"的约定
 // 尖括号里的 TunerApplication 是泛型参数，告诉框架"我这个类就是应用本体"
 // ============================================
-class TunerApplication : PlatformApplication<TunerApplication>(mApp, PlatformContext.Instance) {   // 整个窗口程序：继承 Rachel 的 PlatformApplication
+class TunerApplication(private val startupArgs: Array<String> = emptyArray()) : PlatformApplication<TunerApplication>(mApp, PlatformContext.Instance) {   // 整个窗口程序：继承 Rachel 的 PlatformApplication
 
     // 【属性覆写】窗口标题（框架留的平台配置插槽，不写就是空标题）
     override val title: String = "歌词打轴器 · lyrics-tuner"   // 窗口标题
@@ -254,10 +254,12 @@ class TunerApplication : PlatformApplication<TunerApplication>(mApp, PlatformCon
 // ============================================
 // 【入口】程序从这行开始执行
 // fun main() = ... 是"表达式函数体"：函数体只有一行时省略花括号
-// TunerApplication().run() 里是框架的一百多行启动代码（窗口创建/渲染循环/
+// TunerApplication(args).run() 里是框架的一百多行启动代码（窗口创建/渲染循环/
 // 事件分发/主题），你永远不用写 —— 这就是"框架"
 // ============================================
-fun main() {
+// 【签名带上 args】为了支持 `--open <文件>`（创新清单 4.2：双击 .rachel 就打开）。
+// 原来是无参 main()；改成 `main(args: Array<String>)` 是 JVM 的标准入口签名，启动方式不变。
+fun main(args: Array<String>) {
     // ============================================
     // 【最先做的事：macOS 的两个 -D 属性】（分支：菜单融进"蓝框"）
     //   apple.laf.useScreenMenuBar = true → Swing 的 JMenuBar 搬到屏幕顶部（蓝框）
@@ -271,6 +273,8 @@ fun main() {
     // 【第一件事】装崩溃兜底：任何线程的未捕获异常都写进 crash.log
     // （必须在建窗口之前装，否则启动阶段的异常照样没记录）
     tuner.app.CrashGuard.install()
+    // 【--open 参数】存起来给界面层用（界面拿不到 main 的参数，见 StartupArgsHolder）
+    tuner.app.StartupArgsHolder.set(args)
     // 【实验分支：macOS 真原生装饰】默认不走 —— 只有显式 -Dtuner.nativeDecoration=true 才启用。
     // 走这条路时窗口由我们自己建（系统原生标题栏 + 真正的红黄绿），内容仍包在 Rachel 的主题里，
     // 细节与差距清单见 app/NativeWindow.kt 的文件头。

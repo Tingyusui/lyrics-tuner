@@ -108,6 +108,7 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
             .width(Font.scaled(280))            // 固定宽 280dp（原 260：字体放大后要宽一点才装得下同行的字）
             .fillMaxHeight(),                   // 高度占满
         elevation = Elevations.panel,
+        docked = true,          // ★ 停靠面板：直角、不投影（圆角是浮层的语言 —— 见 GlassSurface.docked 的说明）
     ) {
     Column(   // 竖排
         modifier = Modifier
