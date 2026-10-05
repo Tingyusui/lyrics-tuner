@@ -8,10 +8,10 @@
 ```bash
 cd lyrics-tuner
 ./run.sh              # 启动窗口程序（默认自动载入四万秋中古汉语-f.flac）
-./run.sh desktopTest  # 只跑测试，不开窗口（269 个用例，含 75 条冒烟清单）./run.sh clean        # 清理构建产物
-./run.sh desktopTest  # 只跑测试，不开窗口（269 个用例，含 75 条冒烟清单）
+./run.sh desktopTest  # 只跑测试，不开窗口（269 个用例，含 76 条冒烟清单）./run.sh clean        # 清理构建产物
+./run.sh desktopTest  # 只跑测试，不开窗口（269 个用例，含 76 条冒烟清单）
 ./run.sh clean        # 清理构建产物```
-./run.sh desktopTest  # 只跑测试，不开窗口（269 个用例，含 75 条冒烟清单）
+./run.sh desktopTest  # 只跑测试，不开窗口（269 个用例，含 76 条冒烟清单）
 ./run.sh clean        # 清理构建产物
 ```
 
@@ -121,9 +121,9 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 [冒烟] ✔ S05 单击空白=定位，播放条与音频都到 800909 附近
 [冒烟] ✔ S06 手抖 1~4px 落点全部等于干净单击（481818 帧）
 ...
-[冒烟] ✔ 清单一致性：75 条冒烟项都能在测试源码里找到对应用例```
-[冒烟] ✔ 清单一致性：75 条冒烟项都能在测试源码里找到对应用例
-[冒烟] ✔ 清单一致性：75 条冒烟项都能在测试源码里找到对应用例
+[冒烟] ✔ 清单一致性：76 条冒烟项都能在测试源码里找到对应用例```
+[冒烟] ✔ 清单一致性：76 条冒烟项都能在测试源码里找到对应用例
+[冒烟] ✔ 清单一致性：76 条冒烟项都能在测试源码里找到对应用例
 ```
 > ⚠️ **改了鼠标交互后必须重启 app 再验**：Compose Hot Reload **不会**可靠替换
 > `pointerInput` 里正在跑的手势协程（它挂在 `Unit` key 上，热重载时协程不会重建），
@@ -307,9 +307,30 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 ## 命令行参数：`--open <工程文件>`
 
 ```bash
-./run.sh --open "四万秋.rachel"      # 直接进工作状态
-lyrics-tuner --open=四万秋.rachel    # 等号写法也行
-lyrics-tuner 四万秋.rachel           # 裸路径（文件关联/拖到图标上通常这么传）
+# 开发时（注意：run.sh 会把参数原样转给 Gradle，应用参数要写在 --args 里）
+./run.sh run --args="--open 四万秋.rachel"
+./run.sh run --args="--open=四万秋.rachel"
+./run.sh run --args="四万秋.rachel"          # 裸路径（文件关联/拖到图标上通常这么传）
+
+# 打包成原生程序之后（jpackage 产物）就直接是：
+lyrics-tuner --open 四万秋.rachel
+```
+
+- 有参数且文件真的存在 → 直接打开（和点菜单「打开 .rachel 工程」**同一条路**，行为一致）；
+- 路径不存在或不是 `.rachel` → 只在状态栏说清楚（启动时不弹窗吓人）；
+- 四种写法都认：`--open 路径` / `--open=路径` / 裸 `.rachel` 路径 / 带空格与中文的路径；
+- 这是**文件关联（双击就打开）**与以后三桌面打包（jpackage file associations）的前提。
+
+## 命令行参数：`--open <工程文件>`
+
+```bash
+# 开发时（注意：run.sh 会把参数原样转给 Gradle，应用参数要写在 --args 里）
+./run.sh run --args="--open 四万秋.rachel"
+./run.sh run --args="--open=四万秋.rachel"
+./run.sh run --args="四万秋.rachel"          # 裸路径（文件关联/拖到图标上通常这么传）
+
+# 打包成原生程序之后（jpackage 产物）就直接是：
+lyrics-tuner --open 四万秋.rachel
 ```
 
 - 有参数且文件真的存在 → 直接打开（和点菜单「打开 .rachel 工程」**同一条路**，行为一致）；
