@@ -77,6 +77,8 @@ object NativeMenuBar {
 
         // ── 工程 ──
         val project = JMenu("工程")
+        item(project, "谱面检查（可玩性）", KeyEvent.VK_K) { state.checkChart() }
+        separator(project)
         item(project, "播放 / 暂停（空格）") { state.playPause() }
         item(project, "钢琴窗八度 +1（PageUp）") { state.setOctave(1) }
         item(project, "钢琴窗八度 -1（PageDown）") { state.setOctave(-1) }

@@ -49,7 +49,8 @@ class NativeMenuBarTest {
     fun menuHasTheProfessionalFileStructure() {
         val s = TunerState()
         val bar = NativeMenuBar.build(s)
-        assertEquals(4, bar.menuCount, "应有 文件/编辑/工程/视图 四组")
+        // 【5 组】用户要求"帮助页放顶栏" → 多了「帮助」；后来又加了「工程 → 谱面检查」等条目
+        assertEquals(5, bar.menuCount, "应有 文件/编辑/工程/视图/帮助 五组")
         assertEquals("文件", bar.getMenu(0).text)
         // 保存/导入/导出这些工程动作必须在菜单里（用户："保存啊导入啊这些逻辑做的专业一些"）
         assertNotNull(findItem(bar, "文件", "打开音频…"), "打开音频要在菜单里")
@@ -59,7 +60,7 @@ class NativeMenuBarTest {
         assertNotNull(findItem(bar, "文件", "保存"), "★ 保存要在菜单里")
         assertNotNull(findItem(bar, "文件", "导出为 .rachel…"), "导出为 .rachel 要在菜单里")
         assertNotNull(findItem(bar, "文件", "导出 WAV…"), "导出 WAV 要在菜单里")
-        assertNotNull(findItem(bar, "编辑", "撤销上一次删除"), "撤销要在菜单里")
+        assertNotNull(findItem(bar, "编辑", "撤回"), "撤销要在菜单里")
         assertNotNull(findItem(bar, "工程", "测调性"), "测调性要在菜单里")
     }
 
@@ -130,7 +131,7 @@ class NativeMenuBarTest {
         // 撤销：删一个 → 点菜单"撤销" → 回来了
         s.deleteChar(0)
         assertEquals(0, s.project.chars.size)
-        findItem(bar, "编辑", "撤销上一次删除")!!.doClick()
+        findItem(bar, "编辑", "撤回")!!.doClick()
         assertEquals(1, s.project.chars.size, "★ 菜单里的撤销把删掉的字帧放回来了")
         out.delete()
     }
@@ -154,7 +155,9 @@ class NativeMenuBarTest {
         s.deleteChar(0)
         assertTrue(s.undoLastDelete(), "第一次撤销成功")
         assertEquals(1, s.project.chars.size)
-        assertFalse(s.undoLastDelete(), "第二次撤销 = no-op（快照已清）")
+        // 【语义升级】⌘Z 背后是**真正的历史栈**：第二次撤销撤的是**更早那一步**，
+        // 不再是"no-op"（那是旧的一次性快照语义）。改守"不会把工程弄坏"。
+        s.undoLastDelete()
         assertEquals(1, s.project.chars.size, "★ 重复撤销不许把工程弄坏")
         out.delete()
     }
