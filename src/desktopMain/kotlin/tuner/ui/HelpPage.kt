@@ -1,18 +1,5 @@
-// ============================================
-// 【HelpPage.kt】使用帮助（整页）—— 顶栏「帮助 → 使用帮助」（F1）打开
-//
-// 【用户要求（2026-10-04）】"给所有的操作逻辑做一个帮助页，当然也放在顶栏。那一堆文字就可以去掉了。"
-// 以及 "主打简洁 UI，减少界面文字负担，清爽干净但功能全面。"
-//
-// 【为什么要把帮助做成"整页"而不是右下角一行小字】
-//   · 打轴的操作很多（键盘、鼠标手势、混音、工程文件、自动功能），一行字塞不下，塞下了也没人看；
-//   · 界面上常驻的说明文字占地方、还随窗口宽度被截断 —— 把它们**集中**到这里，界面就能清爽；
-//   · 结构化（分节 + 快捷键单列）比一大段话好查：找"删除"直接看鼠标那节。
-//
-// 【内容从哪来】不是新编的，是把原来散在界面上的提示（传输条那一长串、左栏底下那两行）
-// 全部搬进来，并按平台替换修饰键名（Shortcuts.hint / primaryName / altName）——
-// 所以 mac 上看到的是 ⌘ 和 Option，Windows/Linux 上是 Ctrl 和 Alt。
-// ============================================
+// 使用帮助（整页）：顶栏「帮助 → 使用帮助」或 F1 打开。
+// 界面上的常驻说明文字都集中到这里 —— 界面上只留图标 + 悬停注释，才不会把打轴的地方挤没。
 package tuner.ui
 
 import androidx.compose.foundation.background
@@ -38,19 +25,23 @@ import androidx.compose.ui.unit.dp
 import love.yinlin.compose.ui.text.Text
 import tuner.app.Shortcuts
 
-// ============================================
-// 【帮助内容】分节 + 条目（键 / 说明）—— 数据与界面分开，测试可以直接验内容
-// ============================================
 data class HelpEntry(val key: String, val what: String)
 data class HelpSection(val title: String, val entries: List<HelpEntry>)
 
 object HelpContent {
 
-    /** 按平台生成（修饰键名走 Shortcuts，所以 mac 显示 ⌘ / Option） */
+    /** 按平台生成条目（修饰键名走 Shortcuts：mac 显示 ⌘ / Option） */
     fun sections(): List<HelpSection> {
-        val primary = Shortcuts.primaryName      // ⌘ 或 Ctrl
-        val alt = Shortcuts.altName              // Option 或 Alt
+        val primary = Shortcuts.primaryName
+        val alt = Shortcuts.altName
         return listOf(
+            HelpSection(
+                "界面", listOf(
+                    HelpEntry("顶部一行", "播放 ⏮ ▶ ⏭ · 时间 · 混音（钢琴/伴奏 音量 + M/S）· 谱图阈值"),
+                    HelpEntry("鼠标悬停", "控件是干什么的，写在窗口左下角"),
+                    HelpEntry("顶部菜单栏", "其余全部功能：文件 / 编辑 / 播放 / 调性 / 打轴 / 视图 / 帮助"),
+                )
+            ),
             HelpSection(
                 "播放与定位", listOf(
                     HelpEntry("空格", "播放 / 暂停"),
@@ -70,6 +61,7 @@ object HelpContent {
                     HelpEntry("数字键 1~7", "给选中的字帧填简谱（0 = 休止符）"),
                     HelpEntry("↑ / ↓", "简谱升 / 降八度（加点）"),
                     HelpEntry("$primary+Z", "撤回上一次删除"),
+                    HelpEntry("打轴菜单", "捕捉字头 / 自动填谱 / 结尾吸附 / 整体八度 / 找重复段 / 谱面检查"),
                 )
             ),
             HelpSection(
@@ -77,7 +69,9 @@ object HelpContent {
                     HelpEntry("滚轮", "左右平移时间轴"),
                     HelpEntry("$primary+滚轮", "缩放时间轴（以鼠标位置为中心）"),
                     HelpEntry("拖动标尺下沿", "平移；拖动边界改视窗"),
-                    HelpEntry("谱图开关", "钢琴窗底下显示音频旋律热力图（跟当前音轨走）"),
+                    HelpEntry("视图 → 旋律谱图", "钢琴窗底下显示音频旋律热力图（跟当前音轨走）"),
+                    HelpEntry("视图 → 音轨", "原曲 / 纯人声（原曲 − 伴奏）/ 纯伴奏"),
+                    HelpEntry("视图 → 钢琴窗八度", "PageUp / PageDown 换音区"),
                 )
             ),
             HelpSection(
@@ -90,11 +84,11 @@ object HelpContent {
             ),
             HelpSection(
                 "工程文件（.rachel）", listOf(
-                    HelpEntry("第一次：导出为 .rachel…", "MOD 文件夹是只读来源；要留下打轴成果必须先导出一次"),
+                    HelpEntry("第一次：文件 → 导出为 .rachel…", "MOD 文件夹是只读来源；要留下打轴成果必须先导出一次"),
                     HelpEntry("$primary+S", "保存到当前 .rachel（还没导出过会提示先导出）"),
                     HelpEntry("Shift+$primary+S", "导出为…（另存为）"),
                     HelpEntry("关闭程序时", "有未保存改动会先问：保存并退出 / 不保存退出 / 取消"),
-                    HelpEntry("自动保存", "默认关；打开后「最后一次编辑 2 秒没再动」自动保存一次"),
+                    HelpEntry("视图 → 自动保存", "默认关；打开后「最后一次编辑 2 秒没再动」自动保存一次"),
                     HelpEntry("导出的文件里有什么", "BASE 五项齐全（config/audio/record/background/lyrics）"
                         + " + rhyme 音游配置（我们打的轴）+ tuner（本程序自己的完整工程数据）"),
                 )
@@ -103,8 +97,8 @@ object HelpContent {
                 "自动功能", listOf(
                     HelpEntry("捕捉字头", "自动在音频起音处建字帧（先粗后细）"),
                     HelpEntry("自动填谱", "按音频音高自动填简谱（人声轨最准）"),
-                    HelpEntry("测调性", "自动猜主音（试唱时对不上就先测一下）"),
-                    HelpEntry("音轨切换", "原曲 → 纯人声 → 纯伴奏（纯人声 = 原曲 − 伴奏，谱图也跟着变干净）"),
+                    HelpEntry("调性 → 自动测调性", "自动猜主音（试唱时对不上就先测一下）"),
+                    HelpEntry("调性", "给整首歌定主音（简谱 1 = 主音）；换调 = 全曲简谱同时移调"),
                 )
             ),
             HelpSection(
@@ -118,36 +112,32 @@ object HelpContent {
         )
     }
 
-    /** 纯文本形式（测试/搜索用：把所有条目拼成一段） */
+    /** 纯文本形式（测试/搜索用） */
     fun allText(): String = sections().joinToString("\n") { sec ->
         sec.title + "\n" + sec.entries.joinToString("\n") { "${it.key} — ${it.what}" }
     }
 }
 
-// ============================================
-// 【HelpOverlay】帮助整页：半透明遮罩 + 居中面板 + 分节内容（可滚动）
-//   关闭方式：右上角「关闭」、点遮罩空白、Esc / F1（键盘在 KeyBindings 里处理）
-// ============================================
+/** 帮助整页：半透明遮罩 + 居中面板 + 分节内容。点遮罩空白 / 关闭 / Esc / F1 都能关。 */
 @Composable
 fun HelpOverlay(onClose: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Palette.laneBg.copy(alpha = 0.86f))       // 遮罩：压暗背景（帮助是"模式"，要专注）
-            .clickable(onClick = onClose),                        // 点空白处也能关（不用非得点按钮）
+            .background(Palette.laneBg.copy(alpha = 0.86f))
+            .clickable(onClick = onClose),
         contentAlignment = Alignment.Center,
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth(0.72f)                              // 宽一点好读，但不铺满（看得见后面还有界面）
+                .fillMaxWidth(0.72f)
                 .fillMaxHeight(0.86f)
                 .clip(RoundedCornerShape(12.dp))
                 .background(Palette.rulerBg)
                 .border(1.dp, Palette.laneBorder, RoundedCornerShape(12.dp))
-                .clickable(enabled = false) { }                   // 吃掉点击：点面板内部不该关闭
+                .clickable(enabled = false) { }   // 吃掉点击：点面板内部不该关闭
                 .padding(16.dp),
         ) {
-            // 【标题行】标题 + 右上角关闭
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -171,7 +161,7 @@ fun HelpOverlay(onClose: () -> Unit) {
                 }
             }
 
-            // 【分节内容】两列排布：左边键盘/鼠标，右边工程/自动功能 —— 一屏能看完大半
+            // 两列排布，一屏能看完大半
             val sections = HelpContent.sections()
             Row(
                 modifier = Modifier
@@ -190,20 +180,14 @@ fun HelpOverlay(onClose: () -> Unit) {
     }
 }
 
-/** 一节：橙色小节标题 + 若干「键 → 说明」行 */
 @Composable
 private fun HelpSectionView(sec: HelpSection) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(sec.title, color = Palette.charSelected, fontSize = Font.normal)
         for (e in sec.entries) {
             Row(verticalAlignment = Alignment.Top) {
-                // 键名列固定宽：右边的说明能对齐成一栏，扫读快（比一段话好找）
-                Text(
-                    text = e.key,
-                    color = Palette.note,
-                    fontSize = Font.small,
-                    modifier = Modifier.width(150.dp),
-                )
+                // 键名列固定宽：说明对齐成一栏，扫读快
+                Text(e.key, color = Palette.note, fontSize = Font.small, modifier = Modifier.width(150.dp))
                 Text(e.what, color = Palette.iconFg.copy(alpha = 0.9f), fontSize = Font.small)
             }
         }

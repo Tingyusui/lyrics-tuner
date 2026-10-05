@@ -1,242 +1,131 @@
-// ============================================
-// 【LyricsPanel.kt】歌词面板（手稿左下面板）
-// 多行输入框（空态引导）+ 生成字帧按钮 + 逐字状态行（chip，可点选中）
-// 目前没有歌词文件 → 由用户在这里输入/粘贴
-// ============================================
+// 左栏：歌词输入 + 逐字状态 chip。
+// 【为什么必须 remember】InputState 若跟着重组重建，用户打的字会整段消失（字帧编辑会触发重组）。
+// 【为什么改字不动时间】字帧不存文字，第 i 个槽显示什么字是 lyricTextAt(i) 实时取的。
 package tuner.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.verticalScroll   // 歌词 chip 区超出高度自己滚
-import androidx.compose.foundation.rememberScrollState   // 记住滚动位置
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged   // 监听歌词输入框焦点（打字时全局快捷键让位）
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
-// 字号统一走 Font 表（见 Typography.kt），这里不再直接用 .sp
 import love.yinlin.compose.ui.text.Input
 import love.yinlin.compose.ui.text.InputState
-import love.yinlin.compose.ui.icon.Icons
-import love.yinlin.compose.ui.input.CheckBox
 import love.yinlin.compose.ui.text.Text
-import love.yinlin.compose.ui.input.PrimaryButton
 import tuner.app.Shortcuts
 import tuner.app.TunerState
 import tuner.model.formatTime
 
-// ============================================
-// 【LyricsPanel】歌词列（左侧 260dp）
-// onFocusChanged：把"歌词输入框有没有焦点"报给主界面 —— 打字时全局快捷键要让位，
-//                 否则在歌词框里敲空格会变成"播放/暂停"、敲字母会变成"打音符"
-// ============================================
+/** 歌词列：输入框（weight 大，窗口越大它越长）+ 逐字 chip（可滚） */
 @Composable
-fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
+fun LyricsPanel(
     state: TunerState,
-    onOpenAudio: () -> Unit,
     modifier: Modifier = Modifier,
-    onImportLyrics: () -> Unit = {},           // 导入 .qrc / .lrc / 音游谱面（主界面给文件对话框）
-    onOpenMod: () -> Unit = {},                // 加载 MOD 文件夹（伴奏/LRC/琴韵谱面一把载入）
-    // 【.rachel 工程文件】用户 2026-10-05："mod 文件夹只能导入，第一次一定要导出成 rachel 文件
-    // 后面才能面向 rachel 文件做保存" —— 所以这三个动作是分开的（打开 / 导出为 / 保存）
-    onOpenRachel: () -> Unit = {},             // 打开 .rachel（继续之前的工作）
-    onExportRachel: () -> Unit = {},           // 导出为 .rachel…（第一次必须走这里，也是"另存为"）
-    onSaveRachel: () -> Unit = {},             // 保存（⌘/Ctrl+S；写回当前 .rachel）
-    onFocusChanged: (Boolean) -> Unit = {},   // 输入框焦点变化回调（默认空实现）
+    onFocusChanged: (Boolean) -> Unit = {},   // 打字时全局快捷键让位
 ) {
-    // ============================================
-    // 【输入状态】Rachel 的 InputState：textbox 的受控状态
-    // ⚠️ 必须用 remember 包住！这是用户报障的根因：
-    //   "我打好歌词后创建一个字帧，textbox 里的东西就全消失了"
-    // 原来的写法是 `InputState(state.lyricsText)` —— 每次【重组】都会新建一个 InputState，
-    // 初值取 state.lyricsText。而"在波形上建一个字帧"会改工程数据 → 触发重组
-    // → InputState 被重建成"上次保存进 state 的文本"（用户刚打的字还没保存进去，是空的）
-    // → 输入框里的字就整段消失了。
-    // 用 remember { } 之后：整个界面生命周期里只建一次，重组多少次都不会丢。
-    // 注意别用 Rachel 的 rememberInputState(text)：它是 remember(text) { ... }，
-    // text 一变就会重建，同样会丢（我们这里的 text 只由"生成字帧"按钮更新，但没必要冒险）。
-    // ============================================
-    val inputState = remember { InputState(state.lyricsText) }   // 只建一次（重组不重建）
+    val inputState = remember { InputState(state.lyricsText) }
 
-    // 【边打字边存回 state】这样别处读 state.lyricsText 永远是最新的，
-    // 界面万一被销毁重建（换主题/换布局）也能把用户打的字接回来。
-    // 读 inputState.text 本身就会订阅它的变化（Rachel 内部是 Compose 状态）。
     val typed = inputState.text
-    LaunchedEffect(typed) {
-        // 【实时】一边打字一边重新解析歌词：字帧上的文字是按下标实时取的，
-        // 所以这里改完，波形上的字立刻跟着变（时间槽一个都不动）
-        state.applyLyrics(typed)
-    }
+    LaunchedEffect(typed) { state.applyLyrics(typed) }   // 边打字边重解析：波形上的字立刻跟着变
 
-    // ============================================
-    // 【外部改了歌词 → 同步回输入框】（导入 QRC / LRC / 音游谱面时走这条）
-    // 为什么要这一段：inputState 是 remember 只建一次的（见上面的坑），
-    // 所以 TunerState.applyImportedLyrics 把导入的歌词写进 state.lyricsText 之后，
-    // 输入框里还是旧内容 —— 用户会以为"导入没成功"（其实字帧和文字都已经载好了）。
-    // 【为什么不会和打字打架】打字时 state.lyricsText 与 inputState.text 始终相等
-    // （applyLyrics 刚刚同步过），条件不成立就不动它。
-    // ============================================
+    // 导入谱面时歌词是外面改的，要同步回输入框（打字时两者相等，不会打架）
     LaunchedEffect(state.lyricsText) {
         if (inputState.text != state.lyricsText) inputState.text = state.lyricsText
     }
 
-    Column(   // 竖排
+    Column(
         modifier = modifier
-            .width(Font.scaled(280))            // 固定宽 280dp（原 260：字体放大后要宽一点才装得下同行的字）
-            .fillMaxHeight()                    // 高度占满
+            .width(Font.scaled(280))
+            .fillMaxHeight()
             .background(Palette.laneBg)
             .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)   // 子元素间距
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // 【标题】
-        Text("歌词", color = Palette.iconFg, fontSize = Font.title)   // 栏目标题
+        Text("歌词", color = Palette.iconFg, fontSize = Font.title)
 
-        // 【输入框】多行文本：粘贴歌词（一行一句）
-        // 【为什么要用 weight 而不是固定 8 行】用户要求"歌词框要够长"：
-        // 固定行数在窗口拉大/缩小时都不会变，长歌词要来回滚很别扭。
-        // weight(1.4f) = 把"标题/按钮/chip 之外剩下的高度"按比例分给输入框，
-        // 窗口多大它就多长（配合下面的 chip 区一起分配）。
-        // maxLines 给一个大数：让它自己长，滚不滚由 BasicTextField 内部处理。
-        Input(   // Rachel 的多行输入框
-            state = inputState,                  // 输入内容存在这个 state 里（外面读它解析歌词）
-            hint = "还没有歌词：把歌词粘进来（一行一句），点「生成字帧」",
-            maxLines = 200,                      // 行数上限给大：高度由 weight 决定，长歌词自己滚
-            minLines = 8,                        // 最少 8 行高（空着也有一块像样的输入区）
+        Input(
+            state = inputState,
+            hint = "把歌词粘进来（一行一句）",
+            maxLines = 200,
+            minLines = 8,
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1.4f)                    // 吃掉剩余高度的大头（窗口越大歌词框越长）
-                // 【焦点监听】Rachel 的 Input 会把 modifier 直接交给 BasicTextField，
-                // 所以这个 onFocusChanged 报的就是"光标在不在歌词框里"
-                .onFocusChanged { onFocusChanged(it.isFocused) }
+                .weight(1.4f)
+                .onFocusChanged { onFocusChanged(it.isFocused) },
         )
 
-        // ============================================
-        // 【工具栏：图标按钮】用户 2026-10-04 报障："歌词框下面的一堆按钮是不是整体看起来很臃肿？
-        // ……让界面清爽一点，做到顶部菜单后这些都要简化。可以做一些简易图标按钮来代替这些。"
-        //   · 原来 7 个通栏大按钮（重新解析/打开音频/导入歌词·谱面/加载 MOD/打开工程/导出/保存）
-        //     在左栏里堆了 6 行，把歌词框挤掉一半高度，视觉上就是"一堵按钮墙"；
-        //   · 现在：**4 个图标按钮一行**（带悬停标签，鼠标移上去才显示文字）+ **1 个主按钮**
-        //     （未导出时是「导出为 .rachel…」= 第一次必须做的事；导出过就是「保存」+ 脏标记）；
-        //   · "重新解析歌词"去掉了：文本框每敲一个字就已经实时解析（applyLyrics 在 LaunchedEffect 里），
-        //     那个按钮只是保险，功能已由实时解析覆盖（顶栏菜单里也还能触发导入）。
-        //   · 全部动作在顶栏菜单里都有（文件 → 打开音频/导入歌词/加载 MOD/打开工程/保存/导出），
-        //     按钮只是"高频入口"，所以可以瘦身。
-        // ============================================
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconActionButton(Icons.AudioFile, "打开音频（FLAC/WAV/MP3）", onOpenAudio)
-            IconActionButton(Icons.QueueMusic, "导入歌词 / 谱面（QRC·LRC·谱面）", onImportLyrics)
-            IconActionButton(Icons.LibraryMusic, "加载 MOD（文件夹，只读来源）", onOpenMod)
-            IconActionButton(Icons.Album, "打开 .rachel 工程（继续之前的工作）", onOpenRachel)
-        }
-
-        // 【主按钮】第一次必须「导出为 .rachel…」（MOD 是只读来源，不导出就没有可写的地方）；
-        // 导出过之后它变成「保存」，带 ● 表示有未保存改动 —— 一个按钮说清"现在该干什么"。
-        PrimaryButton(
-            text = if (state.currentArchive == null) "导出为 .rachel…"
-            else "保存" + if (state.archiveDirty) " ●" else "",
-            modifier = Modifier.fillMaxWidth(),
-            onClick = if (state.currentArchive == null) onExportRachel else onSaveRachel,
-        )
-
-        // 【自动保存】默认关（用户 2026-10-05："可以设计，但是默认关闭"）：
-        // 开了之后"最后一次编辑 2 秒没再动"就自动 ⌘S；没导出过时仍然靠关闭提示兜底
-        CheckBox(
-            checked = state.autoSave,
-            onChecked = { state.setAutoSave(it) },
-            text = "自动保存（编辑 2 秒后自动 ⌘S）",
-        )
-
-        // 【逐字状态行】每个字一个 chip：未打轴灰 / 已打轴蓝 / 选中橙
-        // FlowRow = 自动换行的行（字多时往下一行排）
-        // 【为什么要套一层滚动】字多的时候 chip 会很多，不滚的话会把歌词框挤没；
-        // 这里给 chip 区一个较小的 weight（0.6），超出高度自己滚，
-        // 保证"歌词框永远是长的那一块"（用户要求"歌词框要够长"）。
         Column(
             Modifier
                 .fillMaxWidth()
-                .weight(0.6f)                       // chip 区只占小头
-                .verticalScroll(rememberScrollState())   // 字太多就滚
+                .weight(0.6f)
+                .verticalScroll(rememberScrollState()),
         ) {
-        FlowRow(                                    // FlowRow = 自动换行的横向排列
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),   // 字与字横着隔 4dp
-            verticalArrangement = Arrangement.spacedBy(4.dp)      // 换行后行间也隔 4dp
-        ) {
-            val project = state.project                          // 工程（时间槽 + 歌词字）
-            val sr = project.sampleRate                          // 采样率（时间显示要用）
-            val frameCount = project.frameCount                  // 已经打了几个时间槽
-            val lyricCount = project.lyricCount                  // 歌词一共几个字
-            val total = maxOf(frameCount, lyricCount)            // chip 总数 = 两者取大
-            for (i in 0 until total) {
-                val isFrame = i < frameCount                     // 前段是"时间槽"，后段是"还没打轴的字"
-                val text = project.lyricTextAt(i)                // ★ 文字按下标实时取（字帧不存文字）
-                val selected = isFrame && i == project.selectedChar
-                // chip 底色：选中橙 / 已打轴蓝 / 还没打轴灰
-                val bg = when {
-                    selected -> Palette.charSelected             // 当前选中的时间槽
-                    isFrame -> Palette.charPlaced                // 已经打了轴
-                    else -> Palette.charUnplaced                 // 歌词里还没打轴的字
-                }
-                // chip 上的文字：时间槽显示「字 + 起始时间」；没打轴的字只显示字；
-                // 槽比字多时（歌词变短了）显示一个占位符，提醒"这个槽没有对应的字"
-                val label = when {
-                    isFrame && text.isEmpty() -> "·（无字）"
-                    isFrame -> "$text ${formatTime(project.chars[i].startFrame, sr)}"
-                    else -> text
-                }
-                Box(   // 一个 chip
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))   // 圆角 4dp（chip 的形状）
-                        .background(bg.copy(alpha = if (selected) 1f else 0.6f))   // 选中的不透明，其余半透明
-                        // 【下一个要打的位置】描一圈亮黄边：告诉用户"Alt/Option+左键点波形会在这里加一个槽"
-                        .then(
-                            if (i == frameCount) Modifier.border(1.dp, Palette.charFlag, RoundedCornerShape(4.dp))
-                            else Modifier
-                        )
-                        .clickable {
-                            if (isFrame) {                            // 点时间槽 = 选中 + 跳到它
-                                state.selectChar(i)
-                                state.seek(project.chars[i].startFrame)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                val project = state.project
+                val sr = project.sampleRate
+                val frameCount = project.frameCount
+                val total = maxOf(frameCount, project.lyricCount)
+                for (i in 0 until total) {
+                    val isFrame = i < frameCount
+                    val text = project.lyricTextAt(i)
+                    val selected = isFrame && i == project.selectedChar
+                    val bg = when {
+                        selected -> Palette.charSelected
+                        isFrame -> Palette.charPlaced
+                        else -> Palette.charUnplaced
+                    }
+                    val label = when {
+                        isFrame && text.isEmpty() -> "·（无字）"
+                        isFrame -> "$text ${formatTime(project.chars[i].startFrame, sr)}"
+                        else -> text
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(bg.copy(alpha = if (selected) 1f else 0.6f))
+                            // 亮黄描边 = 下一个要打的位置（Alt/Option+左键点波形会插在这里）
+                            .then(
+                                if (i == frameCount) Modifier.border(1.dp, Palette.charFlag, RoundedCornerShape(4.dp))
+                                else Modifier,
+                            )
+                            .clickable {
+                                if (isFrame) {
+                                    state.selectChar(i)
+                                    state.seek(project.chars[i].startFrame)
+                                }
                             }
-                        }
-                        .padding(horizontal = 6.dp, vertical = 3.dp)
-                ) {
-                    Text(label, color = Palette.iconFg, fontSize = Font.small)   // 画出来
+                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                    ) {
+                        Text(label, color = Palette.iconFg, fontSize = Font.small)
+                    }
                 }
             }
         }
-        }   // ← chip 区（可滚动）结束
 
-        // 【空态提示】一句引导（手稿要求"暂时没有歌词文件"给明确引导）
-        if (state.project.chars.isEmpty() && state.project.lyricCount == 0) {   // 空态提示
-            Text(   // 引导语
-                // 文案按平台生成：macOS 上 Alt 键叫 Option（用户 2026-10-05 指出）——
-                // 统一走 Shortcuts.hint，正文里不再硬编某个平台的键名
-                // 【缩短】原来是一长句（用户 2026-10-04："减少界面文字负担"）——
-                // 详细步骤都在帮助页里（F1），这里只留"下一步做什么"四个字级别的提示
+        if (state.project.chars.isEmpty() && state.project.lyricCount == 0) {
+            Text(
                 "粘歌词到上面 → " + Shortcuts.hint("Alt+左键") + "点波形加字帧　（F1 帮助）",
                 color = Palette.iconFg.copy(alpha = 0.5f),
-                fontSize = Font.small
+                fontSize = Font.small,
             )
         }
     }

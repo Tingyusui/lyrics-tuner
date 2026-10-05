@@ -28,6 +28,7 @@ import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEventType
 // Alt/Ctrl 这类键盘修饰键：给离屏场景发指针事件时要显式带上（WaveformView 靠它判断 Alt+左键）
 import androidx.compose.ui.input.pointer.PointerKeyboardModifiers
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Density
 
 import java.io.File
@@ -606,94 +607,93 @@ class UiRenderTest {
         scene.close()   // 一个 scene 用到底，别忘了关
     }
 
-    // ============================================
-    // 【测试 4】播放线不能画到左栏（歌词面板）上面去
-    // 用户实测报障："鼠标滚动可使播放条出现在左栏之上"。
-    // 根因：Canvas 默认【不裁剪】。视窗滚过播放线之后 timeline.xOf() 返回负数，
-    // 播放线就被画到画布左边界之外，直接盖在隔壁的歌词面板上。
-    // 字帧字形、字帧文字标签也有同样问题（x 为负时溢出）。
-    // ============================================
     // ============================================================
-    // 【工程文件按钮必须真的画出来】左栏的「打开 .rachel 工程 / 导出为 .rachel… / 保存」
-    // 是这次新增的最高频动作（用户要求"之后所有修改都在该 rachel 文件的基础上"）。
-    // 左栏是个纵向 Column，自己加东西最容易把别人挤没（用户报过"按钮被 Row 悄悄裁掉"），
-    // 所以这里量一下：这三个按钮的底色像素必须真实存在。
-    // 【用合成音频】这条与"音频里是什么歌"无关 —— 不依赖那个 400MB 素材。
+    // 【顶部只有一行、而且矮】用户 2026-10-05："界面上臃肿的按钮全部收到顶部菜单栏，
+    // 只留要即时调整的控件（简易图标 + 悬停注释）"。
+    // 高度直接量布局（不猜像素）；再验三件事：播放键真画在最上面那一行、
+    // 那一行的内容没被 Row 悄悄裁掉（窗口窄到 1200 也不裁）、状态栏在窗口底部。
+    // 【用合成音频】与音频里是什么歌无关，不依赖那个 400MB 素材。
     // ============================================================
     @Test
-    fun projectFileButtonsAreVisibleInTheLeftPanel() {
+    fun topChromeIsOneThinRowAndNothingIsClipped() {
         val state = syntheticLoadedState()
-        state.applyLyrics("按钮可见性")
-        // 【用设计基准窗口尺寸】和 toolStripIsFullyVisible 同一个口径（1920×1080）——
-        // 版式断言要对着"设计基准"量，不然窗口一小，量的位置就整体上移了
-        val scene = ImageComposeScene(width = Constants.WINDOW_WIDTH, height = Constants.WINDOW_HEIGHT, density = Density(1f)) {
-            TunerScreen(state = state)
+        state.applyLyrics("顶部一行")
+
+        // ① 量高度：顶部控件行 = TransportBar 一个 Row
+        var topH = 0
+        val probe = ImageComposeScene(width = 1280, height = 400, density = Density(1f)) {
+            androidx.compose.foundation.layout.Column {
+                androidx.compose.foundation.layout.Box(
+                    androidx.compose.ui.Modifier.onGloballyPositioned { topH = it.size.height }
+                ) { tuner.ui.TransportBar(state) }
+            }
         }
-        val img = renderFrame(scene)
-        // 主按钮底色（从渲染结果采样：RGB 36,113,163）。左栏 x<300、三个工程按钮在 y≈750..870
-        val buttonBlue = Color(0xFF2471A3)
-        val n = colorCount(img, 0, 300, 750, 870, listOf(buttonBlue))
-        println("[左栏] 工程文件按钮的底色像素 = $n")
-        // 先把渲染结果落盘（失败时才有东西可看），再断言
-        val out = File("build/ui-project-buttons.png")
-        out.parentFile?.mkdirs()
-        out.writeBytes(assertNotNull(scene.render().encodeToData()).bytes)
-        assertTrue(n > 8_000, "左栏的工程文件按钮（打开 .rachel / 导出为 / 保存）应当可见（底色像素 $n）")
-        scene.close()
+        renderFrame(probe)
+        probe.close()
+        println("[chrome] 顶部控件行高度 = ${topH}px")
+        assertTrue(topH in 1..60, "顶部控件行应当只有一行控件那么高（现在 ${topH}px）")
+
+        // ② 画满整窗：播放键在最上面那一行里 + 那一行的内容完整可见
+        for ((W, H) in listOf(Constants.WINDOW_WIDTH to Constants.WINDOW_HEIGHT, 1200 to 800)) {
+            val scene = ImageComposeScene(width = W, height = H, density = Density(1f)) {
+                TunerScreen(state = state)
+            }
+            val img = renderFrame(scene)
+            if (W == Constants.WINDOW_WIDTH) {
+                val out = File("build/ui-chrome.png")
+                out.parentFile?.mkdirs()
+                out.writeBytes(assertNotNull(scene.render().encodeToData()).bytes)
+            }
+            // 播放三角用 Palette.playhead 画，只可能出现在顶部那一行里
+            val playPx = colorCount(img, 0, 130, 0, topH, listOf(Palette.playhead))
+            assertTrue(playPx > 10, "播放键应画在顶部那一行里（${W}x$H 下只有 $playPx 像素）")
+
+            val bg = argb(Palette.laneBg) and 0xFFFFFF
+            var rightmost = -1
+            for (x in W - 1 downTo 0) {
+                if ((0 until topH).any { y -> (img.getRGB(x, y) and 0xFFFFFF) != bg }) { rightmost = x; break }
+            }
+            println("[chrome] ${W}x$H：顶部行内容最右 x=$rightmost")
+            assertTrue(rightmost in 1 until W - 8, "顶部行的内容被裁掉了：最右 x=$rightmost（窗口 $W）")
+            scene.close()
+        }
     }
 
+    // ============================================================
+    // 【悬停注释落在左下角】用户 2026-10-05："保留简易图标，鼠标悬停要有窗口左下角显示注释"。
+    // 守三件事：① 悬停真的写入状态；② 注释真的画在状态栏（左下角，Palette.note 色）；
+    // ③ 移开即恢复状态消息。
+    // ============================================================
     @Test
-    fun toolStripIsFullyVisible() {
-        // 【用户报"默认窗口再大一点，都要装不下了"】工具行（八度/钢琴轨/导出/人声/谱图/
-        // 阈值/捕捉×4）以前全挤在调性行里，Row 把超出的按钮【悄悄裁掉】——用户看不到
-        // 按钮 = 功能"消失"。现在拆成独立工具行 + 窗口 1920×1080。
-        // 这条测试量"工具行内容的最右像素 < 窗口宽-8"：被裁的话内容会顶到窗口右缘。
-        val state = loadedState()
-        state.applyLyrics("工具行")
-        val W = Constants.WINDOW_WIDTH
-        val H = Constants.WINDOW_HEIGHT
+    fun hoveringAButtonShowsItsHintInTheBottomLeft() {
+        val state = syntheticLoadedState()
+        val W = 1280
+        val H = 800
         val scene = ImageComposeScene(width = W, height = H, density = Density(1f)) {
             TunerScreen(state = state)
         }
+        renderFrame(scene)
+        assertTrue(state.hoverHint == null, "没悬停时不该有注释")
+
+        // 传输行：padding 10 + [prev 32][8][play 32][8][next 32]，行高 44×1.15 → 圆心 y≈25
+        scene.sendPointerEvent(PointerEventType.Move, Offset(66f, 25f))
         val img = renderFrame(scene)
-        // 找出所有 laneBg 的横行（传输条/调性行/工具行/轨道区都是 laneBg 背景），
-        // 工具行 = 第三条 laneBg 横带（传输条、调性行之后）
-        val bg = argb(Palette.laneBg) and 0xFFFFFF
-        fun isBg(x: Int, y: Int): Boolean = (img.getRGB(x, y) and 0xFFFFFF) == bg
-        // 数 laneBg 横带：每行统计该行 laneBg 像素占比
-        val laneRows = ArrayList<Int>()
-        for (y in 0 until H) {
-            var n = 0
-            for (x in 0 until W step 8) if (isBg(x, y)) n++
-            if (n > (W / 8) * 9 / 10) laneRows.add(y)     // 90% 以上都是背景 = 一条 lane 带
-        }
-        assertTrue(laneRows.size > 100, "应能找到 lane 带（现在 ${laneRows.size} 行）")
-        // 分组连续行 → 每条带
-        val bands = ArrayList<IntRange>()
-        var from = laneRows.first(); var prev = laneRows.first()
-        for (y in laneRows.drop(1)) {
-            if (y != prev + 1) { bands.add(from..prev); from = y }
-            prev = y
-        }
-        bands.add(from..prev)
-        println("[工具行] lane 带数 = ${bands.size}，各带高度 = ${bands.map { it.last - it.first + 1 }}")
-        assertTrue(bands.size >= 3, "应有至少 3 条横带（传输条/调性行/工具行），实际 ${bands.size}")
-        // 工具行 = 第三条带；量它内容的最右像素（非背景）
-        val tool = bands[2]
-        var rightmost = -1
-        for (x in W - 1 downTo 0) {
-            var hasContent = false
-            for (y in tool) {
-                if (!isBg(x, y)) { hasContent = true; break }
-            }
-            if (hasContent) { rightmost = x; break }
-        }
-        println("[工具行] 带内 y=${tool.first}..${tool.last}，内容最右像素 x=$rightmost（窗口 $W，padding 10dp）")
-        assertTrue(rightmost in 1 until W - 8, "★ 工具行的内容必须完整可见（不被 Row 裁掉）：最右 x=$rightmost，窗口 $W")
+        println("[悬停] hoverHint = ${state.hoverHint}")
+        assertNotNull(state.hoverHint, "悬停播放键应当给出注释")
+        assertTrue(state.hoverHint!!.contains("播放"), "悬停播放键的注释应当是播放相关（现在 ${state.hoverHint}）")
+
+        val n = colorCount(img, 0, 400, H - 40, H, listOf(Palette.note))
+        println("[悬停] 状态栏里 note 色（注释文字）像素 = $n")
+        assertTrue(n > 20, "注释应当画在窗口左下角的状态栏里（note 色像素 $n）")
+
+        scene.sendPointerEvent(PointerEventType.Exit, Offset(66f, 25f))
+        assertTrue(state.hoverHint == null, "鼠标移开应恢复状态消息")
         scene.close()
     }
 
-@Test
+    // 播放线、字帧字形/标签都必须被画布裁掉：视窗滚过播放线后 xOf() 返回负数，
+    // Canvas 默认不裁剪，就会盖到隔壁的歌词栏上（用户实测报过）。
+    @Test
     fun playheadDoesNotSpillIntoLeftPanel() {
         val state = loadedState()
         state.applyLyrics("越界测试")
