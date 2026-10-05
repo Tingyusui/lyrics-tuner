@@ -222,6 +222,8 @@ class TunerApplication : PlatformApplication<TunerApplication>(mApp, PlatformCon
 // 事件分发/主题），你永远不用写 —— 这就是"框架"
 // ============================================
 fun main() {
+    // 【三桌面自检】一行说清这个平台上哪些能力成立（用户报障时先看这行）
+    println("[启动] " + tuner.app.PlatformAudit.describe())
     // 【第一件事】装崩溃兜底：任何线程的未捕获异常都写进 crash.log
     // （必须在建窗口之前装，否则启动阶段的异常照样没记录）
     tuner.app.CrashGuard.install()

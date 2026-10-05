@@ -90,7 +90,7 @@ object ModLoader {
             when (slot) {
                 // 【config】MusicInfo JSON（UTF-8）：id/name/singer/album/chorus
                 "config" -> {
-                    val root = runCatching { Json.parseToJsonElement(f.readText()) }.getOrNull()
+                    val root = runCatching { Json.parseToJsonElement(tuner.io.TextFiles.readAuto(f)) }.getOrNull()
                     if (root is JsonObject) {
                         fun str(k: String) = (root[k] as? kotlinx.serialization.json.JsonPrimitive)?.content
                         id = str("id"); name = str("name"); singer = str("singer"); album = str("album")
