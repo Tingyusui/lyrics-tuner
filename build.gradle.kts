@@ -45,11 +45,9 @@ val prefsDir = projectRoot.resolve(".prefs")                 // MIDI 偏好目�
 val skikoArgs = buildList {
     if (skikoCacheDir != null) add("-Dskiko.library.path=${skikoCacheDir.absolutePath}")
     add("--enable-native-access=ALL-UNNAMED")                 // JDK 25 的 FFI 显式授权
-    // 【钢琴轨离线渲染】Gervill 的"拉模式"接口（AudioSynthesizer.openStream）在 JDK 内部包
-    // com.sun.media.sound 里，默认不导出 —— 不加这个参数，反射调用会抛 IllegalAccessException，
-    // 于是钢琴只能继续走"实时 MIDI"（同步精度差）。加上它才能把钢琴离线渲成 PCM、和伴奏混成一路。
-    // 代码里做了能力探测：拿不到就自动回退实时 MIDI，功能不会残。
-    add("--add-exports=java.desktop/com.sun.media.sound=ALL-UNNAMED")
+    // 【已删除：--add-exports=java.desktop/com.sun.media.sound】
+    // 那是给 Gervill 的"拉模式"（JDK 内部 API）开的口子。2026-10-04 起钢琴离线渲染改成
+    // 纯 Kotlin 合成器（audio/PianoSynth.kt），不再碰 JDK 内部包，这个参数与子 JVM 兜底一起退役。
     if (prefsDir.isDirectory || prefsDir.mkdirs()) add("-Djava.util.prefs.userRoot=${prefsDir.absolutePath}")
     // 【渲染后端】这台开发机是无显卡虚拟机，Skia 的 OpenGL 上下文偶尔创建失败 →
     // Linux 上默认软件渲染最稳；Windows/macOS 用系统默认（真机有硬件加速更好）。

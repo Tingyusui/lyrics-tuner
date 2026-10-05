@@ -52,6 +52,11 @@ class SmokeTest {
 
     private fun state(): TunerState = TestAudio.state()
 
+    // 【钢琴那几条冒烟项专用的 state】不依赖那个 400MB 的真实素材（见 TestAudio.syntheticState）：
+    // 钢琴冒烟验的是"烘轨/失效重渲/导出"这条链路，跟音频里是什么歌无关 ——
+    // 用合成音频才能在任何机器上把 S18~S21 真正跑起来（以前没素材就整组跳过）。
+    private fun pianoState(): TunerState = TestAudio.syntheticState()
+
     // 【造键盘事件】桌面端 Compose 的 KeyEvent 要用它自己的工厂函数造（标了内部 API）
     @OptIn(InternalComposeUiApi::class)
     // 【主修饰键】macOS = ⌘ / Win-Linux = Ctrl —— 统一走 TestModifiers（不许再硬编 isCtrlPressed，
@@ -510,15 +515,15 @@ class SmokeTest {
         val s = state()
         try {
             s.setAudioVolume(0.5f)
-            s.setMidiVolume(0.8f)
+            s.setPianoVolume(0.8f)
             s.setAudioMuted(true)
             assertEquals(true, s.audioMuted, "伴奏静音了")
-            assertEquals(false, s.midiMuted, "钢琴不该被带着静音")
+            assertEquals(false, s.pianoMuted, "钢琴不该被带着静音")
             assertEquals(true, s.player?.muted, "播放器要真的静音")
-            s.setMidiMuted(true)
+            s.setPianoMuted(true)
             s.setAudioMuted(false)
             assertEquals(false, s.audioMuted, "取消伴奏静音")
-            assertEquals(true, s.midiMuted, "钢琴仍然静音（两条线互不干扰）")
+            assertEquals(true, s.pianoMuted, "钢琴仍然静音（两条线互不干扰）")
             pass("S13", "混音两条线独立（伴奏静音不动钢琴，反之亦然）")
         } finally {
             s.player?.close()
@@ -649,7 +654,8 @@ class SmokeTest {
     // ============================================================
     // S18 钢琴轨采样级同步（用户问的"播放条经过音符瞬间发声"）
     //
-    // 做法：Gervill 拉模式【离线渲染】钢琴 → 和伴奏混进同一条音频流（DAW 的 freeze/bounce 思路）。
+    // 做法：**纯 Kotlin 合成器**（audio/PianoSynth.kt）【离线渲染】钢琴 → 和伴奏混进同一条音频流
+    //      （DAW 的 freeze/bounce 思路）。原来是 Gervill 拉模式，2026-10-05 已退役（不再需要 --add-exports）。
     // 这里断言两件事：① 渲染出来的钢琴起振点正好落在音符帧上（误差 ≤1ms，实测 0~0.15ms）；
     //               ② 播放器写出去的音频里，音符帧之前没有钢琴声、之后立刻有。
     // ============================================================
@@ -659,7 +665,7 @@ class SmokeTest {
             println("[冒烟] ⚠ S18 本机不支持离线渲染（缺 --add-exports），已自动回退实时 MIDI")
             return
         }
-        val s = state()
+        val s = pianoState()
         try {
             s.applyLyrics("同步")
             s.placeCharAt(ms(1000))                      // 1s 处一个音
@@ -696,7 +702,7 @@ class SmokeTest {
     // ============================================================
     @Test
     fun test19_一键渲染导出WAV() {
-        val s = state()
+        val s = pianoState()
         var f: java.io.File? = null
         try {
             s.applyLyrics("导出")
@@ -718,44 +724,32 @@ class SmokeTest {
     }
 
     // ============================================================
-    // S20 子 JVM 兜底：当前 JVM 缺 --add-exports（IDEA 热重载启动就是这样）也要能烘钢琴轨
+    // S20 钢琴轨由**纯 Kotlin 合成器**渲染（不需要任何 JVM 参数、没有子进程）
+    // 2026-10-04 改：原来这条测的是"子 JVM 兜底"（Gervill 拉模式是 JDK 内部 API，
+    // 主程序拿不到 --add-exports 时得自己拉一个子 JVM 去渲）。钢琴改成自己算波形之后，
+    // 那套兜底连同 --add-exports 一起删了 —— 冒烟项改成验"新实现真的能就绪"。
     // ============================================================
     @Test
-    fun test20_子JVM兜底() {
-        if (!tuner.audio.PianoRenderer.availableInProcess) {
-            println("[冒烟] ⚠ S20 本机进程内不可用，跳过（说明连测试 JVM 都没带参数）")
-            return
-        }
-        tuner.audio.PianoRenderer.forceChildJvm = true
+    fun test20_纯Kotlin钢琴渲染() {
+        val s = pianoState()
         try {
-            val s = state()
-            try {
-                s.applyLyrics("兜底")
-                s.placeCharAt(ms(1000))
-                s.selectChar(0)
-                s.setJianpu(1)
-                // 强制走子 JVM 之后，渲染依然要能就绪
-                s.renderPianoTrackNow()
-                val t0 = System.currentTimeMillis()
-                while (s.pianoState != tuner.app.TunerState.PianoState.RENDERING &&
-                    s.pianoState != tuner.app.TunerState.PianoState.READY &&
-                    System.currentTimeMillis() - t0 < 5_000
-                ) { s.tick(); Thread.sleep(30) }
-                val t1 = System.currentTimeMillis()
-                while (s.pianoState != tuner.app.TunerState.PianoState.READY &&
-                    System.currentTimeMillis() - t1 < 30_000
-                ) { s.tick(); Thread.sleep(50) }
-                assertEquals(
-                    tuner.app.TunerState.PianoState.READY, s.pianoState,
-                    "走子 JVM 兜底时钢琴轨也应该能就绪（现在是 ${s.pianoState}）",
-                )
-                assertTrue(s.player?.hasPianoTrack == true, "子 JVM 渲出来的钢琴轨应装上播放器")
-                pass("S20", "子 JVM 兜底渲染成功（${tuner.audio.PianoRenderer.mode()}）")
-            } finally {
-                s.player?.close()
-            }
+            s.applyLyrics("纯Kotlin")
+            s.placeCharAt(ms(1000))
+            s.selectChar(0)
+            s.setJianpu(1)
+            s.renderPianoTrackNow()                       // 手动请求一次渲染
+            val t0 = System.currentTimeMillis()
+            while (s.pianoState != tuner.app.TunerState.PianoState.READY &&
+                System.currentTimeMillis() - t0 < 30_000
+            ) { s.tick(); Thread.sleep(20) }
+            assertEquals(
+                tuner.app.TunerState.PianoState.READY, s.pianoState,
+                "钢琴轨应能就绪（现在是 ${s.pianoState}）",
+            )
+            assertTrue(s.player?.hasPianoTrack == true, "渲染好的钢琴轨应装上播放器")
+            pass("S20", "纯 Kotlin 合成器渲染成功（${tuner.audio.PianoRenderer.mode()}）")
         } finally {
-            tuner.audio.PianoRenderer.forceChildJvm = false
+            s.player?.close()
         }
     }
 
@@ -764,7 +758,7 @@ class SmokeTest {
     // ============================================================
     @Test
     fun test21_播放中编辑自动暂停() {
-        val s = state()
+        val s = pianoState()
         try {
             s.applyLyrics("一二三")
             s.placeCharAt(ms(2000))

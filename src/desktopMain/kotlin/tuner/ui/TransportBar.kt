@@ -391,8 +391,8 @@ fun MixerStrip(state: TunerState, modifier: Modifier = Modifier) {   // 混音�
         // 【钢琴（MIDI）线】滑块 + M + S
         Text("🎹", color = Palette.iconFg, fontSize = Font.body)
         Slider(
-            value = state.midiVolume,
-            onValueChange = { state.setMidiVolume(it) },
+            value = state.pianoVolume,
+            onValueChange = { state.setPianoVolume(it) },
             onValueChangeFinished = { },
             modifier = Modifier.width(Font.scaled(48)),
             trackColor = Palette.laneBorder,
@@ -401,15 +401,15 @@ fun MixerStrip(state: TunerState, modifier: Modifier = Modifier) {   // 混音�
         )
         MixButton(
             letter = "M",
-            active = state.midiMuted,                          // M 按下 = 这条线静音
+            active = state.pianoMuted,                          // M 按下 = 这条线静音
             activeColor = Palette.charSelected,                // M 用琥珀色（DAW 惯例）
-            onClick = { state.setMidiMuted(!state.midiMuted) },
+            onClick = { state.setPianoMuted(!state.pianoMuted) },
         )
         MixButton(
             letter = "S",
-            active = state.midiSolo,                           // S 按下 = solo（其它线静音）
+            active = state.pianoSolo,                           // S 按下 = solo（其它线静音）
             activeColor = Palette.charFlag,                    // S 用亮黄（和 M 区分开）
-            onClick = { state.setMidiSolo(!state.midiSolo) },
+            onClick = { state.setPianoSolo(!state.pianoSolo) },
         )
 
         Box(Modifier.width(Font.scaled(10)))   // 两条线之间隔开（比按钮间距大，分组清楚）

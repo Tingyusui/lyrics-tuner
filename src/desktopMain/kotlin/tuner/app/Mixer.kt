@@ -20,7 +20,10 @@ package tuner.app
 
 /** 混音的两条线（和界面上两个轨道一一对应） */
 enum class MixLine {
-    MIDI,    // 钢琴试听（MIDI 合成器 / 烘焙进播放的钢琴轨）
+    // 【名字跟着实现走】用户 2026-10-05：钢琴这条线已经**不是 MIDI 了** —— 换成了纯 Kotlin 合成器
+    // （见 audio/PianoSynth.kt，Gervill 退役）。所以整个工程里 midi* 一律改名 piano*，
+    // 枚举也改成 PIANO：名字说错，后来人就会照着错的去改代码。
+    PIANO,   // 钢琴（纯 Kotlin 合成器 / 烘焙进播放的钢琴轨）
     AUDIO,   // 原曲 / 伴奏 / 字帧线
 }
 
@@ -32,17 +35,17 @@ object Mixer {
      */
     fun isAudible(
         line: MixLine,
-        midiMuted: Boolean,
-        midiSolo: Boolean,
+        pianoMuted: Boolean,
+        pianoSolo: Boolean,
         audioMuted: Boolean,
         audioSolo: Boolean,
     ): Boolean {
-        val muted = if (line == MixLine.MIDI) midiMuted else audioMuted
-        val soloed = if (line == MixLine.MIDI) midiSolo else audioSolo
-        val anySolo = midiSolo || audioSolo          // 有没有任何一条线在 solo（= 进入 Solo 模式）
+        val muted = if (line == MixLine.PIANO) pianoMuted else audioMuted
+        val soloed = if (line == MixLine.PIANO) pianoSolo else audioSolo
+        val anySolo = pianoSolo || audioSolo          // 有没有任何一条线在 solo（= 进入 Solo 模式）
         return !muted && (!anySolo || soloed)
     }
 
     /** 有没有处于 Solo 模式（界面可以据此提示"solo 中"） */
-    fun soloActive(midiSolo: Boolean, audioSolo: Boolean): Boolean = midiSolo || audioSolo
+    fun soloActive(pianoSolo: Boolean, audioSolo: Boolean): Boolean = pianoSolo || audioSolo
 }
