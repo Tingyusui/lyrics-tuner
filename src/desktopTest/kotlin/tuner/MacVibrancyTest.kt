@@ -119,3 +119,24 @@ class MacVibrancyTest {
         }
     }
 }
+
+// ============================================
+// 【MAC3 补充测试】红框"衔接"的两个可量化前提（纯函数，不渲染，快）
+//   ① 分隔线必须**很淡**（它是"结构提示"，抢眼就成了第四块板子）；
+//   ② 圆角必须**只有一个出处**（cornerChrome）—— 每个 box 各自写一个数就会"看着不齐"。
+// ============================================
+class MacChromePolishTest {
+
+    @Test
+    fun separatorIsSubtleAndSingleSourced() {
+        val sep = tuner.ui.MacMaterials.separator
+        println("[衔接] 分隔线 alpha = ${sep.alpha}（mac 上应 ≈0.12，很淡）")
+        assertTrue(sep.alpha > 0f, "分隔线得看得见")
+        assertTrue(sep.alpha < 0.25f, "★ 分隔线必须很淡（>0.25 就成了色块，反而更不衔接）")
+        assertEquals(
+            tuner.ui.MacMaterials.cornerPanel,
+            tuner.ui.MacMaterials.cornerChrome,
+            "★ 红框圆角必须只有一个出处（改一处，所有 box 一起齐）",
+        )
+    }
+}

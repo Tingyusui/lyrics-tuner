@@ -8,10 +8,10 @@
 ```bash
 cd lyrics-tuner
 ./run.sh              # 启动窗口程序（默认自动载入四万秋中古汉语-f.flac）
-./run.sh desktopTest  # 只跑测试，不开窗口（264 个用例，含 75 条冒烟清单）./run.sh clean        # 清理构建产物
-./run.sh desktopTest  # 只跑测试，不开窗口（264 个用例，含 75 条冒烟清单）
+./run.sh desktopTest  # 只跑测试，不开窗口（265 个用例，含 75 条冒烟清单）./run.sh clean        # 清理构建产物
+./run.sh desktopTest  # 只跑测试，不开窗口（265 个用例，含 75 条冒烟清单）
 ./run.sh clean        # 清理构建产物```
-./run.sh desktopTest  # 只跑测试，不开窗口（264 个用例，含 75 条冒烟清单）
+./run.sh desktopTest  # 只跑测试，不开窗口（265 个用例，含 75 条冒烟清单）
 ./run.sh clean        # 清理构建产物
 ```
 
@@ -245,6 +245,20 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 这也正是 macOS 自己的做法：**侧栏/工具栏用材质、内容区不透明**。
 自动守卫（`MacGlassTransparencyTest`）：换背景渲染两遍，红框区域变化 **93%/83%/100%/75%**（= 玻璃），
 绿框区域 **0%/0%**（= 不透明）—— 谁把这条规矩改坏了，测试立刻红。
+
+### 红框怎么"衔接"（MAC3）
+
+用户原话："红框部分应该加强液态玻璃设计，美化 UI，**每个 box 要衔接好**，要美观整洁。"
+
+| 做法 | 为什么 |
+|---|---|
+| **整块红框只画一层底** | 原来传输条 / 混音行 / 工具行**各画各的半透明底** → 边界是色块突变，两层半透明叠加处还更深（"三道杠"），看着像三块板子摞着 |
+| **条与条之间用 1px 发丝线**（`MacMaterials.separator`，mac 上白 12%） | macOS 工具栏/侧栏就是这么做的：**结构靠线，不靠色块**。线太深反而成第四块板子，所以刻意很淡 |
+| **左栏右缘一条发丝线** | 面板不再靠"色块差异"和轨道区分开，而是用线衔接 |
+| **圆角只有一个出处**（`MacMaterials.cornerChrome`） | 每个 box 各自写一个数就会"看着不齐"；一个出处 = 改一处全部齐 |
+
+守卫：`MacChromePolishTest`（分隔线必须 <0.25 alpha、圆角必须单出处）+ `MacGlassTransparencyTest`
+（红框仍必须透、绿框仍必须不透）。
 
 ### 三个"层"（在这条分工之上叠出来）
 
@@ -1169,10 +1183,10 @@ src/desktopMain/composeResources/drawable/
 
 AGENT.md                      开发工作指南（铁律/文件地图/SOP/坑速查 —— 给接手的 AI 或新成员）
 
-src/desktopTest/kotlin/tuner/          （共 264 个用例，= 各文件 @Test 之和）├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
-src/desktopTest/kotlin/tuner/          （共 264 个用例，= 各文件 @Test 之和）
+src/desktopTest/kotlin/tuner/          （共 265 个用例，= 各文件 @Test 之和）├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
+src/desktopTest/kotlin/tuner/          （共 265 个用例，= 各文件 @Test 之和）
 ├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）├── AudioIntegrationTest.kt     5 个音频链路用例（真解码真 FLAC / 合成器可用）
-src/desktopTest/kotlin/tuner/          （共 264 个用例，= 各文件 @Test 之和）
+src/desktopTest/kotlin/tuner/          （共 265 个用例，= 各文件 @Test 之和）
 ├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
 ├── AudioIntegrationTest.kt     5 个音频链路用例（真解码真 FLAC / 合成器可用）
 ├── AudioWriteContinuityTest.kt 3 个播放写入用例（内容连续 / 跳转 / 字节级一致）
@@ -1202,7 +1216,7 @@ src/desktopTest/kotlin/tuner/          （共 264 个用例，= 各文件 @Test 
 
 ## 测试
 
-`264 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
+`265 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
 
 ⚠️ **前提：测试素材不在仓库里**。180 秒的 `四万秋中古汉语-f.flac` 是大文件，已从 git 索引移除，
 所以新机器上先把它放到工程目录、上一级目录或 `~/音乐`（查找逻辑见 `Constants.DEFAULT_AUDIO`），

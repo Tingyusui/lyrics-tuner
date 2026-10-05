@@ -248,9 +248,22 @@ fun TunerScreen(state: TunerState = remember { TunerState() }) {   // 主界面�
     ) {
         Column(Modifier.fillMaxSize()) {   // 竖着排：传输条 / 主体 / 状态栏
             // ①【传输条】⏮ ▶/⏸ ⏭ | 倍速 | 时间 | 提示
+            // ============================================
+            // 【红框 = 一整块玻璃（MAC3"每个 box 要衔接好"）】
+            // 原来传输条 / 混音行 / 工具行**各画各的半透明底** → 边界是色块突变，两层叠加处还更深，
+            // 看上去是"三块板子摞着"。现在：**整块只画一层底**（这一层的 background），
+            // 条与条之间用 **1px 发丝线**分隔（macOS 工具栏/侧栏就是这么做的：结构靠线，不靠色）。
+            // ============================================
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MacMaterials.chrome(Palette.laneBg))   // ★ 红框唯一的一层底
+            ) {
             TransportBar(state)   // ① 传输条
 
             // ①·五【控制条】左边混音（🎹钢琴 / 🔊伴奏 各自的音量+静音），右边定调性（12 个调）
+            Hairline()   // 传输条 ↔ 混音行 之间的发丝线（衔接靠线，不靠色块突变）
+
             // 【为什么要单独一行】以前混音条挤在传输条那一行里，Row 会把超出的子元素【悄悄裁掉】——
             // 混音条整个看不见（测试用像素计数抓到的）。给它自己一行就再也不会被裁。
             // 【高度也跟着字体放大】用 Font.scaled(40)：字大了，装字的行也得长高，否则字被裁掉
@@ -258,14 +271,15 @@ fun TunerScreen(state: TunerState = remember { TunerState() }) {   // 主界面�
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(Font.scaled(40))            // 固定一行高（随字号一起缩放）
-                    .background(MacMaterials.chrome(Palette.laneBg))
-                    .padding(horizontal = 10.dp),
+                    .padding(horizontal = 10.dp),        // ★ 不再各自画底（见上面"红框唯一的一层底"）
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically   // 两组件都垂直居中
             ) {
                 MixerStrip(state)                       // 左：两条线各自的音量/静音
                 Box(Modifier.weight(1f))                // 中间弹性空隙：把调性推到右边
                 KeySignatureStrip(state)                // 右：全曲调性（默认 C 调）
             }
+
+            Hairline()   // 混音行 ↔ 工具行
 
             // ①·六【工具行】用户报"默认窗口再大一点，都要装不下了"：
             // 钢琴轨/导出/人声/谱图/阈值/自动功能以前全挤在调性那一行里，Row 会把
@@ -275,12 +289,15 @@ fun TunerScreen(state: TunerState = remember { TunerState() }) {   // 主界面�
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(Font.scaled(40))            // 与调性行同高（随字号缩放）
-                    .background(MacMaterials.chrome(Palette.laneBg))
-                    .padding(horizontal = 10.dp),
+                    .padding(horizontal = 10.dp),        // ★ 同样不再各自画底
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
             ) {
                 ToolStrip(state)                        // 钢琴轨/导出/人声/谱图/阈值/自动功能/八度±1
             }
+
+            }   // ← 红框 Column 到此结束（主体/状态栏在它外面）
+
+            Hairline()   // 红框 ↔ 主体（这条线把"界面骨架"和"内容区"分开，正是绿框/红框的分界）
 
             // ②【主体】左歌词列 + 右轨道堆
             Row(Modifier.fillMaxWidth().weight(1f)) {   // ② 主体：左右两栏（weight 吃掉剩余高度）
@@ -401,4 +418,19 @@ private fun StatusBar(state: TunerState) {   // 状态栏：状态消息 + 设�
             fontFamily = Font.mono
         )
     }
+
+}
+// ============================================
+// 【Hairline】1px 发丝分隔线（MAC3：红框"每个 box 要衔接好"）
+// 为什么不用"两块不同浓度的底色"来分隔：半透明底色相邻会出现色块突变，叠加处还更深（三道杠）✗
+// 一条很淡的线就够 —— macOS 的工具栏/侧栏也是这么做的。
+// ============================================
+@androidx.compose.runtime.Composable
+private fun Hairline() {
+    androidx.compose.foundation.layout.Box(
+        Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(tuner.ui.MacMaterials.separator)
+    )
 }
