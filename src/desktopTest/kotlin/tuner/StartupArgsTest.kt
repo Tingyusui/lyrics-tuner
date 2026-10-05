@@ -1,7 +1,5 @@
-// ============================================
-// 【StartupArgsTest.kt】`--open` 参数解析（纯函数，快）
-// 守：四种写法都要认、没有就不认、"--open" 后面跟着另一个开关时**不能**把开关当路径。
-// ============================================
+// `--open` 参数解析（纯函数，快）：四种写法都要认、没有就不认、
+// "--open" 后面跟着另一个开关时**不能**把开关当路径。
 package tuner
 
 import kotlin.test.Test
@@ -45,7 +43,7 @@ class StartupArgsTest {
 
     @Test
     fun looksOpenableIsStrictAboutReality() {
-        // 不存在的路径不算"能打开"（避免启动时报一个莫名其妙的错）
+        // 不存在的路径不算"能打开"（否则启动时会报一个莫名其妙的错）
         assertEquals(false, StartupArgs.looksOpenable("/definitely/not/here.rachel"))
         println("[启动参数] 不存在的路径不认 ✓")
     }

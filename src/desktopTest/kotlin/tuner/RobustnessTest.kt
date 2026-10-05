@@ -1,16 +1,5 @@
-// ============================================
-// 【RobustnessTest.kt】鲁棒性测试：拿"乱按"和"边界值"去撞整个编辑命令面
-//
-// 为什么单独写这一类（用户要求："你最好做做鲁棒性测试"）：
-// 前面的测试都是"我设计好的正确路径"；而这个文件专门做两件事：
-//   ① 随机序列轰炸 —— 用固定种子跑上千次随机操作，【每一步之后】都检查状态是否还自洽
-//      （顺序不变式、时间范围、选中下标、音符归属……），一发现不自洽就报出是第几步、
-//      上一步做了什么，方便复现。
-//   ② 边界值清单 —— 空工程、越界下标、极端时间、全是连字符的歌词、3000 字的歌词……
-//      这些是真实用户"手一抖"就会碰到的输入。
-//
-// 这两类测试的价值不在"证明功能对"，而在"证明不会崩、不会把数据搞成自相矛盾"。
-// ============================================
+// RobustnessTest：拿"乱按"和边界值去撞整个编辑命令面 —— ① 固定种子随机轰炸，每一步之后都查状态自洽；
+// ② 边界值清单（空工程、越界下标、极端时间、怪歌词）。判据不是"功能对"，而是"不崩、不把数据搞成自相矛盾"。
 package tuner
 
 import kotlin.test.Test
@@ -23,29 +12,20 @@ import tuner.model.orderViolation
 
 class RobustnessTest {
 
-    // ============================================================
-    // 【核心断言】状态自洽检查：每一步操作之后都该成立
-    // 返回中文问题描述；null = 一切正常
-    // ============================================================
+    // 状态自洽检查（每一步操作之后都该成立）：返回中文问题描述，null = 一切正常
     private fun stateProblem(s: TunerState): String? {
         val p = s.project
         val total = p.totalFrames
 
-        // ① 顺序不变式（已打轴 = 前缀 + 时间递增 + 未打轴两端 -1 + 长度 > 0）
         orderViolation(p.chars)?.let { return "顺序不变式被破坏：$it" }
 
-        // ② 时间必须落在曲子里
         for ((i, ch) in p.chars.withIndex()) {
             if (ch.startFrame < -1L || ch.startFrame > total) return "第 ${i + 1} 个字帧起点越界：${ch.startFrame}（total=$total）"
             if (ch.endFrame < -1L || ch.endFrame > total) return "第 ${i + 1} 个字帧终点越界：${ch.endFrame}（total=$total）"
             if (ch.jianpu < -1 || ch.jianpu > 7) return "第 ${i + 1} 个字帧简谱值非法：${ch.jianpu}"
             if (ch.jianpuOctave < -2 || ch.jianpuOctave > 2) return "第 ${i + 1} 个字帧八度点越界：${ch.jianpuOctave}"
-            // ============================================
-            // 【新模型的核心不变式】简谱是"槽的音高"（不再是挂在槽上的音符块列表），
-            // 所以这里检查的是"简谱按当前调性换算出来的绝对音高必须能落到 MIDI 0~127 里"。
-            // 换算不出来（休止符 0 / 空 -1）是合法的 → null，跳过。
-            // 一旦越界，播放触发时就会算出个荒唐的音高（把合成器搞乱），必须在这里拦住。
-            // ============================================
+            // 简谱是槽的音高（不是挂在槽上的音符块列表）：换算出来的绝对音高必须落在 MIDI 0~127 里。
+            // 换算不出来（休止符 0 / 空 -1）合法 → null，跳过；越界的话播放触发时会算出荒唐音高，把合成器搞乱。
             val pitch = tuner.model.jianpuToMidiPitch(ch.jianpu, ch.jianpuOctave, p.key)
             if (pitch != null && (pitch < 0 || pitch > 127)) {
                 return "第 ${i + 1} 个字帧的简谱换算出了非法音高：$pitch（简谱 ${ch.jianpu}，" +
@@ -53,17 +33,14 @@ class RobustnessTest {
             }
         }
 
-        // ③ 选中下标不能悬空（界面会拿它去取对象，越界就可能崩）
         p.selectedChar?.let { if (it !in p.chars.indices) return "selectedChar=$it 越界（chars=${p.chars.size}）" }
         p.selectedKeyframe?.let { if (it !in p.keyframes.indices) return "selectedKeyframe=$it 越界（keyframes=${p.keyframes.size}）" }
 
-        // ⑤·五【调性必须在 12 个半音里】setKey 传任何整数（含负数/超大）之后都得合法
+        // setKey 传任何整数（含负数/超大）之后，调性都必须已经绕回 12 个半音里
         if (p.key < 0 || p.key > 11) return "调性越界：key=${p.key}（必须是 0~11）"
 
-        // ④ 播放位置不能是负数、不能超过总长太多
         if (s.position < 0) return "播放位置为负：${s.position}"
 
-        // ⑤ 混音两条线的状态必须合法（音量 0~1、静音是布尔）
         if (s.audioVolume < 0f || s.audioVolume > 1f) return "伴奏音量越界：${s.audioVolume}"
         if (s.pianoVolume < 0f || s.pianoVolume > 1f) return "钢琴音量越界：${s.pianoVolume}"
         return null
@@ -71,19 +48,14 @@ class RobustnessTest {
 
     // 断言状态自洽；不自洽就把"第几步、上一步是什么命令"一起报出来
     private fun assertSane(s: TunerState, step: Int, lastOp: String) {
-        val problem = stateProblem(s)   // null = 自洽
+        val problem = stateProblem(s)
         if (problem != null) {
             throw AssertionError("第 $step 步之后状态不自洽（上一步：$lastOp）→ $problem")
         }
     }
 
-    // ============================================================
-    // 【测试 1】随机序列轰炸：1500 次随机编辑，每一步都查自洽
-    // 用固定种子（12345）：可复现，出问题照着步数就能重放
-    // ============================================================
     @Test
     fun randomEditSequenceKeepsTheStateSane() {
-        // 多个固定种子各跑 1000 步：覆盖面更宽，而且任何一个失败都能照种子重放
         for (seed in listOf(12345, 777, 20240923, 1, 999983)) {
             runFuzz(seed, 1000)
         }
@@ -118,16 +90,14 @@ class RobustnessTest {
                     9 -> "setJianpu(${rnd.nextInt(-1, 9)})".also { s.setJianpu(rnd.nextInt(-1, 9)) }
                     10 -> "changeJianpuOctave(${rnd.nextInt(-3, 4)})".also { s.changeJianpuOctave(rnd.nextInt(-3, 4)) }
                     11 -> "clearJianpu()".also { s.clearJianpu() }
-                    // 【原来的 12/13 是"加音符/删音符"】新模型里简谱就是槽的音高，
-                    // 音符块那套命令已经删掉了；这两格换成"定调性"和"清空简谱"，
-                    // 它们同样是"会改变全曲音高显示"的高风险操作，必须一起进轰炸清单。
+                    // 简谱就是槽的音高，"加音符/删音符"那套命令已经删掉了；这两格是"会改变全曲音高显示"的
+                    // 高风险操作（定调性 / 清空简谱），必须一起进轰炸清单
                     12 -> "setKey(${rnd.nextInt(-5, 20)})".also { s.setKey(rnd.nextInt(-5, 20)) }
                     13 -> "clearJianpu()".also { s.clearJianpu() }
                     14 -> "deleteSelected()".also { s.deleteSelected() }
                     15 -> "addKeyframeAt(${anyFrame()})".also { s.addKeyframeAt(anyFrame()) }
                     16 -> "changeKeyframe(${rnd.nextInt(-3, 4)})".also { s.changeKeyframe(rnd.nextInt(-3, 4)) }
                     18 -> "setAudioVolume/setAudioMuted(随机/极端值)".also {
-                        // 随机音量（含非法值：负数/超1/NaN 都该被拒绝，不能崩也不能越界）
                         val v = when (rnd.nextInt(0, 3)) {
                             0 -> rnd.nextFloat()
                             1 -> -rnd.nextFloat() * 10
@@ -157,7 +127,6 @@ class RobustnessTest {
                 }
             }
 
-            // 顺便把"播放/跳转"这类时间轴命令也过一遍（不播放出声，只跳转 + tick）
             repeat(30) {
                 s.seek(rnd.nextLong(-1000, total + 1000))
                 s.tick()
@@ -170,13 +139,9 @@ class RobustnessTest {
         }
     }
 
-    // ============================================================
-    // 【测试 2】边界值清单：空工程、越界下标、极端时间、怪歌词
-    // 判据只有一个：不能抛异常、状态不能自相矛盾
-    // ============================================================
     @Test
     fun boundaryOperationsDoNotCrashOrCorruptState() {
-        // ---------- ① 没有音频的空工程：所有命令都该"礼貌拒绝" ----------
+        // 没有音频的空工程：所有命令都该"礼貌拒绝"，绝不能凭空造出已打轴的字帧（时间轴长度是 0）
         val empty = TunerState()
         val emptyOps: List<Pair<String, () -> Unit>> = listOf(
             "placeCharAt(0)" to { empty.placeCharAt(0L) },
@@ -214,12 +179,10 @@ class RobustnessTest {
             } catch (e: Throwable) {
                 throw AssertionError("空工程下执行「$name」抛异常了：${e::class.simpleName}: ${e.message}", e)
             }
-            // 空工程里绝不允许出现"打上轴的字帧"（时间轴长度是 0，任何落点都无意义）
             assertEquals(0, empty.project.placedCount, "空工程执行「$name」之后竟然有已打轴的字帧")
         }
         println("[鲁棒] 空工程 30 条边界命令全部安全拒绝")
 
-        // ---------- ② 有音频：越界下标 / 极端时间 / 怪歌词 ----------
         val s = TestAudio.state()
         try {
             s.applyLyrics("一二三")
@@ -267,7 +230,6 @@ class RobustnessTest {
             }
             println("[鲁棒] 32 条极端输入全部安全：字帧=${s.project.chars.size} 已打轴=${s.project.placedCount}")
 
-            // ---------- ③ 把字帧全删光，再执行一遍所有命令（"空列表 + 有音频"这一态） ----------
             while (s.project.chars.isNotEmpty()) s.deleteChar(0)
             assertEquals(0, s.project.chars.size)
             for ((name, op) in weirdOps.take(12)) {
@@ -284,9 +246,6 @@ class RobustnessTest {
         }
     }
 
-    // ============================================================
-    // 【测试 3】规模：3000 字歌词 + 800 个字帧，顺序不变式与性能都要扛得住
-    // ============================================================
     @Test
     fun longLyricsStayFastAndConsistent() {
         val s = TestAudio.state()
@@ -302,9 +261,8 @@ class RobustnessTest {
             assertEquals(3000, s.project.lyricCount, "3000 字应该解析出 3000 个字")
             assertEquals(0, s.project.chars.size, "解析歌词不会产生字帧（字帧靠点击创建）")
 
-            // 打 500 个轴。间距必须大于"新建字帧默认长度 300ms = 12000 帧"，
-            // 否则每一次都会被"按序"推到上一个的尾巴后面（这是对的行为），
-            // 结果就是提前撞到曲尾 —— 第一版我用 100ms 间距，只放下 593 个，是测试自己错了。
+            // ★ 间距必须大于"新建字帧默认长度 300ms = 12000 帧"，否则每一次都会被按序推到上一个的尾巴后面
+            //（这是对的行为），结果提前撞到曲尾 —— 用 100ms 间距只能放下 593 个，是测试自己错了
             val spacing = 13_000L                     // 325ms > 默认长度 300ms，留一点缝
             val t1 = System.currentTimeMillis()
             for (i in 0 until 500) s.placeCharAt(100_000L + i * spacing)
@@ -312,7 +270,6 @@ class RobustnessTest {
             assertEquals(500, s.project.placedCount, "应该正好打好 500 个（间距足够，且都在曲内）")
             assertEquals(null, orderViolation(s.project.chars), "大规模之后不变式仍要成立")
 
-            // 抽查：时间必须严格递增
             var prev = -1L
             for ((i, ch) in s.project.chars.withIndex()) {
                 if (!ch.isPlaced) continue
@@ -326,15 +283,12 @@ class RobustnessTest {
             s.player?.close()
         }
     }
-    // ============================================================
-    // 【测试 4】界面级"鼠标乱点风暴"：随机位置、随机按键、拖到窗外
-    // 这一条模拟的是"用户手一抖在界面上乱按"：越界坐标、负坐标、右键、拖动、
-    // 随机快捷键……判据是【不能抛异常、状态依旧自洽、而且还能继续画出画面】。
-    // ============================================================
+
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.ui.InternalComposeUiApi::class)
     @Test
     fun randomPointerStormOnTheUiDoesNotCrash() {
-        // 三个种子各跑一轮：界面路径的 bug 往往只在某些时序下出现
+        // 界面级"鼠标乱点风暴"：越界坐标、负坐标、右键、拖动、随机快捷键……
+        // 判据是【不能抛异常、状态依旧自洽、而且还能继续画出画面】。三个种子各跑一轮。
         for (seed in listOf(4242, 31415, 271828)) stormRound(seed)
     }
 
@@ -377,11 +331,8 @@ class RobustnessTest {
                     isSecondaryPressed = rnd.nextBoolean(),
                 )
                 try {
-                    // 【模拟要像真人】真人操作是一串有头有尾的事件：
-                    //   点一下 = 同一点 Press + Release；右键 = 同一点(右)Press + Release；
-                    //   拖动 = Press → 一串 Move → Release。
-                    // 第一版我每步只发一个"随机位置的事件"，结果一个 tap 都凑不出来
-                    // （实测"已打轴=0"），等于没测到建字帧/选中/删除那几条路。
+                    // ★ 模拟要像真人：点一下 = 同一点 Press + Release；拖动 = Press → 一串 Move → Release。
+                    // 每步只发一个"随机位置的事件"的话，一个 tap 都凑不出来（实测"已打轴=0"），等于没测到那几条路。
                     val rightClick = rnd.nextInt(0, 10) == 0        // 一成右键（删除）
                     val clickButtons = androidx.compose.ui.input.pointer.PointerButtons(
                         isPrimaryPressed = !rightClick,
@@ -412,7 +363,7 @@ class RobustnessTest {
                                 scrollDelta = androidx.compose.ui.geometry.Offset(0f, rnd.nextInt(-3, 4).toFloat()),
                                 keyboardModifiers = androidx.compose.ui.input.pointer.PointerKeyboardModifiers(
                                     isCtrlPressed = rnd.nextBoolean(),
-                                    isMetaPressed = rnd.nextBoolean(),   // macOS 的主修饰键也一起模糊（平台差异不能只测一边）
+                                    isMetaPressed = rnd.nextBoolean(),   // macOS 的主修饰键也要模糊到（平台差异不能只测一边）
                                 ),
                             )
                         }
@@ -430,14 +381,12 @@ class RobustnessTest {
                 } catch (e: Throwable) {
                     throw AssertionError("第 $step 次随机界面操作抛异常了（坐标 $x,$y）：${e::class.simpleName}: ${e.message}", e)
                 }
-                // 【每一发事件都查】之前是每 10 步查一次，太松了：中间出现又"自愈"的脏状态会漏掉
+                // 每一发事件都查：每 10 步查一次太松，中间出现又"自愈"的脏状态会漏掉。
+                // App 自己也会在每次编辑后自查（checkOrder 写"⚠ 字帧顺序异常"到状态栏）—— 它报警就说明真自相矛盾了。
+                // 只看这一种告警：状态栏里别的 ⚠ 可能是别的测试留下的假崩溃摘要，那是测试间污染，不是产品问题。
                 stateProblem(state)?.let {
                     throw AssertionError("种子 $seed 第 $step 次界面操作（坐标 $x,$y）之后状态不自洽：$it")
                 }
-                // App 自己也会在每次放置/删除/改词后自查（checkOrder 会写"⚠ 字帧顺序异常"到状态栏）：
-                // 一旦它报警，说明真的出现了自相矛盾的状态，直接失败并把当时的坐标带出来
-                // 只看"顺序自查"那种告警（状态栏里别的 ⚠ 可能是别的测试留下的崩溃摘要，
-                // 例如 StateIntegrationTest 故意造的假崩溃 —— 那是测试之间的污染，不是产品问题）
                 if (state.statusMessage.contains("字帧顺序异常")) {
                     throw AssertionError("种子 $seed 第 $step 次界面操作（坐标 $x,$y）触发了 App 自查告警：${state.statusMessage}")
                 }

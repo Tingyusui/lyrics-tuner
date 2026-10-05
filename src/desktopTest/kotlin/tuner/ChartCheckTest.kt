@@ -1,9 +1,5 @@
-// ============================================
-// 【ChartCheckTest.kt】谱面可玩性检查（纯函数，穷举各类毛病）
-//
-// 守：干净谱面**零误报**（最重要 —— 一个爱叫的检查没人会用）；
-//     每一类毛病都能被抓到、带定位、且"致命/建议"分级正确。
-// ============================================
+// 谱面可玩性检查（纯函数，穷举各类毛病）：干净谱面**零误报**（爱叫的检查没人会用），
+// 每类毛病都能抓到、带定位、"致命/建议"分级正确。
 package tuner
 
 import kotlin.test.Test
@@ -31,7 +27,7 @@ class ChartCheckTest {
 
     @Test
     fun catchesOverlapAndReportsItAsFatal() {
-        val chars = listOf(f(500_000), f(500_000))     // 同一位置
+        val chars = listOf(f(500_000), f(500_000))
         val issues = ChartCheck.check(chars, emptyList(), total, key = 0)
         val overlap = issues.filter { it.code == "OVERLAP" }
         assertEquals(1, overlap.size, "重叠必须抓到")
@@ -43,9 +39,9 @@ class ChartCheckTest {
     @Test
     fun catchesTooShortMissingJianpuAndUnplaced() {
         val chars = listOf(
-            CharFrame(startFrame = 100_000, endFrame = 100_300, jianpu = 1),   // 只有 7.5ms
-            CharFrame(startFrame = 200_000, endFrame = 208_000, jianpu = -1),  // 没填简谱
-            CharFrame(startFrame = -1, endFrame = -1, jianpu = 3),             // 没打轴
+            CharFrame(startFrame = 100_000, endFrame = 100_300, jianpu = 1),
+            CharFrame(startFrame = 200_000, endFrame = 208_000, jianpu = -1),
+            CharFrame(startFrame = -1, endFrame = -1, jianpu = 3),
         )
         val codes = ChartCheck.check(chars, emptyList(), total, key = 0).map { it.code }
         assertTrue("TOO_SHORT" in codes, "时长过短要抓到：$codes")
@@ -90,9 +86,7 @@ class ChartCheckTest {
     }
 }
 
-// ============================================
-// 【状态层】检查只提示、不改工程（打轴是人的判断）
-// ============================================
+// 状态层：谱面检查只提示、不改工程（打轴是人的判断）
 class ChartCheckStateTest {
 
     @Test
@@ -101,8 +95,8 @@ class ChartCheckStateTest {
         s.applyLyrics("一二三")
         s.placeCharAt(400_000)
         s.placeCharAt(500_000)
-        // 【故意造坏数据】placeCharAt 自己会防重叠（同一位置再点不会加第二个）——
-        // 所以这里直接改数据来模拟"从别处导入/手工改坏"的谱面（校验器就是为这种情况存在的）
+        // placeCharAt 自己会防重叠（同位置再点不会加第二个），所以直接改数据来模拟
+        // "从别处导入 / 手工改坏"的谱面 —— 校验器就是为这种情况存在的
         s.project.chars[1].startFrame = s.project.chars[0].startFrame
         val before = s.project.chars.map { it.startFrame to it.jianpu }
         val issues = s.checkChart()

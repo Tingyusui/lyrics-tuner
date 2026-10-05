@@ -1,9 +1,5 @@
-// ============================================
-// 【RealOnsetProbeTest.kt】临时探测：用用户的真实音频打印起音分布
-// 用途：定位"捕捉字头把第一个字帧铺到一分钟后、而歌 22 秒就开唱"的根因。
-// 跑法：./run.sh desktopTest --tests tuner.RealOnsetProbeTest （看 stdout 的【探测】行）
-// 这是诊断工具，不是回归测试 —— 用完可以删。
-// ============================================
+// 诊断工具（不是回归测试，用完可删）：用真实音频打印起音分布，定位"捕捉字头把第一个字帧铺到
+// 一分钟后、而歌 22 秒就开唱"的根因。跑法：./run.sh desktopTest --tests tuner.RealOnsetProbeTest
 package tuner
 
 import kotlin.test.Test
@@ -34,8 +30,7 @@ class RealOnsetProbeTest {
         }
     }
 
-    // 【诊断】起音在整首歌上的分布 + "连续段"结构
-    // 目的：确认 80% 阈值下后半段到底有没有起音（如果有，就是裁剪把它们丢了）
+    // 起音在整首歌上的分布 + "连续段"结构：确认 80% 阈值下后半段到底有没有起音（有 → 就是裁剪把它们丢了）
     @Test
     fun probeCoverage() {
         val audio = loadAudio(Constants.DEFAULT_AUDIO)
@@ -53,7 +48,6 @@ class RealOnsetProbeTest {
                 o.frames.firstOrNull()?.let { it * 1.0 / sr } ?: -1.0,
                 o.frames.lastOrNull()?.let { it * 1.0 / sr } ?: -1.0))
             println("【探测·覆盖】  每 20s： " + buckets.mapIndexed { i, c -> "${i * 20}s:$c" }.joinToString(" "))
-            // 连续段结构（间隔 > 4 秒就切开）
             val maxGap = sr.toLong() * 4000 / 1000
             var from = 0
             val runs = ArrayList<String>()
@@ -68,8 +62,7 @@ class RealOnsetProbeTest {
         }
     }
 
-    // 【端到端】真实音频 + 80 字歌词，走 UI 同一条 autoCaptureCharStarts 路径，
-    // 打印铺出来的第一个/最后一个字帧时间 —— 验证"第一个字帧必须在 22 秒附近"。
+    // 端到端：真实音频 + 80 字歌词走 UI 同一条 autoCaptureCharStarts 路径，验"第一个字帧必须在 22 秒附近"
     @Test
     fun probeEndToEndCapture() {
         val audio = loadAudio(Constants.DEFAULT_AUDIO)
@@ -80,7 +73,7 @@ class RealOnsetProbeTest {
             Thread.sleep(20)
         }
         println("【探测·端到端】谱图就绪 = ${s.spectrogram != null}")
-        // 歌词长度无关紧要，这里用 80 个字模拟一首完整主歌+副歌
+        // 80 个字模拟一首完整的"主歌+副歌"
         s.applyLyrics("一二三四五六七八九十".repeat(8))
         s.autoCaptureCharStarts()
         val sr = audio.format.sampleRate.toInt()

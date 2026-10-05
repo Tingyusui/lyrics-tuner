@@ -1,10 +1,5 @@
-// ============================================
-// 【TextEncodingTest.kt】跨平台读文本的编码兜底
-//
-// 【为什么有这条测试】三桌面排查抓到的真 bug：`File.readText()` 不带编码 → Windows 中文环境是 GBK，
-// 读 UTF-8 的 .lrc / .json 满屏乱码（mac/Linux 默认 UTF-8，所以本机一直没暴露）。
-// 守五种真实世界的文件形态 + 一条"不许抛异常"。
-// ============================================
+// 跨平台读文本的编码兜底：`File.readText()` 不带编码 → Windows 中文环境按 GBK 读 UTF-8 的 .lrc/.json
+// 满屏乱码（mac/Linux 默认 UTF-8，所以本机一直没暴露）。守五种真实文件形态 + 一条"不许抛异常"。
 package tuner
 
 import java.io.File
@@ -43,8 +38,8 @@ class TextEncodingTest {
         val f = temp()
         val gbk = Charset.forName("GBK")
         f.writeBytes(cn.toByteArray(gbk))
-        // 老歌词站的 GBK 文件：严格 UTF-8 会失败 → 退回平台编码；在 UTF-8 平台上读 GBK 会乱，
-        // 所以这条断言的是"不抛异常 + 长度合理"，真正等价性只在 Windows（默认 GBK）上成立。
+        // 老歌词站的 GBK 文件：严格 UTF-8 解失败 → 退回平台编码；在 UTF-8 平台上读 GBK 必乱，
+        // 所以这里只断言"不抛异常 + 长度合理"，等价性只在 Windows（默认 GBK）上成立。
         val got = TextFiles.readAuto(f)
         assertTrue(got.isNotEmpty(), "GBK 文件不许读成空")
         if (Charset.defaultCharset() == gbk) {

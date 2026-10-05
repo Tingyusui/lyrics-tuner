@@ -1,12 +1,5 @@
-// ============================================
-// 【BackupTest.kt】保存前自动备份
-//
-// 守四件事：
-//   ① 第一次导出（文件还不存在）→ 不产生备份；
-//   ② 覆盖已有文件 → 上一版内容完整落到 .bak；
-//   ③ 连续保存 → 滚动两代（.bak = 上一版、.bak.1 = 上上版），不会无限堆积；
-//   ④ 备份失败**不能拦保存** —— 返回原因而不是抛异常。
-// ============================================
+// 保存前自动备份：首次导出不产生备份、覆盖时上一版完整落到 .bak、
+// 连续保存只滚动两代（.bak = 上一版、.bak.1 = 上上版）、备份失败只报告原因而**不拦保存**。
 package tuner
 
 import java.io.File
@@ -25,7 +18,7 @@ class BackupTest {
     @Test
     fun firstExportHasNothingToBackUp() {
         val dir = tempDir()
-        val target = File(dir, "歌曲.rachel")          // 还不存在
+        val target = File(dir, "歌曲.rachel")
         val r = Backup.beforeOverwrite(target)
         assertFalse(r.made, "第一次导出没有上一版可备份")
         assertNull(r.problem, "这不算失败")
@@ -43,7 +36,6 @@ class BackupTest {
         val bak = File(dir, "歌曲.rachel.bak")
         assertTrue(bak.isFile, "备份文件要在 .rachel 旁边（不是 MOD 目录里）")
         assertEquals("第一版内容", bak.readText(), "★ 备份必须是**上一版**的完整内容")
-        // 保存流程继续：写新内容
         target.writeText("第二版内容")
         assertEquals("第二版内容", target.readText())
         assertEquals("第一版内容", bak.readText(), "新内容不该污染备份")
@@ -69,8 +61,7 @@ class BackupTest {
         val dir = tempDir()
         val target = File(dir, "歌曲.rachel")
         target.writeText("内容")
-        // 【失败的造法要可靠】把"备份目标"占成一个**非空目录** —— 用文件去覆盖非空目录必然失败
-        // （第一版我只 mkdirs 了空目录，Kotlin 的 copyTo 竟然"成功"了，测试假通过）。
+        // 失败要造得可靠：必须占成**非空目录**（只 mkdirs 空目录时 copyTo 竟然会"成功"，测试假通过）
         val bak = File(dir, "歌曲.rachel.bak")
         bak.mkdirs(); File(bak, "占位").writeText("x")
         val r = Backup.beforeOverwrite(target)

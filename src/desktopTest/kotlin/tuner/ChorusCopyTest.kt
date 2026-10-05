@@ -1,7 +1,4 @@
-// ============================================
-// 【ChorusCopyTest.kt】副歌复制内核（纯函数）
-// 守：平移量算对、简谱照抄、未打轴的跳过、原字帧不动、结果有序、空选区安全。
-// ============================================
+// 副歌复制内核（纯函数）：平移量算对、简谱照抄、未打轴的跳过并报数、原字帧不动、结果有序、空选区安全。
 package tuner
 
 import kotlin.test.Test
@@ -18,7 +15,7 @@ class ChorusCopyTest {
 
     @Test
     fun shiftsThePickedFramesToTheTarget() {
-        // 第一遍副歌：三个字在 10s / 10.5s / 11s；第二遍从 40s 开始
+        // 第一遍副歌三个字在 10s / 10.5s / 11s，第二遍从 40s 开始
         val chars = listOf(
             frame(400_000, 420_000, jianpu = 1),
             frame(420_000, 440_000, jianpu = 3),
@@ -44,7 +41,7 @@ class ChorusCopyTest {
     @Test
     fun unplacedFramesAreSkippedWithACount() {
         val chars = listOf(
-            frame(-1, -1, jianpu = 1),          // 还没打轴（startFrame = -1）
+            frame(-1, -1, jianpu = 1),
             frame(500, 600, jianpu = 3),
             frame(-1, -1, jianpu = 5),
         )
@@ -74,10 +71,8 @@ class ChorusCopyTest {
     }
 }
 
-// ============================================
-// 【状态层】副歌复制的端到端（用真工程状态，不是纯函数）
-// 守：真的多出这些字帧、时间对、**一步可撤**、播放条前没东西时给提示而不是乱改。
-// ============================================
+// 状态层：副歌复制端到端（真工程状态）—— 真的多出这些字帧、时间对、**一步可撤**、
+// 播放条前没东西时给提示而不是乱改。
 class ChorusCopyStateTest {
 
     private fun state(seconds: Int = 60): tuner.app.TunerState {
@@ -89,18 +84,15 @@ class ChorusCopyStateTest {
     @Test
     fun copiesTheSegmentToThePlayheadInOneStep() {
         val s = state()
-        s.placeCharAt(400_000)          // 10s
-        s.placeCharAt(500_000)          // 12.5s
-        s.placeCharAt(600_000)          // 15s
+        s.placeCharAt(400_000)
+        s.placeCharAt(500_000)
+        s.placeCharAt(600_000)
         assertEquals(3, s.project.chars.size)
         s.selectChar(0)
         s.seek(2_000_000)             // 播放条放到 50s（第二遍副歌的起点）
         assertTrue(s.copySegmentToPlayhead(), "复制应成功")
         assertEquals(6, s.project.chars.size, "★ 三个字各复制一份")
         val times = s.project.chars.map { it.startFrame }
-        // 【期望值我第一版写错了】复制出来的是"第一个字对齐播放条"→ 50s / 52.5s / 55s
-        // （偏移 = 2,000,000 − 400,000 = 1,600,000 帧 = 40 秒；我错写成 1.6M/1.7M/1.8M，
-        //   那是"40s 处"而不是"50s 处"——测试当场把这个算错抓出来了）
         assertTrue(
             times.containsAll(listOf(2_000_000L, 2_100_000L, 2_200_000L)),
             "★ 复制段第一个字要对齐播放条（50s 起）：$times",

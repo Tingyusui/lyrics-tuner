@@ -1,13 +1,6 @@
-// ============================================
-// 【PianoTimbreTest.kt】钢琴音色的**声学特征**测试（不是"我觉得好听"）
-//
-// 【用户要求（2026-10-05）】"那个 kotlin 钢琴似乎很不错，优化优化音色可以合并到主分支来了。"
-// 音色这种主观的东西怎么守？**守可量化的物理特征** —— 这次加的三条优化每条都有对应断言：
-//   ① **非谐性**：泛音不是严格整数倍，而是 f_n = n·f₀·√(1+B·n²)（钢琴弦有刚度）→ 泛音**偏高**；
-//   ② **双段衰减**：高泛音衰减比基频快得多（敲击感），基频余韵长；
-//   ③ **音区亮度**：高音区泛音整体更弱（自然滚降）。
-// 用一个手写 DFT（对单个频点做相关求和）量这些量，完全不依赖外部库。
-// ============================================
+// 钢琴音色的**声学特征**测试（不是"我觉得好听"）。音色主观，就守可量化的物理量 ——
+// ① 非谐性：泛音 f_n = n·f₀·√(1+B·n²) 整体偏高（钢琴弦有刚度）；② 双段衰减：高泛音比基频衰减快得多；
+// ③ 音区亮度：高音区泛音更弱。用手写 DFT（对单个频点做相关求和）量，不依赖外部库。
 package tuner
 
 import kotlin.math.PI
@@ -22,7 +15,7 @@ class PianoTimbreTest {
 
     private val sr = 48_000
 
-    /** 在 [from, to) 窗口内、围绕 freq 的**峰值频率**（粗扫 + 三点抛物线插值，分辨率足够看非谐性） */
+    /** [from, to) 窗口内围绕 freq 的**峰值频率**（粗扫 + 三点抛物线插值，够看非谐性） */
     private fun peakFreq(buf: FloatArray, freq: Double, from: Int, to: Int, span: Double = 8.0): Double {
         fun mag(f: Double): Double {
             var re = 0.0; var im = 0.0
@@ -60,13 +53,13 @@ class PianoTimbreTest {
         val f0 = PianoSynth.frequency(pitch)
         val win = 0 until (0.5 * sr).toInt()
 
-        // ① 基频最强（钢琴的频谱包络：越高越弱）
+        // ① 基频最强：钢琴的频谱包络越高越弱
         val e1 = energy(buf, f0, win.first, win.last)
         val e2 = energy(buf, 2 * f0, win.first, win.last)
         val e3 = energy(buf, 3 * f0, win.first, win.last)
         assertTrue(e1 > e2 && e2 > e3, "泛音应逐个变弱（实际 $e1 / $e2 / $e3）")
 
-        // ② ★ 非谐性：第二个泛音的**实际峰值**比 2·f₀ 略高（钢琴弦刚度的直接后果）
+        // ② ★ 非谐性：第二泛音的**实际峰值**比 2·f₀ 略高（钢琴弦刚度的直接后果）
         val measured2 = peakFreq(buf, 2 * f0, win.first, win.last)
         val stretch = measured2 / (2 * f0) - 1.0
         println("[音色] A4：f0=$f0 Hz · 第二泛音实测 ${"%.2f".format(measured2)} Hz（2f0=${"%.2f".format(2 * f0)}，偏离 ${"%.4f".format(stretch * 100)} %）")
