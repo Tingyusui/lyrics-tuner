@@ -259,11 +259,23 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
 
         // 【自动保存】默认关（用户 2026-10-05："可以设计，但是默认关闭"）：
         // 开了之后"最后一次编辑 2 秒没再动"就自动 ⌘S；没导出过时仍然靠关闭提示兜底
-        CheckBox(
-            checked = state.autoSave,
-            onChecked = { state.setAutoSave(it) },
-            text = "自动保存（编辑 2 秒后自动 ⌘S）",
-        )
+        // ============================================
+        // 【★ 文字改浅色（用户发截图："这行字改成浅色"）】CheckBox 的文字走框架 Text，
+        // 默认吃 LocalColor（框架主题的**深色**正文）→ 在我们的深色玻璃上是一行黑字（截图里那行）。
+        // 框架的 CheckBox 没有给"文字颜色"的参数，但 LocalColor 是公开的 CompositionLocal
+        // （love.yinlin.compose.LocalColor，框架 Text 的取色链最后一环：color.takeOrElse{style
+        // .takeOrElse{LocalColor.current}}）—— 包一层 CompositionLocalProvider 换成浅色，
+        // 只影响这一行（勾选框的底/边/勾的配色不受影响 —— 它们不吃 LocalColor）。
+        // ============================================
+        androidx.compose.runtime.CompositionLocalProvider(
+            love.yinlin.compose.LocalColor provides Palette.iconFg
+        ) {
+            CheckBox(
+                checked = state.autoSave,
+                onChecked = { state.setAutoSave(it) },
+                text = "自动保存（编辑 2 秒后自动 ⌘S）",
+            )
+        }
 
         // 【逐字状态行】每个字一个 chip：未打轴灰 / 已打轴蓝 / 选中橙
         // FlowRow = 自动换行的行（字多时往下一行排）
