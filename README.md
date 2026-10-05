@@ -8,9 +8,15 @@
 ```bash
 cd lyrics-tuner
 ./run.sh              # 启动窗口程序（默认自动载入四万秋中古汉语-f.flac）
-./run.sh desktopTest  # 只跑测试，不开窗口（257 个用例，含 73 条冒烟清单）./run.sh clean        # 清理构建产物
-./run.sh desktopTest  # 只跑测试，不开窗口（257 个用例，含 73 条冒烟清单）
+<<<<<<< HEAD
+./run.sh desktopTest  # 只跑测试，不开窗口（257 个用例，含 74 条冒烟清单）./run.sh clean        # 清理构建产物
+./run.sh desktopTest  # 只跑测试，不开窗口（257 个用例，含 74 条冒烟清单）
 ./run.sh clean        # 清理构建产物```
+=======
+./run.sh desktopTest  # 只跑测试，不开窗口（257 个用例，含 74 条冒烟清单）
+./run.sh clean        # 清理构建产物
+```
+>>>>>>> master
 
 `run.sh` 已经处理好三件环境上的事，不用手动设：`JAVA_HOME`（用 IDEA 自带 JBR）、
 `GRADLE_USER_HOME`（缓存指到工作区）、`DISPLAY=:1`。它是**完全离线**的：
@@ -118,8 +124,12 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 [冒烟] ✔ S05 单击空白=定位，播放条与音频都到 800909 附近
 [冒烟] ✔ S06 手抖 1~4px 落点全部等于干净单击（481818 帧）
 ...
-[冒烟] ✔ 清单一致性：73 条冒烟项都能在测试源码里找到对应用例```
-[冒烟] ✔ 清单一致性：73 条冒烟项都能在测试源码里找到对应用例
+<<<<<<< HEAD
+[冒烟] ✔ 清单一致性：74 条冒烟项都能在测试源码里找到对应用例```
+[冒烟] ✔ 清单一致性：74 条冒烟项都能在测试源码里找到对应用例
+=======
+[冒烟] ✔ 清单一致性：74 条冒烟项都能在测试源码里找到对应用例
+>>>>>>> master
 ```
 > ⚠️ **改了鼠标交互后必须重启 app 再验**：Compose Hot Reload **不会**可靠替换
 > `pointerInput` 里正在跑的手势协程（它挂在 `Unit` key 上，热重载时协程不会重建），
@@ -220,6 +230,7 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 
 所有轨道共用同一个 `Timeline`（左边缘 + 每像素帧数），所以播放线跨轨天然对齐。
 
+<<<<<<< HEAD
 ## macOS 液态玻璃（本分支专属：真正的"透出窗口背后"）
 
 用户 2026-10-05："没有真正的 ios27 的液态玻璃的高级感。我说的液态玻璃可是**能透过本窗口看到
@@ -286,6 +297,22 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 > ③ 光加子视图不够：图层树会是 `[0] AWTMetalLayer(画布) → [1] 背板`，**玻璃盖在界面上**。
 >    必须用 `insertSublayer:below:` 把它排到画布层下面（CALayer 修改是线程安全的）；
 >    启动日志会打印最终图层树自查：`[0]★背板 → [1]AWTMetalLayer` 才对。
+## 自动备份（保存前留上一版）
+
+用户问过"最怕丢数据"。所以每次**覆盖保存** `.rachel` 之前，程序会先把上一版留成备份：
+
+| 文件 | 是什么 |
+|---|---|
+| `歌曲.rachel` | 当前版本 |
+| `歌曲.rachel.bak` | **上一版**（刚才被覆盖掉的那份） |
+| `歌曲.rachel.bak.1` | 上上版（只滚动两代，不会无限堆积） |
+
+- 第一次导出不会产生备份（没有上一版）；
+- 备份**失败绝不拦保存**：磁盘满/权限问题只在状态栏说一句"⚠ 备份失败：原因（本次保存不受影响）"；
+- 备份永远写在 `.rachel` 旁边，**绝不写进 MOD 目录**（MOD 是只读来源，这条规矩不变）。
+
+=======
+>>>>>>> master
 ## 自动备份（保存前留上一版）
 
 用户问过"最怕丢数据"。所以每次**覆盖保存** `.rachel` 之前，程序会先把上一版留成备份：
@@ -1137,9 +1164,15 @@ src/desktopMain/composeResources/drawable/
 
 AGENT.md                      开发工作指南（铁律/文件地图/SOP/坑速查 —— 给接手的 AI 或新成员）
 
+<<<<<<< HEAD
 src/desktopTest/kotlin/tuner/          （共 257 个用例，= 各文件 @Test 之和）├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
 src/desktopTest/kotlin/tuner/          （共 257 个用例，= 各文件 @Test 之和）
 ├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）├── AudioIntegrationTest.kt     5 个音频链路用例（真解码真 FLAC / 合成器可用）
+=======
+src/desktopTest/kotlin/tuner/          （共 257 个用例，= 各文件 @Test 之和）
+├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
+├── AudioIntegrationTest.kt     5 个音频链路用例（真解码真 FLAC / 合成器可用）
+>>>>>>> master
 ├── AudioWriteContinuityTest.kt 3 个播放写入用例（内容连续 / 跳转 / 字节级一致）
 ├── StateIntegrationTest.kt    13 个状态机用例（UI 真正调用的那些方法 / 崩溃诊断）
 ├── KeyInputTest.kt             4 个键盘与焦点用例
@@ -1168,6 +1201,10 @@ src/desktopTest/kotlin/tuner/          （共 257 个用例，= 各文件 @Test 
 ## 测试
 
 `257 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
+<<<<<<< HEAD
+=======
+
+>>>>>>> master
 ⚠️ **前提：测试素材不在仓库里**。180 秒的 `四万秋中古汉语-f.flac` 是大文件，已从 git 索引移除，
 所以新机器上先把它放到工程目录、上一级目录或 `~/音乐`（查找逻辑见 `Constants.DEFAULT_AUDIO`），
 否则需要音频的那批用例会一起报 `找不到测试素材：…`。
