@@ -124,8 +124,11 @@ class TunerState {
     //   · currentArchive= 当前的 .rachel（**保存目标**；null = 还没导出过，"保存"要提示先导出）。
     // 打包/解包本体是纯函数（lyrics/RachelPackager.kt、model/TunerFile.kt），这里只做"应用动作"。
     // ============================================
+    // 【为什么 setter 是 internal 而不是 private】自动保存**必须有保存目标才会动作**
+    // （MOD 是只读来源，没有 .rachel 时按设计什么也不做）。所以"2 秒定时器到底会不会触发"
+    // 这条测试必须先给出一个保存目标；Kotlin 的 internal 正好让同模块的测试能设、外部不能乱设。
     var currentArchive by mutableStateOf<File?>(null)   // 当前 .rachel（保存目标）
-        private set
+        internal set
 
     // ============================================
     // 【自动保存】用户 2026-10-05："暂时不要自动保存，或者你可以设计，但是默认关闭。"
@@ -140,7 +143,14 @@ class TunerState {
     fun setAutoSave(v: Boolean) {   // 界面开关调这里
         autoSave = v
         if (!v) autoSaveTimer?.cancel()
-        statusMessage = if (v) "自动保存：开（最后一次编辑 2 秒后自动 ⌘S）" else "自动保存：关"
+        // 【就地把话说清楚】用户 2026-10-05 追问"你自己能看到自动保存吗"——查下来一个真问题：
+        // 打开开关但**还没有工程文件**时（没导出过 .rachel），自动保存按设计什么也不做，
+        // 界面上却只写"2 秒后自动 ⌘S"，用户会以为它坏了 ✗ → 这里在打开的那一刻就说清前提。
+        statusMessage = when {
+            !v -> "自动保存：关"
+            currentArchive == null -> "自动保存：开 —— 但还没有工程文件：先在左栏点「导出为 .rachel…」，之后编辑才会自动保存"
+            else -> "自动保存：开（最后一次编辑 2 秒后自动 ⌘S）"
+        }
     }
 
     /** 编辑后调度一次自动保存（markEdited 里调；只在有工程文件时） */
