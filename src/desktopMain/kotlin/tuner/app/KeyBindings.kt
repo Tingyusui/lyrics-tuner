@@ -102,6 +102,12 @@ fun handleKeyEvent(state: TunerState, lyricsFocused: Boolean, event: KeyEvent): 
     }
     if (key == Key.F1) { state.toggleHelp(); return true }
     if (state.showHelp && key == Key.Escape) { state.toggleHelp(); return true }
+    // 【谱面检查浮层】Esc 关闭（和帮助页同一个口）；K 键 = 菜单「工程 → 谱面检查」的快捷键
+    if (state.showChartCheck && key == Key.Escape) { state.toggleChartCheck(); return true }
+    if (key == Key.K && Shortcuts.isPrimaryKeyEvent(event.isMetaPressed, event.isCtrlPressed)) {
+        state.toggleChartCheck()
+        return true
+    }
 
     // ============================================
     // 【保险丝】修饰键组合该不该让位 —— 判定收在 Shortcuts.shouldYieldToSystem（纯函数、可单测）：

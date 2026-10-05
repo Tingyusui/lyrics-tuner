@@ -1986,6 +1986,19 @@ class TunerState {
     var chartIssues by mutableStateOf<List<ChartIssue>>(emptyList())   // 最近一次检查结果（界面用）
         private set
 
+    // ============================================
+    // 【检查结果面板的开关（创新清单 2.2 的 UI 形态）】结果不只写在状态栏一句话里 ——
+    // 打开一个可滚动的浮层（像帮助页那样），每条问题一行：点条目 = 跳到那个字帧直接去改。
+    // 关闭方式：右上角「关闭」/ Esc。
+    // ============================================
+    var showChartCheck by mutableStateOf(false)
+        private set
+
+    fun toggleChartCheck() {
+        showChartCheck = !showChartCheck
+        if (showChartCheck && chartIssues.isEmpty()) checkChart()   // 面板打开时还没查过 → 现查一遍
+    }
+
     fun checkChart(): List<ChartIssue> {
         val issues = ChartCheck.check(project.chars, project.keyframes, project.totalFrames, project.key)
         chartIssues = issues

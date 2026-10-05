@@ -8,10 +8,10 @@
 ```bash
 cd lyrics-tuner
 ./run.sh              # 启动窗口程序（默认自动载入四万秋中古汉语-f.flac）
-./run.sh desktopTest  # 只跑测试，不开窗口（294 个用例，含 82 条冒烟清单）./run.sh clean        # 清理构建产物
-./run.sh desktopTest  # 只跑测试，不开窗口（294 个用例，含 82 条冒烟清单）
+./run.sh desktopTest  # 只跑测试，不开窗口（295 个用例，含 82 条冒烟清单）./run.sh clean        # 清理构建产物
+./run.sh desktopTest  # 只跑测试，不开窗口（295 个用例，含 82 条冒烟清单）
 ./run.sh clean        # 清理构建产物```
-./run.sh desktopTest  # 只跑测试，不开窗口（294 个用例，含 82 条冒烟清单）
+./run.sh desktopTest  # 只跑测试，不开窗口（295 个用例，含 82 条冒烟清单）
 ./run.sh clean        # 清理构建产物
 ```
 
@@ -1177,10 +1177,10 @@ src/desktopMain/composeResources/drawable/
 
 AGENT.md                      开发工作指南（铁律/文件地图/SOP/坑速查 —— 给接手的 AI 或新成员）
 
-src/desktopTest/kotlin/tuner/          （共 294 个用例，= 各文件 @Test 之和）├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
-src/desktopTest/kotlin/tuner/          （共 294 个用例，= 各文件 @Test 之和）
+src/desktopTest/kotlin/tuner/          （共 295 个用例，= 各文件 @Test 之和）├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
+src/desktopTest/kotlin/tuner/          （共 295 个用例，= 各文件 @Test 之和）
 ├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）├── AudioIntegrationTest.kt     4 个音频链路用例（合成音频解码 / 播放时钟 / 合成器可用）
-src/desktopTest/kotlin/tuner/          （共 294 个用例，= 各文件 @Test 之和）
+src/desktopTest/kotlin/tuner/          （共 295 个用例，= 各文件 @Test 之和）
 ├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
 ├── AudioIntegrationTest.kt     4 个音频链路用例（合成音频解码 / 播放时钟 / 合成器可用）
 ├── AudioWriteContinuityTest.kt 3 个播放写入用例（内容连续 / 跳转 / 字节级一致）
@@ -1209,7 +1209,7 @@ src/desktopTest/kotlin/tuner/          （共 294 个用例，= 各文件 @Test 
 
 ## 测试
 
-`294 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
+`295 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
 
 ✅ **测试不依赖任何真实素材（2026-10-05 起）**。全套测试用【临时生成的合成音频】
 （`TestAudio.syntheticWav`：180 秒谐波+扫频正弦，进程内只生成一次），任何一台机器 clone 下来

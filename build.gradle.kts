@@ -13,6 +13,9 @@ import java.time.Duration
 // 【import】操作系统判断：用来决定"这个系统要哪份 SKIA 原生库"
 import org.gradle.internal.os.OperatingSystem
 
+// 【import】打包的目标格式枚举（nativeDistributions 的 targetFormats 要用它）
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+
 // ============================================
 // 【全平台适配①：按当前系统挑 SKIA 原生库】
 // Rachel 3.6.1 的 core-desktop 把桌面变体写死成 macOS，所以每个系统都要自己补一份：
@@ -164,6 +167,76 @@ compose.desktop {
         // SKIA 原生库路径 / MIDI 的 prefs 目录 / 渲染后端：全部由上面那段 skikoArgs 统一给
         // （按当前工程目录算出来的，Windows/macOS 上同样有效）
         jvmArgs += skikoArgs
+
+        // ============================================
+        // 【jpackage 打包 + 文件关联（创新清单 4.1 / 4.2）】
+        // 跑法：./package.sh（内部调 packageDistributionForCurrentOS）——
+        //   macOS → .app + .dmg；Windows → .msi；Linux → .deb（各系统只打自己那份，jpackage 不跨平台）。
+        // 产物位置：build/compose/binaries/main/{app,dmg,msi,deb}/
+        // ============================================
+        nativeDistributions {
+            // 三种格式都声明：jpackage 只会打"当前系统"能打的那种（其余自动跳过）
+            targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
+            // 【包名用 ASCII】jpackage 对非 ASCII 包名在部分平台上会告警/失败；
+            // 界面里的中文名（Dock/菜单栏）由 macOS 块的 dockName 与 main() 的 apple.awt.application.name 负责
+            packageName = "lyrics-tuner"
+            packageVersion = "1.0.0"
+            vendor = "lyrics-tuner"
+            description = "歌词打轴器 · 把歌词逐字钉到时间轴上"
+
+            // 【.rachel 文件关联（创新 4.2）】双击 .rachel 用本程序打开：
+            //   · Windows/Linux：jpackage 把文件路径当【命令行参数】传进来 → main(args) →
+            //     StartupArgs.openPath 认裸路径（已就绪）；
+            //   · macOS：走【Apple 事件】（不是参数）→ Main.kt 里注册的 setOpenFileHandler 接住
+            //     → StartupArgsHolder 的运行时队列 → TunerScreen 打开。
+            //   ★ 这版 DSL 的写法是一次函数调用（不是 fileAssociations { } 块）——
+            //     macOS 的关联图标用我们的 .icns（文件管理器里 .rachel 的图标也是它）。
+            fileAssociation(
+                mimeType = "application/x-lyrics-tuner-archive",   // 私有 MIME（系统只管登记，不管校验）
+                extension = "rachel",
+                description = "歌词打轴器工程文件",
+                macOSIconFile = project.file("resources/macos/app_icon.icns"),
+            )
+
+            // ============================================
+            // 【运行时模块】includeAllModules = true → 把整个 JDK 的模块都装进包里。
+            // 为什么要全量：JNA（vibrancy）/ java.desktop 内部路径 / SPI 解码这类反射加载的模块，
+            // jdeps 静态分析认不全 —— 缺一个就是"打包后启动崩"（比包大几十 MB 严重得多，稳妥优先）。
+            // （★ 这版 DSL 里它是【布尔字段】不是函数 —— 写成 includeAllModules() 会编译不过。）
+            // ============================================
+            includeAllModules = true
+
+            // ============================================
+            // 【打包内只传必要的 JVM 参数】skikoArgs 里那些 -D 路径（skiko.library.path /
+            // prefs.userRoot / renderApi）是【开发机专用】的 —— 打进包里会把用户的机器指到不存在的路径。
+            // 打包内只留 FFI 授权（JDK 25 的 JNA/FFI 需要；skiko 运行时本身由 runtimeOnly 依赖打进包，不用指路径）。
+            // ============================================
+            jvmArgs += listOf("--enable-native-access=ALL-UNNAMED")
+
+            // ── macOS ──
+            macOS {
+                bundleID = "tuner.lyricstuner"                       // 惯例：反域名（不联网，只是标识）
+                iconFile.set(project.file("resources/macos/app_icon.icns"))   // jpackage 的 mac 图标必须是 .icns
+                dockName = "歌词打轴器"                                // Dock 上显示的中文名
+                // 屏幕菜单栏的应用菜单名不归 DSL 管：main() 里 apple.awt.application.name 已设（见 Main.kt）
+            }
+
+            // ── Windows ──（在本机打不了，配置先就位；upgradeUuid 固定 → 装新版可覆盖升级）
+            windows {
+                menu = true           // 开始菜单
+                shortcut = true       // 桌面快捷方式
+                dirChooser = true     // 安装时让用户选目录
+                // ★ 固定的 GUID：换成别的值，Windows 会把新版本当成"另一个程序"
+                upgradeUuid = "30c6be2c-a3ef-41c8-b0da-bca16e6dceb6"
+            }
+
+            // ── Linux ──（同样在本机打不了，配置先就位）
+            linux {
+                shortcut = true
+                // deb 维护者信息（必填，写 noreply 邮箱即可）
+                debMaintainer = "lyrics-tuner@users.noreply.github.com"
+            }
+        }
     }
 }
 

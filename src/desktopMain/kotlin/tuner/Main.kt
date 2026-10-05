@@ -275,6 +275,30 @@ fun main(args: Array<String>) {
     tuner.app.CrashGuard.install()
     // 【--open 参数】存起来给界面层用（界面拿不到 main 的参数，见 StartupArgsHolder）
     tuner.app.StartupArgsHolder.set(args)
+
+    // ============================================
+    // 【macOS 文件关联的"双击打开"（创新清单 4.2，配合 build.gradle.kts 的 fileAssociations）】
+    // macOS 与 Windows/Linux 的机制完全不同：
+    //   · Windows/Linux：jpackage 把文件路径当【命令行参数】传给新进程 → 上面 StartupArgsHolder.set(args) 那条路；
+    //   · macOS：双击关联文件走【Apple 事件（odoc）】—— app 没开就带参启动（args 那条路也认），
+    //     **app 已开着时系统把文件投给 setOpenFileHandler**（此时没有新进程）→
+    //     投进 StartupArgsHolder 的运行时队列，界面层监视到就打开。
+    // 【时机】必须尽早注册（双击文件冷启动时，事件在启动后立刻到 —— 晚注册会丢文件）。
+    // 【为什么不拦 --open】OpenFilesHandler 收到的事件独立于命令行参数，两条路互不干扰。
+    // 【runCatching 兜底】无图形环境（headless）里 Desktop.getDesktop() 会抛异常 —— 打开失败
+    //     只是没有"双击打开"这个入口，绝不能让程序起不来。
+    // ============================================
+    if (Platform.contains(Platform.MacOS)) {
+        runCatching {
+            java.awt.Desktop.getDesktop().setOpenFileHandler { event ->
+                // 一个事件可能带多个文件（多选打开），逐个入队
+                for (f in event.files) {
+                    println("[启动] macOS 打开文件事件：${f.absolutePath}")
+                    tuner.app.StartupArgsHolder.enqueueRuntimeOpen(f.absolutePath)
+                }
+            }
+        }.onFailure { println("[启动] OpenFilesHandler 注册失败（双击 .rachel 打不开，不影响其他功能）：${it.message}") }
+    }
     // 【实验分支：macOS 真原生装饰】默认不走 —— 只有显式 -Dtuner.nativeDecoration=true 才启用。
     // 走这条路时窗口由我们自己建（系统原生标题栏 + 真正的红黄绿），内容仍包在 Rachel 的主题里，
     // 细节与差距清单见 app/NativeWindow.kt 的文件头。

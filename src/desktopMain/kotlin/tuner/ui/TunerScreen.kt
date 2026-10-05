@@ -97,17 +97,27 @@ fun TunerScreen(state: TunerState = remember { TunerState() }) {   // 主界面�
     }
 
     // ============================================
-    // 【启动参数 --open <文件>】创新清单 4.2：让"双击 .rachel 就打开"能落地。
-    //   · 有参数且文件真的存在 → 直接打开（和点菜单「打开 .rachel 工程」同一条路，行为一致）；
-    //   · 路径不存在/不是 .rachel → 只在状态栏说清楚，不弹窗（启动时不吓人）。
-    //   · 只做一次：LaunchedEffect(Unit)。
+    // 【启动参数 --open <文件> + 双击 .rachel（创新清单 4.2）】
+    //   · 命令行（--open / 裸路径）：main() → StartupArgsHolder.args → 只做一次；
+    //   · macOS 双击 .rachel：走 Apple 事件（Main.kt 注册的 OpenFilesHandler）→
+    //     StartupArgsHolder 的【运行时队列】—— app 已开着时没有新进程、args 不变，
+    //     所以要一条 Compose 状态的队列，这里监视它、有新请求就打开。
+    //   · 两条路共用同一套判定：文件真的存在且是 .rachel 才开；否则只在状态栏说清楚（不弹窗）。
     // ============================================
+    // 打开一个路径（两个来源共用：存在才开，否则状态栏说明）
+    fun openFromPath(path: String) {
+        if (tuner.app.StartupArgs.looksOpenable(path)) state.openRachel(path)
+        else state.statusMessage = "文件打不开（不存在或不是 .rachel）：$path"
+    }
     androidx.compose.runtime.LaunchedEffect(Unit) {
         val path = tuner.app.StartupArgs.openPath(tuner.app.StartupArgsHolder.args)
-        if (path != null) {
-            if (tuner.app.StartupArgs.looksOpenable(path)) state.openRachel(path)
-            else state.statusMessage = "启动参数里的文件打不开（不存在或不是 .rachel）：$path"
-        }
+        if (path != null) openFromPath(path)
+    }
+    // 【运行时队列】key = 队列长度：OpenFilesHandler 入队后 size 变化 → 这里被唤醒 → 取走并打开
+    // （不取走的话，同一条会留在线程里被反复开；读 size 就订阅了队列的变化）
+    androidx.compose.runtime.LaunchedEffect(tuner.app.StartupArgsHolder.runtimeOpenFiles.size) {
+        val paths = tuner.app.StartupArgsHolder.drainRuntimeOpenFiles()
+        for (p in paths) openFromPath(p)
     }
 
     // 【歌词框焦点】true = 正在打字（全局快捷键让位）
@@ -377,6 +387,9 @@ fun TunerScreen(state: TunerState = remember { TunerState() }) {   // 主界面�
         // 【帮助页】盖在整个界面之上（打开时才画）。放这里 = 它在根 Box 的最后一个子节点，
         // 自然盖住下面所有内容，且不参与下面的布局（零开销）。
         if (state.showHelp) HelpOverlay(onClose = { state.toggleHelp() })
+
+        // 【谱面检查浮层】同一个位置（最后一个子节点 = 自然盖住全部）；打开时才画（零开销）
+        if (state.showChartCheck) ChartCheckPanel(state = state, onClose = { state.toggleChartCheck() })
     }
 
     // 【请求焦点】界面第一次画完就把键盘焦点收到根 Box
