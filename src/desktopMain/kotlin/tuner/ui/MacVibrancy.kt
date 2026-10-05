@@ -372,6 +372,25 @@ object MacVibrancy {
                 send(l, sel("setOpaque:") ?: continue, 0L)
                 val after = sendLong(l, sel("isOpaque") ?: continue)
                 println("[玻璃] 画布层 isOpaque $before → $after（关掉它，圆角外的四个角才是透明的）")
+            // ============================================
+            // 【★ 全屏时圆角归零（用户实测："全屏后仍有直角突出明显"）】
+            // macOS 全屏窗口是**直角**的，而我们的背板/内容一直按 20dp 裁圆角 →
+            // 窗口四个直角处露出"没被玻璃盖住的一块"✗
+            // 这里在既有的自检线程里轮询一次窗口状态（不新增线程、不加监听）：
+            //   NSWindowStyleMaskFullScreen = 1 << 14
+            // 遵循"圆角只有一处真相"：背板（这里）与内容（MacMaterials.currentCornerDp）同时改。
+            // ============================================
+            run {
+                // 这个自检闭包里窗口指针叫 window（见上面 installOn(window) 的参数）
+                val mask = sendLong(window, sel("styleMask") ?: return@run)
+                val fullscreen = (mask and (1L shl 14)) != 0L
+                val wantDp = MacMaterials.cornerDpFor(fullscreen)
+                if (wantDp != MacMaterials.currentCornerDp) {
+                    MacMaterials.currentCornerDp = wantDp
+                    println("[玻璃] 窗口全屏 = $fullscreen → 圆角统一改为 ${wantDp}dp（背板与内容同时）")
+                }
+            }
+
             // 【圆角回读】背板上**实际生效**的圆角（证据，不是"我调了接口所以应该生效了"）
             val v = glassView
             if (v != null) {

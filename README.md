@@ -8,10 +8,10 @@
 ```bash
 cd lyrics-tuner
 ./run.sh              # 启动窗口程序（默认自动载入四万秋中古汉语-f.flac）
-./run.sh desktopTest  # 只跑测试，不开窗口（293 个用例，含 80 条冒烟清单）./run.sh clean        # 清理构建产物
-./run.sh desktopTest  # 只跑测试，不开窗口（293 个用例，含 80 条冒烟清单）
+./run.sh desktopTest  # 只跑测试，不开窗口（295 个用例，含 81 条冒烟清单）./run.sh clean        # 清理构建产物
+./run.sh desktopTest  # 只跑测试，不开窗口（295 个用例，含 81 条冒烟清单）
 ./run.sh clean        # 清理构建产物```
-./run.sh desktopTest  # 只跑测试，不开窗口（293 个用例，含 80 条冒烟清单）
+./run.sh desktopTest  # 只跑测试，不开窗口（295 个用例，含 81 条冒烟清单）
 ./run.sh clean        # 清理构建产物
 ```
 
@@ -121,9 +121,9 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 [冒烟] ✔ S05 单击空白=定位，播放条与音频都到 800909 附近
 [冒烟] ✔ S06 手抖 1~4px 落点全部等于干净单击（481818 帧）
 ...
-[冒烟] ✔ 清单一致性：80 条冒烟项都能在测试源码里找到对应用例```
-[冒烟] ✔ 清单一致性：80 条冒烟项都能在测试源码里找到对应用例
-[冒烟] ✔ 清单一致性：80 条冒烟项都能在测试源码里找到对应用例
+[冒烟] ✔ 清单一致性：81 条冒烟项都能在测试源码里找到对应用例```
+[冒烟] ✔ 清单一致性：81 条冒烟项都能在测试源码里找到对应用例
+[冒烟] ✔ 清单一致性：81 条冒烟项都能在测试源码里找到对应用例
 ```
 > ⚠️ **改了鼠标交互后必须重启 app 再验**：Compose Hot Reload **不会**可靠替换
 > `pointerInput` 里正在跑的手势协程（它挂在 `Unit` key 上，热重载时协程不会重建），
@@ -259,6 +259,16 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 
 守卫：`MacChromePolishTest`（分隔线必须 <0.25 alpha、圆角必须单出处）+ `MacGlassTransparencyTest`
 （红框仍必须透、绿框仍必须不透）。
+
+### 圆角只有一处真相（全屏归零）
+
+用户实测："两层圆角不匹配；全屏后仍有直角突出明显；肉眼可见背板并不对"。
+
+- **圆角只有一个来源**：`MacMaterials.currentCornerDp`。内容（Compose `clip`）与背板（原生
+  `setCornerRadius:`）都读它 —— 以前背板 20dp、内容方角，角上就露出背板的一道边（"两层圆角不匹配"）。
+- **全屏时为 0**：macOS 全屏窗口本身是直角，我们却一直按 20dp 裁 → 四个直角处露出"没被盖住的一块"。
+  现在轮询 `NSWindowStyleMaskFullScreen`，全屏时背板与内容**同时**归零。
+- 守卫：`WindowCornerTest`（全屏 0 / 普通窗口 20 / 内容与背板同源）。
 
 ### 三个"层"（在这条分工之上叠出来）
 
@@ -1167,10 +1177,10 @@ src/desktopMain/composeResources/drawable/
 
 AGENT.md                      开发工作指南（铁律/文件地图/SOP/坑速查 —— 给接手的 AI 或新成员）
 
-src/desktopTest/kotlin/tuner/          （共 293 个用例，= 各文件 @Test 之和）├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
-src/desktopTest/kotlin/tuner/          （共 293 个用例，= 各文件 @Test 之和）
+src/desktopTest/kotlin/tuner/          （共 295 个用例，= 各文件 @Test 之和）├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
+src/desktopTest/kotlin/tuner/          （共 295 个用例，= 各文件 @Test 之和）
 ├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）├── AudioIntegrationTest.kt     5 个音频链路用例（真解码真 FLAC / 合成器可用）
-src/desktopTest/kotlin/tuner/          （共 293 个用例，= 各文件 @Test 之和）
+src/desktopTest/kotlin/tuner/          （共 295 个用例，= 各文件 @Test 之和）
 ├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
 ├── AudioIntegrationTest.kt     5 个音频链路用例（真解码真 FLAC / 合成器可用）
 ├── AudioWriteContinuityTest.kt 3 个播放写入用例（内容连续 / 跳转 / 字节级一致）
@@ -1200,7 +1210,7 @@ src/desktopTest/kotlin/tuner/          （共 293 个用例，= 各文件 @Test 
 
 ## 测试
 
-`293 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
+`295 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
 
 ⚠️ **前提：测试素材不在仓库里**。180 秒的 `四万秋中古汉语-f.flac` 是大文件，已从 git 索引移除，
 所以新机器上先把它放到工程目录、上一级目录或 `~/音乐`（查找逻辑见 `Constants.DEFAULT_AUDIO`），

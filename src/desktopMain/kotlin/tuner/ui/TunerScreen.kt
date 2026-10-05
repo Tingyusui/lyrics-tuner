@@ -50,6 +50,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 // 字号统一走 Font 表（见 Typography.kt），这里不再直接用 .sp
 
@@ -87,9 +88,11 @@ fun TunerScreen(state: TunerState = remember { TunerState() }) {   // 主界面�
     // 换算成像素，交给原生背板 —— 这样四个角才和内容一起是圆的（否则背板是方的，角上露出方尖角）。
     // ============================================
     val densityNow = androidx.compose.ui.platform.LocalDensity.current
+    // 【★ 圆角只有一处真相】背板（原生）与内容（Compose）**必须用同一个圆角值**，
+    // 否则就是用户看到的"两层圆角不匹配"（背板 20dp、内容方角 → 角上露出背板的一道边）✗
+    // 全屏时两者一起变 0（macOS 全屏窗口是直角）——见 MacMaterials.cornerDpFor。
     androidx.compose.runtime.LaunchedEffect(densityNow) {
-        val px = with(densityNow) { MacMaterials.windowCornerDp.dp.toPx() }
-        MacVibrancy.updateCornerRadius(px)
+        MacVibrancy.updateCornerRadius(with(densityNow) { MacMaterials.currentCornerDp.dp.toPx() })
     }
 
     // ============================================
@@ -253,6 +256,13 @@ fun TunerScreen(state: TunerState = remember { TunerState() }) {   // 主界面�
             .fillMaxSize()
             // 根背景：mac 上给"玻璃板"浓度（背板模糊从这层透出来），其他平台原色
             .background(MacMaterials.chrome(Palette.laneBg))
+            // ============================================
+            // 【★ 内容与背板用同一条圆角（修"两层圆角不匹配"）】
+            // 用户实测截图：角上有两层圆弧、边缘不重合 —— 因为背板（原生，20dp）与内容（Compose，方角）
+            // 用了两套几何。现在内容也按 MacMaterials.currentCornerDp 裁：**圆角只有一处真相**，
+            // 全屏时它和背板一起变成 0（macOS 全屏窗口本身是直角）。
+            // ============================================
+            .then(if (MacMaterials.onMac) Modifier.clipCurrentWindowCorner() else Modifier)
             .focusRequester(focusRequester)       // 焦点请求器挂上
             .focusable()                          // 可获得焦点（收键盘的前提）
             .onPreviewKeyEvent { event ->
@@ -447,4 +457,17 @@ private fun Hairline() {
             .height(1.dp)
             .background(tuner.ui.MacMaterials.separator)
     )
+}
+
+// ============================================
+// 【clipCurrentWindowCorner】按"当前窗口圆角"裁内容（见 MacMaterials.currentCornerDp 的说明）
+// 抽成一个扩展函数：读 density 需要 @Composable 上下文，写在 modifier 链里会很难读。
+// ============================================
+@androidx.compose.runtime.Composable
+private fun Modifier.clipCurrentWindowCorner(): Modifier {
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(
+        with(d) { tuner.ui.MacMaterials.currentCornerDp.dp.toPx() }
+    )
+    return this.clip(shape)
 }

@@ -161,6 +161,13 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
         Input(   // Rachel 的多行输入框
             state = inputState,                  // 输入内容存在这个 state 里（外面读它解析歌词）
             hint = "还没有歌词：把歌词粘进来（一行一句），点「生成字帧」",
+            // 【★ 文字对比度（用户实测："黑字看不清"）】框架用 Theme.color.onBackground（为**深色**界面
+            // 准备的浅色文字）画在它自己的**浅色底板**上 → 浅字浅底 ✗。
+            // Input 源码里 `style.color != Color.Unspecified` 时就**用传入的**颜色，所以这里显式给深色。
+            style = androidx.compose.ui.text.TextStyle(
+                color = Color(0xFF1B1D22),        // 深墨色（配浅色底板）
+                fontSize = Font.body,
+            ),
             maxLines = 200,                      // 行数上限给大：高度由 weight 决定，长歌词自己滚
             minLines = 8,                        // 最少 8 行高（空着也有一块像样的输入区）
             modifier = Modifier

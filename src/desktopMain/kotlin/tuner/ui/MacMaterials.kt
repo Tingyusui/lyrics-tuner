@@ -16,6 +16,8 @@
 // ============================================
 package tuner.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import love.yinlin.platform.Platform
 
@@ -116,6 +118,19 @@ object MacMaterials {
      * 所以背板也要 20dp 圆角 —— 改框架的 shape 时这里要跟着改（macOS 的窗口圆角观感也确实是这个量级）。
      */
     const val windowCornerDp = 20
+
+    /**
+     * 【★ 全屏时圆角必须是 0（用户实测："全屏后仍有直角突出明显"）】
+     * macOS 全屏窗口是**直角**的；我们的玻璃背板/内容却一直按 20dp 裁圆角 →
+     * 于是窗口的四个直角处"露出没被玻璃盖住的一块"（看起来就是直角突兀地突出来）✗
+     * 所以圆角要跟着窗口状态走：**普通窗口 20dp / 全屏 0dp**，而且背板与内容必须**同时**用这个值
+     * （否则又是"两层圆角不匹配"）。
+     * 纯函数：可测（MacChromePolishTest），也便于以后加"最大化"之类的新状态。
+     */
+    fun cornerDpFor(fullscreen: Boolean): Int = if (fullscreen) 0 else windowCornerDp
+
+    /** 当前窗口圆角（dp）——界面层读它来裁内容；原生背板由 MacVibrancy 同步同一个值 */
+    var currentCornerDp by androidx.compose.runtime.mutableStateOf(windowCornerDp)
     val cornerBar = 0                    // 贴边的工具条不需要圆角（窗口自身是方的）
 
     // ============================================
