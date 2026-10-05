@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.onFocusChanged   // 监听歌词输入框焦点（打字时全局快捷键让位）
 import androidx.compose.ui.unit.dp
 // 字号统一走 Font 表（见 Typography.kt），这里不再直接用 .sp
@@ -133,11 +134,29 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
         // **实测无效**（BasicTextField 内部自绘装饰层，不吃外层 alpha）——
         // 所以改用**容器图层**包一层：graphicsLayer 的 alpha 作用于整棵子树 ✓。
         // ============================================
+        // ============================================
+        // 【输入区改成"直角通栏"（用户 2026-10-05 圈出两处圆角问"丑不丑" → 方案 1）】
+        // 问题：框架 Input 的底板是 `Theme.shape.v8` 圆角，而且悬停/聚焦会**变色** ——
+        //       嵌在面板里就是"一张浮起来的圆角小卡片"，四个角与面板对不齐（用户圈的就是它）✗
+        // 改法（不改框架代码）：
+        //   ① 传**自定义 colorProvider** 让底板颜色**恒定**（三种交互态都不变）——
+        //      这是"同色抹掉圆角"能成立的前提：一变，外面那块同色的直角底就对不上了；
+        //   ② 容器铺一块**同色 + 直角（RectangleShape）**的通栏底 → 视觉上输入区就是
+        //      "贴满面板宽度的一条"，圆角被同色吃掉 ✓
+        //   ③ 颜色比面板略亮一点：输入区照样看得出来（不是彻底融进面板），但没有卡片边。
+        // 【顺带撤掉一层半透明】上一轮给输入框加过 0.88 的 alpha 想让它"玻璃化"——
+        //   实测那会让白板变成"半透明的浮起卡片"（更难看）；而且半透明就**没法同色**
+        //   （底色 = 白 0.88 叠在玻璃上，外面那块不透明同色底必然对不上 → 圆角又露出来）。
+        //   所以输入区改为**不透明**：文字区该清清楚楚（打轴时盯着它看）。
+        // ============================================
+        // 【同色直角底】直接复用框架给输入框画底的那个颜色（Theme.color.backgroundVariant）——
+        // 外面铺一块同色的直角底，圆角就被同色吃掉了 ✓（不自己调色，免得和框架的悬停/聚焦色对不上）
+        val inputPlate = love.yinlin.compose.Theme.color.backgroundVariant
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1.4f)
-                .graphicsLayer { alpha = if (MacMaterials.onMac) 0.88f else 1f }
+                .background(inputPlate, androidx.compose.ui.graphics.RectangleShape)   // ★ 直角通栏底
         ) {
         Input(   // Rachel 的多行输入框
             state = inputState,                  // 输入内容存在这个 state 里（外面读它解析歌词）
@@ -160,7 +179,7 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
                 // 所以这个 onFocusChanged 报的就是"光标在不在歌词框里"
                 .onFocusChanged { onFocusChanged(it.isFocused) }
         )
-        }   // Box（给歌词框整体加 alpha 的容器图层）
+        }   // Box（输入区的直角通栏底 —— 见上面的说明）
 
         // ============================================
         // 【工具栏：图标按钮】用户 2026-10-04 报障："歌词框下面的一堆按钮是不是整体看起来很臃肿？
