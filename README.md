@@ -212,10 +212,19 @@ macOS 的 Dock 图标要**单独设一次**（`java.awt.Taskbar`，见 `Main.kt`
 ## 命令行参数：`--open <工程文件>`
 
 ```bash
-./run.sh --open "四万秋.rachel"      # 直接进工作状态
-lyrics-tuner --open=四万秋.rachel    # 等号写法也行
-lyrics-tuner 四万秋.rachel           # 裸路径（文件关联/拖到图标上通常这么传）
+# 开发时（注意：run.sh 会把参数原样转给 Gradle，所以应用参数要写在 --args 里）
+./run.sh run --args="--open 四万秋.rachel"
+./run.sh run --args="--open=四万秋.rachel"     # 等号写法也行
+./run.sh run --args="四万秋.rachel"            # 裸路径（文件关联/拖到图标上通常这么传）
+
+# 打包成原生程序之后（jpackage 产物）就直接是：
+lyrics-tuner --open 四万秋.rachel
 ```
+
+> ★ 我第一版文档写成 `./run.sh --open 四万秋.rachel` —— **那是错的**：`run.sh` 把参数转给 Gradle，
+> Gradle 不认识 `--open`，会立刻 `BUILD FAILED`（实测 352ms 失败、窗口根本没起来）。
+> 必须走 `run --args="…"`。端到端实测：`./run.sh run --args="--open /tmp/不存在的工程.rachel"`
+> 能正常启动（平台自检那一行照常打印，窗口正常，不存在的路径只在状态栏提示）。
 
 - 有参数且文件真的存在 → 直接打开（和点菜单「打开 .rachel 工程」**同一条路**，行为一致）；
 - 路径不存在或不是 `.rachel` → 只在状态栏说清楚（启动时不弹窗吓人）；
