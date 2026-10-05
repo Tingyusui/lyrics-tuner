@@ -82,6 +82,19 @@ fun TunerScreen(state: TunerState = remember { TunerState() }) {   // 主界面�
     // 【焦点】根 Box 的焦点请求器（键盘事件收到根上）
     val focusRequester = remember { FocusRequester() }   // 焦点请求器：界面画完把键盘焦点收到根节点
 
+    // ============================================
+    // 【启动参数 --open <文件>】创新清单 4.2：让"双击 .rachel 就打开"能落地。
+    //   · 有参数且文件真的存在 → 直接打开（与菜单「打开 .rachel 工程」同一条路，行为一致）；
+    //   · 路径不存在/不是 .rachel → 只在状态栏说清楚（启动时不弹窗吓人）；· 只做一次。
+    // ============================================
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val path = tuner.app.StartupArgs.openPath(tuner.app.StartupArgsHolder.args)
+        if (path != null) {
+            if (tuner.app.StartupArgs.looksOpenable(path)) state.openRachel(path)
+            else state.statusMessage = "启动参数里的文件打不开（不存在或不是 .rachel）：$path"
+        }
+    }
+
     // 【歌词框焦点】true = 正在打字（全局快捷键让位）
     var lyricsFocused by remember { mutableStateOf(false) }   // 歌词框是否正在打字（true 时全局快捷键让位）
 

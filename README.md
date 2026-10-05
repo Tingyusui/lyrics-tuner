@@ -8,7 +8,7 @@
 ```bash
 cd lyrics-tuner
 ./run.sh              # 启动窗口程序（默认自动载入四万秋中古汉语-f.flac）
-./run.sh desktopTest  # 只跑测试，不开窗口（254 个用例，含 72 条冒烟清单）
+./run.sh desktopTest  # 只跑测试，不开窗口（258 个用例，含 73 条冒烟清单）
 ./run.sh clean        # 清理构建产物
 ```
 
@@ -119,7 +119,7 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 [冒烟] ✔ S05 单击空白=定位，播放条与音频都到 800909 附近
 [冒烟] ✔ S06 手抖 1~4px 落点全部等于干净单击（481818 帧）
 ...
-[冒烟] ✔ 清单一致性：72 条冒烟项都能在测试源码里找到对应用例
+[冒烟] ✔ 清单一致性：73 条冒烟项都能在测试源码里找到对应用例
 ```
 
 > ⚠️ **改了鼠标交互后必须重启 app 再验**：Compose Hot Reload **不会**可靠替换
@@ -208,6 +208,19 @@ macOS 的 Dock 图标要**单独设一次**（`java.awt.Taskbar`，见 `Main.kt`
     + 离屏渲染量出来的轨道高度）。
 
 所有轨道共用同一个 `Timeline`（左边缘 + 每像素帧数），所以播放线跨轨天然对齐。
+
+## 命令行参数：`--open <工程文件>`
+
+```bash
+./run.sh --open "四万秋.rachel"      # 直接进工作状态
+lyrics-tuner --open=四万秋.rachel    # 等号写法也行
+lyrics-tuner 四万秋.rachel           # 裸路径（文件关联/拖到图标上通常这么传）
+```
+
+- 有参数且文件真的存在 → 直接打开（和点菜单「打开 .rachel 工程」**同一条路**，行为一致）；
+- 路径不存在或不是 `.rachel` → 只在状态栏说清楚（启动时不弹窗吓人）；
+- 四种写法都认：`--open 路径` / `--open=路径` / 裸 `.rachel` 路径 / 带空格与中文的路径；
+- 这是**文件关联（双击就打开）**与以后三桌面打包（jpackage file associations）的前提。
 
 ## 三桌面（macOS / Windows / Linux）兼容
 
@@ -1041,7 +1054,7 @@ src/desktopMain/composeResources/drawable/
 
 AGENT.md                      开发工作指南（铁律/文件地图/SOP/坑速查 —— 给接手的 AI 或新成员）
 
-src/desktopTest/kotlin/tuner/          （共 254 个用例，= 各文件 @Test 之和）
+src/desktopTest/kotlin/tuner/          （共 258 个用例，= 各文件 @Test 之和）
 ├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
 ├── AudioIntegrationTest.kt     5 个音频链路用例（真解码真 FLAC / 合成器可用）
 ├── AudioWriteContinuityTest.kt 3 个播放写入用例（内容连续 / 跳转 / 字节级一致）
@@ -1070,7 +1083,7 @@ src/desktopTest/kotlin/tuner/          （共 254 个用例，= 各文件 @Test 
 
 ## 测试
 
-`254 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
+`258 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
 
 ⚠️ **前提：测试素材不在仓库里**。180 秒的 `四万秋中古汉语-f.flac` 是大文件，已从 git 索引移除，
 所以新机器上先把它放到工程目录、上一级目录或 `~/音乐`（查找逻辑见 `Constants.DEFAULT_AUDIO`），
