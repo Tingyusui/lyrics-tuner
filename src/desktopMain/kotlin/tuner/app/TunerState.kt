@@ -1944,12 +1944,11 @@ class TunerState {
     // ============================================
     // ============================================
     // 【自动找重复段（创新清单 1.2 后半）的接线】内核在 audio/RepeatFinder.kt（纯函数、已测）。
-    // 这里只做三件事：拿当前音频的 PCM → 算能量包络（带缓存）→ 在状态栏给一条**建议**。
-    // 【为什么按需算、不在载入时算】算一遍要扫全曲 PCM（3 分钟约 30ms）；只有用户点了才需要，
-    // 没必要让每次打开音频都付这个成本。缓存以 LoadedAudio 实例为键（换音频自然失效）。
+    // 这里只做两件事：拿当前音频的 PCM → findWithChroma（能量+chroma 两层投票）→ 状态栏给一条**建议**。
+    // 【为什么按需算、不在载入时算】算一遍要扫全曲 PCM（3 分钟约几十 ms）；只有用户点了才需要，
+    // 没必要让每次打开音频都付这个成本。
     // 【结果只是建议】采纳与否仍是"选中第一个字帧 + 播放条到位 + ⇧⌘D"那条人工路径。
     // ============================================
-    private var repeatCache: Pair<LoadedAudio, DoubleArray>? = null
 
     fun suggestRepeat(): tuner.audio.RepeatFinder.Suggestion? {
         val a = audio
@@ -1957,16 +1956,19 @@ class TunerState {
             statusMessage = "自动检测重复段：先打开音频"
             return null
         }
-        val env = repeatCache?.takeIf { it.first === a }?.second ?: run {
-            val sr = a.format.sampleRate.toInt()
-            val built = tuner.audio.RepeatFinder.envelopeOf(a.pcm, a.format.channels, sr)
-            repeatCache = a to built
-            built
-        }
         val sr = a.format.sampleRate.toInt()
         // 位移下限给 8 秒：太近的位移只说明"相邻句子节奏像"，不是"副歌又唱了一遍"
         val minCells = tuner.audio.RepeatFinder.framesToCells(8L * sr, sr)
-        val sug = tuner.audio.RepeatFinder.find(env, minLagCells = minCells)
+        // ============================================
+        // 【chroma 精度层（创新 1.2 后半）】有 PCM 就走 findWithChroma：
+        //   能量管"哪里在唱"、chroma 管"唱的是不是同一段旋律" —— 两层投票，假阳性更少
+        //   （节奏像但旋律不同的两段，包络高度相关、chroma 相关性低 → 不再误报）。
+        //   比能量版慢一点（每格 12 个音级的内积），但仍是毫秒级（3 分钟曲子几十 ms），
+        //   而且是"用户点了才算"（见上面的"为什么按需算"），不影响任何交互。
+        // ============================================
+        val sug = tuner.audio.RepeatFinder.findWithChroma(
+            a.pcm, a.format.channels, sr, minLagCells = minCells,
+        )
         statusMessage = if (sug != null && sug.isWorthShowing) {
             val fromSec = sug.lagSeconds(sr)                   // 位移 = 重复段相对前面的偏移（按采样率换算）
             "自动检测：内容像是每 ${"%.1f".format(fromSec)} 秒重复一次（置信度 ${"%.2f".format(sug.confidence)}）" +
