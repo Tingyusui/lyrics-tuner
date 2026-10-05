@@ -81,15 +81,23 @@ object MacVibrancy {
      * （默认先给 20pt 兜底 —— 目标是"和框架裁剪内容的圆角一致"，见 MacMaterials.windowCornerDp 的说明）。
      */
     @Volatile
-    var cornerRadiusPx: Float = 20f
+    var cornerRadiusPx: Float = 0f   // 恒为 0：背板铺满整窗（见 updateCornerRadius 的说明）
         private set
 
     /** 界面层算出像素圆角后调这里（会立刻应用到已装好的背板上） */
     fun updateCornerRadius(px: Float) {
-        if (px <= 0f || px == cornerRadiusPx) return
-        cornerRadiusPx = px
+        // ============================================
+        // 【★ 背板**不再**跟着内容圆角（用户实测：角上出现黑缺口，"你都没修"）】
+        // 我前两轮的做法是"背板与内容同一个圆角"—— 结果圆角挖掉的那一小块背后**既没内容也没玻璃**
+        // （背板自己也把角挖掉了）→ 露出黑底，看起来就是角上一个台阶/黑缺口 ✗
+        // macOS 的真实做法正相反：**材质铺满整个窗口（方角），由内容层去圆角** —— 于是角上是
+        // 玻璃（模糊的桌面）而不是黑洞 ✓。所以背板圆角恒为 0；需要圆角的是内容。
+        // （全屏时内容圆角变 0 —— 那是 macOS 全屏的规矩，见 MacMaterials.cornerDpFor。）
+        // ============================================
+        if (cornerRadiusPx == 0f) return
+        cornerRadiusPx = 0f
         EventQueue.invokeLater { runCatching { applyCornerRadiusNow() } }
-        println("[玻璃] 背板圆角 = ${px}px（对齐框架裁剪内容的圆角，修四个方尖角）")
+        println("[玻璃] 背板改为方角铺满整窗（圆角交给内容层，避免角上露黑）")
     }
 
     /** 把圆角应用到当前背板（NSGlassEffectView 用自身属性；NSVisualEffectView 用 layer 圆角+裁剪） */
@@ -387,7 +395,9 @@ object MacVibrancy {
                 val wantDp = MacMaterials.cornerDpFor(fullscreen)
                 if (wantDp != MacMaterials.currentCornerDp) {
                     MacMaterials.currentCornerDp = wantDp
-                    println("[玻璃] 窗口全屏 = $fullscreen → 圆角统一改为 ${wantDp}dp（背板与内容同时）")
+                    // ★ 只改**内容**的圆角；背板永远是方角（铺满整窗）——见下面 updateCornerRadius 的说明
+                    updateCornerRadius(0f)
+                    println("[玻璃] 窗口全屏 = $fullscreen → 内容圆角 ${wantDp}dp（背板保持方角铺满）")
                 }
             }
 

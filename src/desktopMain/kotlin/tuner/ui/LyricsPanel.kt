@@ -169,6 +169,10 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
                 .fillMaxWidth()
                 .weight(1.4f)
                 .background(inputPlate, androidx.compose.ui.graphics.RectangleShape)   // ★ 直角通栏底
+                // 【★ 裁掉溢出（用户圈出的"白色小方块"）】框架的 Input 底板有 **最小宽度**（Theme.size.input3），
+                // 窄面板里它会比可用宽度更宽、往右溢出几个像素 → 看着就是角上冒出的小白块 ✗。
+                // 裁住即可（内容不会被切掉：文字本来就按可用宽度排版）。
+                .clipToBounds()
         ) {
         Input(   // Rachel 的多行输入框
             state = inputState,                  // 输入内容存在这个 state 里（外面读它解析歌词）
