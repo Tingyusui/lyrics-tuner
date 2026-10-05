@@ -93,6 +93,11 @@ object NativeMenuBar {
         }
         bar.add(view)
 
+        // ── 帮助 ──（用户 2026-10-04："给所有的操作逻辑做一个帮助页，当然也放在顶栏。"）
+        val help = JMenu("帮助")
+        item(help, "使用帮助", KeyEvent.VK_F1) { state.toggleHelp() }
+        bar.add(help)
+
         return bar
     }
 

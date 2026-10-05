@@ -219,6 +219,10 @@ fun TunerScreen(state: TunerState = remember { TunerState() }) {   // 主界面�
     // 【WAV 导出】按钮上那个"导出 WAV"没有对话框（直接导到工作目录）；菜单里走同一函数
     state.exportWavDialog = { state.exportMixToWav() }
 
+    // 【帮助页】用户 2026-10-04："给所有的操作逻辑做一个帮助页，当然也放在顶栏。
+    // 那一堆文字就可以去掉了。" —— 界面上的长提示都搬进 HelpPage.kt，
+    // 这里在根布局之上盖一层（打开时才画，平时零开销）。
+
     // 【根布局】Box：收键盘焦点 + onPreviewKeyEvent（全局快捷键）
     Box(   // 根布局：收键盘焦点
         modifier = Modifier
@@ -228,7 +232,7 @@ fun TunerScreen(state: TunerState = remember { TunerState() }) {   // 主界面�
             .focusable()                          // 可获得焦点（收键盘的前提）
             .onPreviewKeyEvent { event ->
                 // 【全局快捷键】lyricsFocused = true 时在 KeyBindings 里让位
-                handleKeyEvent(state, lyricsFocused, event)
+                handleKeyEvent(state, lyricsFocused, event)   // 全局快捷键（含 F1 帮助）
             }
     ) {
         Column(Modifier.fillMaxSize()) {   // 竖着排：传输条 / 主体 / 状态栏
@@ -316,6 +320,10 @@ fun TunerScreen(state: TunerState = remember { TunerState() }) {   // 主界面�
             // ③【状态栏】文件 · 采样率 · 时长 · 缩放 · 选中字帧 · 设备状态
             StatusBar(state)   // ③ 状态栏
         }
+
+        // 【帮助页】盖在整个界面之上（打开时才画）。放这里 = 它在根 Box 的最后一个子节点，
+        // 自然盖住下面所有内容，且不参与下面的布局（零开销）。
+        if (state.showHelp) HelpOverlay(onClose = { state.toggleHelp() })
     }
 
     // 【请求焦点】界面第一次画完就把键盘焦点收到根 Box

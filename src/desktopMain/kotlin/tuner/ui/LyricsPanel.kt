@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 // 字号统一走 Font 表（见 Typography.kt），这里不再直接用 .sp
 import love.yinlin.compose.ui.text.Input
 import love.yinlin.compose.ui.text.InputState
+import love.yinlin.compose.ui.icon.Icons
 import love.yinlin.compose.ui.input.CheckBox
 import love.yinlin.compose.ui.text.Text
 import love.yinlin.compose.ui.input.PrimaryButton
@@ -125,70 +126,37 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
                 .onFocusChanged { onFocusChanged(it.isFocused) }
         )
 
-        // 【按钮行】重新解析歌词 + 打开音频
-        // 【为什么不再是"生成字帧"】字帧（时间槽）是你在波形上点出来的，不是从歌词生成的：
-        // 歌词只提供"文字"，按下标实时贴到时间槽上。文本框每敲一个字就已经实时解析了，
-        // 这个按钮是"手动再来一次"的保险（比如输入法粘贴后没刷新时点一下）。
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {   // 按钮排一行
-            PrimaryButton(   // 「重新解析歌词」按钮
-                text = "重新解析歌词",
-                modifier = Modifier.weight(1f),
-                onClick = { state.applyLyrics(inputState.text) }
-            )
-            PrimaryButton(   // 「打开音频」按钮
-                text = "打开音频",
-                modifier = Modifier.weight(1f),
-                onClick = onOpenAudio                          // Swing 文件对话框（TunerScreen 里给）
-            )
+        // ============================================
+        // 【工具栏：图标按钮】用户 2026-10-04 报障："歌词框下面的一堆按钮是不是整体看起来很臃肿？
+        // ……让界面清爽一点，做到顶部菜单后这些都要简化。可以做一些简易图标按钮来代替这些。"
+        //   · 原来 7 个通栏大按钮（重新解析/打开音频/导入歌词·谱面/加载 MOD/打开工程/导出/保存）
+        //     在左栏里堆了 6 行，把歌词框挤掉一半高度，视觉上就是"一堵按钮墙"；
+        //   · 现在：**4 个图标按钮一行**（带悬停标签，鼠标移上去才显示文字）+ **1 个主按钮**
+        //     （未导出时是「导出为 .rachel…」= 第一次必须做的事；导出过就是「保存」+ 脏标记）；
+        //   · "重新解析歌词"去掉了：文本框每敲一个字就已经实时解析（applyLyrics 在 LaunchedEffect 里），
+        //     那个按钮只是保险，功能已由实时解析覆盖（顶栏菜单里也还能触发导入）。
+        //   · 全部动作在顶栏菜单里都有（文件 → 打开音频/导入歌词/加载 MOD/打开工程/保存/导出），
+        //     按钮只是"高频入口"，所以可以瘦身。
+        // ============================================
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconActionButton(Icons.AudioFile, "打开音频（FLAC/WAV/MP3）", onOpenAudio)
+            IconActionButton(Icons.QueueMusic, "导入歌词 / 谱面（QRC·LRC·谱面）", onImportLyrics)
+            IconActionButton(Icons.LibraryMusic, "加载 MOD（文件夹，只读来源）", onOpenMod)
+            IconActionButton(Icons.Album, "打开 .rachel 工程（继续之前的工作）", onOpenRachel)
         }
 
-        // ============================================
-        // 【导入歌词/谱面】用户要求："可以直接打开 qrc 载入歌词"、"能解析茶舍音游数据并载入来微调"
-        // 一个按钮按扩展名自动分派（.qrc / .lrc / .json / .txt），说明写在按钮上：
-        //   · QRC / 音游谱面自带【逐字时间】→ 一把建好整个字帧初稿，之后只需微调
-        //   · 音游谱面还自带【简谱 + 八度点】→ 载进来连音高都不用重填
-        //   · LRC / TXT 只有歌词文本 → 载入后手动打轴（按钮文案里说明了，免得用户等字帧）
-        // ============================================
-        PrimaryButton(   // 「导入歌词文件」按钮（QRC/LRC/音游谱面/纯文本）
-            text = "导入歌词 / 谱面（QRC·LRC·谱面）",
-            modifier = Modifier.fillMaxWidth(),
-            onClick = onImportLyrics
-        )
-
-        // 【加载 MOD】用户需求（2026-09-25）："我下了一个 mod 下来（文件夹 1201），
-        // 直接加载 mod 吧，里面什么都有，有动态歌词（rhyme.rachelres）的就直接预加载上去"。
-        // 一个按钮把整个 MOD 工作目录载入：伴奏音频 → 音频源；LRC → 行级时间参考；
-        // 琴韵谱面（rhyme）→ 逐字时间 + 简谱 → **直接预加载成字帧**（不用再点捕捉字头）。
+        // 【主按钮】第一次必须「导出为 .rachel…」（MOD 是只读来源，不导出就没有可写的地方）；
+        // 导出过之后它变成「保存」，带 ● 表示有未保存改动 —— 一个按钮说清"现在该干什么"。
         PrimaryButton(
-            text = "加载 MOD（文件夹）",
+            text = if (state.currentArchive == null) "导出为 .rachel…"
+            else "保存" + if (state.archiveDirty) " ●" else "",
             modifier = Modifier.fillMaxWidth(),
-            onClick = onOpenMod
+            onClick = if (state.currentArchive == null) onExportRachel else onSaveRachel,
         )
-
-        // ============================================
-        // 【工程文件 .rachel】一个按钮把"这首歌 + 我们的打轴结果"存成一个文件；
-        // 之后所有修改都保存到它上面（MOD 目录只是只读来源，绝不往里写）。
-        //   · 打开：继续之前的工作（音频与打轴数据都在文件里，自包含）
-        //   · 导出为：第一次必须走这一步；也是"另存为"
-        //   · 保存：⌘/Ctrl+S，写回当前文件（没导出过会提示先导出）
-        // ============================================
-        PrimaryButton(
-            text = "打开 .rachel 工程",
-            modifier = Modifier.fillMaxWidth(),
-            onClick = onOpenRachel
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PrimaryButton(
-                text = "导出为 .rachel…",
-                modifier = Modifier.weight(1f),
-                onClick = onExportRachel
-            )
-            PrimaryButton(
-                text = if (state.currentArchive == null) "保存（未导出）" else "保存",
-                modifier = Modifier.weight(1f),
-                onClick = onSaveRachel
-            )
-        }
 
         // 【自动保存】默认关（用户 2026-10-05："可以设计，但是默认关闭"）：
         // 开了之后"最后一次编辑 2 秒没再动"就自动 ⌘S；没导出过时仍然靠关闭提示兜底
@@ -264,9 +232,9 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
             Text(   // 引导语
                 // 文案按平台生成：macOS 上 Alt 键叫 Option（用户 2026-10-05 指出）——
                 // 统一走 Shortcuts.hint，正文里不再硬编某个平台的键名
-                Shortcuts.hint(
-                    "先把歌词粘到上面的框里（实时生效），然后 Alt+左键点波形：每点一下加一个字帧（单击空白是定位播放条）"
-                ),
+                // 【缩短】原来是一长句（用户 2026-10-04："减少界面文字负担"）——
+                // 详细步骤都在帮助页里（F1），这里只留"下一步做什么"四个字级别的提示
+                "粘歌词到上面 → " + Shortcuts.hint("Alt+左键") + "点波形加字帧　（F1 帮助）",
                 color = Palette.iconFg.copy(alpha = 0.5f),
                 fontSize = Font.small
             )

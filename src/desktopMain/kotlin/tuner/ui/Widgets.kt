@@ -5,6 +5,18 @@
 package tuner.ui
 
 // 借 Canvas：在指定区域内自由绘制（波形/图标都靠它）
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.foundation.Canvas
 
 // 借背景/边框/点击/圆角等修饰
@@ -123,5 +135,69 @@ fun ToolChip(   // 通用小方块按钮（倍速 chip 等）
             color = if (selected) Palette.charSelected else Palette.iconFg,   // 选中橙 / 普通浅灰
             fontSize = Font.normal
         )
+    }
+}
+
+// ============================================
+// 【IconActionButton】图标按钮（带悬停标签）
+//
+// 【用户要求（2026-10-04）】"歌词框下面的一堆按钮是不是整体看起来很臃肿？……让界面清爽一点，
+// 做到顶部菜单后这些都要简化。可以做一些简易图标按钮来代替这些。"
+//
+// 【为什么要配"悬停标签"】纯图标按钮省地方，但"这个图标是干嘛的"没人猜得准 ——
+// 尤其我们用了中文界面。所以：**平时只显示图标（清爽），鼠标移上去浮现文字标签**（可发现性）。
+// Rachel 没有 Tooltip 组件，这里自己做一个最小的：onPointerEvent 判进出 → 下面浮一个深色标签。
+// （这是本项目里第三次用 onPointerEvent 做悬停，行为已经稳定；离屏渲染下恒为"未悬停"。）
+// ============================================
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun IconActionButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,                       // 悬停显示的说明（也用于无障碍语义）
+    onClick: () -> Unit,
+    selected: Boolean = false,           // 选中态（如"谱图已开"）
+    modifier: Modifier = Modifier,
+) {
+    var hovered by remember { mutableStateOf(false) }
+    val painter = rememberVectorPainter(icon)
+    Box(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .size(Font.scaled(28))
+                .clip(RoundedCornerShape(7.dp))
+                .background(if (selected) Palette.charSelected.copy(alpha = 0.22f) else Palette.laneBg)
+                .border(
+                    width = androidx.compose.ui.unit.Dp(1f),
+                    color = if (selected) Palette.charSelected else Palette.laneBorder,
+                    shape = RoundedCornerShape(7.dp),
+                )
+                .onPointerEvent(PointerEventType.Enter) { hovered = true }
+                .onPointerEvent(PointerEventType.Exit) { hovered = false }
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painter,
+                contentDescription = label,                       // 无障碍：读屏能读出用途
+                colorFilter = ColorFilter.tint(
+                    if (selected) Palette.charSelected else Palette.iconFg.copy(alpha = 0.85f)
+                ),
+                modifier = Modifier.size(Font.scaled(17)),
+            )
+        }
+        // 【悬停标签】浮在按钮下方；不占布局（所以平时不影响任何排版）
+        if (hovered) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .offset(y = Font.scaled(30))
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(Palette.laneBg)
+                    .border(1.dp, Palette.laneBorder, RoundedCornerShape(5.dp))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+                Text(label, color = Palette.iconFg, fontSize = Font.tiny, maxLines = 1)
+            }
+        }
     }
 }

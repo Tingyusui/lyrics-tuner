@@ -170,6 +170,19 @@ class TunerState {
     //   · 顶部菜单栏（Main.kt 里装的 JMenuBar）也能用同一套回调（菜单项 → 弹对话框）。
     // null = 界面还没挂上（菜单里点它会没反应 —— 但菜单只有在界面起来后才装）。
     // ============================================
+    // ============================================
+    // 【帮助页开关】用户 2026-10-04："给所有的操作逻辑做一个帮助页，当然也放在顶栏。
+    // 那一堆文字就可以去掉了。"
+    // 三个入口切同一个开关：顶栏菜单「帮助 → 使用帮助」/ F1 / 传输条上的「?」按钮。
+    // ============================================
+    var showHelp by mutableStateOf(false)
+        private set
+
+    fun toggleHelp() {
+        showHelp = !showHelp
+        if (showHelp) statusMessage = "使用帮助（F1 或 Esc 关闭）"
+    }
+
     var exportDialog: (() -> Unit)? = null            // 导出为 .rachel…（⇧⌘S / 菜单"导出为"）
     var openAudioDialog: (() -> Unit)? = null         // 打开音频…（⌘O / 菜单）
     var openRachelDialog: (() -> Unit)? = null        // 打开 .rachel 工程…（菜单）

@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.width   // 滑块宽度
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -85,23 +86,33 @@ fun TransportBar(state: TunerState, modifier: Modifier = Modifier) {   // 传输
             fontFamily = Font.mono
         )
 
-        // 【操作提示】右侧（手稿的操作说明）
-        Box(Modifier.weight(1f))       // 占满中间空隙，把提示推到右边
-        Text(   // 右侧操作提示
-            // 【文案跟着新交互改】用户定的规则（第二版）：
-            //   Alt+左键建字帧 · 单击空白定位播放条 · 单击字帧 = 定位 + 选中 · 主修饰键+单击 = 只选中
-            // 提示写错比没有提示更糟 —— 用户会照着做然后发现没反应
-            // 【修饰键按平台写】用户 2026-10-05 指出："mac 的键盘什么的和 win 或者 linux 不一样…
-            //   control 加鼠标左键在 mac 的语义里是右键，而 mac 还有一个 command 键" ——
-            //   所以这里统一走 Shortcuts.hint（macOS 上会把 Ctrl 显示成 ⌘），别对着 mac 用户写 Ctrl。
-            text = Shortcuts.hint(
-                "空格播放 · ←/→切换字帧(环形) · Home/End首尾 · Ctrl+←/→微调0.5ms(Shift 10ms) · " +
-                    "Alt+左键建字帧 · 标尺/空白单击定位 · 单击字帧=定位+选中 · Ctrl+单击=只选中 · " +
-                    "拖动改边界 · 右键删除 · 滚轮平移 · Ctrl+滚轮缩放"
-            ),
-            color = Palette.iconFg.copy(alpha = 0.55f),
-            fontSize = Font.small
-        )
+        // ============================================
+        // 【操作提示搬走了】用户 2026-10-04："给所有的操作逻辑做一个帮助页，当然也放在顶栏。
+        // 那一堆文字就可以去掉了。" —— 这里原来常驻一长串快捷键说明（占了大半行、窗口窄了还被截断），
+        // 现在全部进帮助页（ui/HelpPage.kt，F1 / 顶栏「帮助」/ 下面这个「?」按钮三个入口）。
+        // 界面因此清爽了一整行 —— 这正是用户要的"减少界面文字负担"。
+        // ============================================
+        Box(Modifier.weight(1f))       // 占满中间空隙，把「?」推到右边
+        HelpButton(onClick = { state.toggleHelp() })   // 帮助入口（圆形 ?）
+    }
+}
+
+// ============================================
+// 【HelpButton】传输条右端的「?」—— 帮助页的第三个入口（顶栏菜单 / F1 / 这个按钮）
+// 用「?」而不是"帮助"两个字：界面清爽，含义也通用（用户要求"减少界面文字负担"）。
+// ============================================
+@Composable
+private fun HelpButton(onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(Font.scaled(22))
+            .clip(RoundedCornerShape(11.dp))                       // 圆形（和方形的 M/S 区分开）
+            .background(Palette.laneBg)
+            .border(1.dp, Palette.laneBorder, RoundedCornerShape(11.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("?", color = Palette.iconFg.copy(alpha = 0.85f), fontSize = Font.small)
     }
 }
 
@@ -155,15 +166,9 @@ fun KeySignatureStrip(state: TunerState, modifier: Modifier = Modifier) {   // �
                 onClick = { state.setKey(k) }                     // 点它 = 定这个调
             )
         }
-        // 【当前调回显】右边再写一遍"= X 调" —— 12 个 chip 里哪个亮着一眼能看，但"到底选了哪个"
-        // 写在旁边更省眼力（打轴时要频繁确认调性）。
-        // ⚠️ 这里曾经**重复了两遍**（复制粘贴留下的），视觉上就是"同一句话印两次" ——
-        // 用户 2026-10-04 说界面臃肿，这类重复也算。已删掉一份。
-        Text(
-            text = "= ${keyChipLabel(state.project.key)} 调",
-            color = Palette.charSelected,                        // 橙色：和选中的 chip 同色系
-            fontSize = Font.small
-        )
+        // 【"= X 调"回显删掉了】用户 2026-10-04："选择调性……那一行那么多按钮是不是很臃肿？
+        // 让界面清爽一点。" —— 12 个 chip 里**亮着的那个**就是当前调（橙色高亮），
+        // 再在旁边写一遍"= C#/Db 调"是重复信息，白占一行宽度。删掉后这行短了约 90dp。
     }
 }
 

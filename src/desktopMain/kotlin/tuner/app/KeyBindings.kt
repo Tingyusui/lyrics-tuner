@@ -78,6 +78,15 @@ fun handleKeyEvent(state: TunerState, lyricsFocused: Boolean, event: KeyEvent): 
     if (lyricsFocused) return false   // 歌词框正在打字 → 所有键都归它（包括 Ctrl+A/C/V/X/Z）
 
     // ============================================
+    // 【帮助页的键】用户 2026-10-04："给所有的操作逻辑做一个帮助页，当然也放在顶栏。"
+    //   · F1：随时开关帮助（三平台通用、不和任何输入法/快捷键冲突）
+    //   · Esc：帮助开着时关掉它（"看完就走"的直觉操作）
+    // 放在最前面：帮助是"模式"，开着的时候优先响应这两个键。
+    // ============================================
+    if (key == Key.F1) { state.toggleHelp(); return true }
+    if (state.showHelp && key == Key.Escape) { state.toggleHelp(); return true }
+
+    // ============================================
     // 【保险丝】修饰键组合该不该让位 —— 判定收在 Shortcuts.shouldYieldToSystem（纯函数、可单测）：
     //   ① 主修饰键（macOS ⌘ / Win-Linux Ctrl）+ 非白名单键 → 让位（⌘A/C/V/X/Z 是文本与系统的）
     //   ② macOS 上任何 Ctrl 组合 → 整路让位（Control+字母是 macOS 的 Emacs 式光标键）
