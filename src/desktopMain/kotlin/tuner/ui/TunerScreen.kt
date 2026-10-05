@@ -82,6 +82,16 @@ fun TunerScreen(state: TunerState = remember { TunerState() }) {   // 主界面�
     // 【焦点】根 Box 的焦点请求器（键盘事件收到根上）
     val focusRequester = remember { FocusRequester() }   // 焦点请求器：界面画完把键盘焦点收到根节点
 
+    // ============================================
+    // 【窗口圆角（MAC2）】把"框架裁剪内容用的圆角"（MacMaterials.windowCornerDp）按当前 density
+    // 换算成像素，交给原生背板 —— 这样四个角才和内容一起是圆的（否则背板是方的，角上露出方尖角）。
+    // ============================================
+    val densityNow = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.LaunchedEffect(densityNow) {
+        val px = with(densityNow) { MacMaterials.windowCornerDp.dp.toPx() }
+        MacVibrancy.updateCornerRadius(px)
+    }
+
     // 【歌词框焦点】true = 正在打字（全局快捷键让位）
     var lyricsFocused by remember { mutableStateOf(false) }   // 歌词框是否正在打字（true 时全局快捷键让位）
 

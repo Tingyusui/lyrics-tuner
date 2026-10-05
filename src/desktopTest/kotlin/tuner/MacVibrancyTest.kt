@@ -60,50 +60,41 @@ class MacVibrancyTest {
     }
 
     // ============================================
-    // 【测试 2】scrim（半透明）只在 macOS 生效
+    // 【测试 2】scrim 助手：只在 macOS 生效；轨道材质**恒不透明**（用户要求：绿框不做透明）
+    //   ⚠️ 这条测试原来的口径是"所有材质都半透明"——用户 2026-10-05 明确分成两组后（绿框不透明、
+    //   红框玻璃），旧断言就自相矛盾了。新的分工口径统一由
+    //   MacGlassTransparencyTest.trackIsOpaqueAndChromeIsGlass 守（那里是唯一出处）。
     // ============================================
     @Test
     fun scrimAppliesOnlyOnMac() {
         val opaque = Color(0xFF16181D)
         val one = MacMaterials.scrim(opaque, 0.55f)
         if (MacMaterials.onMac) {
-            // mac：加了透明度（背板模糊才透得出来），色相不变
-            assertTrue(one.alpha < 1f, "mac 上 scrim 必须带透明度（否则原生模糊被盖死）")
+            assertTrue(one.alpha < 1f, "mac 上 scrim 必须能带透明度（红框玻璃靠它）")
             assertEquals(0.55f, one.alpha, 0.001f, "透明度应等于传入值")
             assertEquals(opaque.red, one.red, 0.001f, "色相不许变（只调透明度）")
         } else {
-            assertEquals(1f, one.alpha, "非 mac 必须是原样不透明（那两平台保持扁平风格）")
+            assertEquals(1f, one.alpha, "非 mac 必须是原样不透明")
         }
-        println("[玻璃] scrim 规则：onMac=${MacMaterials.onMac} → alpha=${one.alpha}")
-
-        // 材质浓度的**不变式**（2026-10-05 重新平衡后定的；这几条比"谁比谁大"更本质）：
-        //   ① 画在轨道底**之上**的 tint 必须比轨道底更淡 —— 否则两层叠加又变不透明（用户实测报障的根因）
-        //   ② 工具条（玻璃板）必须比轨道底更透 —— 它是"最像玻璃"的一条
-        //   ③ 浓度都必须在 (0,1) 开区间：0 = 完全看不见界面，1 = 完全不透明（都不是玻璃）
-        val t = MacMaterials.track(opaque).alpha
-        val tint = MacMaterials.tint(opaque).alpha
-        val s = MacMaterials.sidebar(opaque).alpha
-        val c = MacMaterials.chrome(opaque).alpha
-        assertTrue(tint < t, "★ tint 必须比 track 更淡（否则叠加回不透明）：tint=$tint track=$t")
-        assertTrue(c < t, "工具条应比轨道更透：chrome=$c track=$t")
-        for ((name, v) in listOf("track" to t, "tint" to tint, "sidebar" to s, "chrome" to c)) {
-            assertTrue(v > 0f && v < 1f, "$name 浓度必须在 (0,1)：$v")
-        }
-        println("[玻璃] 浓度：轨道 $t · tint $tint · 侧栏 $s · 工具条 $c（不变式：tint<track、chrome<track）")
+        // 轨道：不透明（两平台一致 —— 打轴要看清波形，效率优先）
+        assertEquals(1f, MacMaterials.track(opaque).alpha, "★ 轨道底恒不透明（用户要求：绿框不做透明）")
+        assertEquals(1f, MacMaterials.tint(opaque).alpha, "★ 轨道上的淡层也恒不透明")
+        println("[玻璃] scrim onMac=${MacMaterials.onMac} · 轨道 alpha=${MacMaterials.track(opaque).alpha}")
     }
 
     // ============================================
-    // 【测试 3】界面底色在 mac 上必须半透明（否则等于没装背板）
+    // 【测试 3】底色分工：laneBg/rulerBg（轨道用）**不透明**；红框的底由 chrome() 提供玻璃感
     // ============================================
     @Test
-    fun paletteSurfacesAreTranslucentOnMac() {
-        if (!MacMaterials.onMac) {
-            assertEquals(1f, Palette.laneBg.alpha, "非 mac 底色应完全不透明")
-            return
+    fun paletteSurfacesFollowTheGreenRedSplit() {
+        assertEquals(1f, Palette.laneBg.alpha, "★ laneBg 是轨道底 → 必须不透明（绿框不做透明）")
+        assertEquals(1f, Palette.rulerBg.alpha, "★ rulerBg 是标尺（轨道区）→ 必须不透明")
+        assertEquals(1f, Palette.pianoWhiteRow.alpha, "★ 卷帘行 → 必须不透明")
+        assertEquals(1f, Palette.pianoBlackRow.alpha, "★ 卷帘行 → 必须不透明")
+        if (MacMaterials.onMac) {
+            assertTrue(MacMaterials.chrome(Palette.laneBg).alpha < 1f, "红框的底（顶栏/状态栏）必须半透明")
         }
-        assertTrue(Palette.laneBg.alpha < 1f, "★ mac 上 laneBg 必须半透明，否则背板的模糊透不出来")
-        assertTrue(Palette.rulerBg.alpha < 1f, "★ mac 上标尺底色同样要半透明")
-        println("[玻璃] 底色：laneBg alpha=${Palette.laneBg.alpha} · rulerBg alpha=${Palette.rulerBg.alpha}")
+        println("[玻璃] 底色分工：laneBg ${Palette.laneBg.alpha} · 卷帘行 ${Palette.pianoBlackRow.alpha}")
     }
 
     // ============================================

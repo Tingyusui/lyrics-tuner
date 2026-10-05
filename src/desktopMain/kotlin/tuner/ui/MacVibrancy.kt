@@ -39,6 +39,7 @@ import com.sun.jna.Library
 import com.sun.jna.Native
 import com.sun.jna.NativeLibrary
 import com.sun.jna.Pointer
+import java.awt.EventQueue
 import love.yinlin.platform.Platform
 
 object MacVibrancy {
@@ -74,6 +75,38 @@ object MacVibrancy {
 
     /** 优先用 macOS 26+ 的 Liquid Glass 视图；没有就退回 NSVisualEffectView */
     private const val GLASS_CLASS = "NSGlassEffectView"
+
+    /**
+     * 【背板圆角（MAC2）】像素值；由界面层用 Compose 的 density 把 `MacMaterials.windowCornerDp` 换算后传进来
+     * （默认先给 20pt 兜底 —— 目标是"和框架裁剪内容的圆角一致"，见 MacMaterials.windowCornerDp 的说明）。
+     */
+    @Volatile
+    var cornerRadiusPx: Float = 20f
+        private set
+
+    /** 界面层算出像素圆角后调这里（会立刻应用到已装好的背板上） */
+    fun updateCornerRadius(px: Float) {
+        if (px <= 0f || px == cornerRadiusPx) return
+        cornerRadiusPx = px
+        EventQueue.invokeLater { runCatching { applyCornerRadiusNow() } }
+        println("[玻璃] 背板圆角 = ${px}px（对齐框架裁剪内容的圆角，修四个方尖角）")
+    }
+
+    /** 把圆角应用到当前背板（NSGlassEffectView 用自身属性；NSVisualEffectView 用 layer 圆角+裁剪） */
+    private fun applyCornerRadiusNow() {
+        val v = glassView ?: return
+        if (isGlassViewClass) {
+            sel("setCornerRadius:")?.let { send(v, it, cornerRadiusPx.toDouble()) }
+        } else {
+            val layer = send(v, sel("layer") ?: return) ?: return
+            sel("setCornerRadius:")?.let { send(layer, it, cornerRadiusPx.toDouble()) }
+            sel("setMasksToBounds:")?.let { send(layer, it, 1L) }
+        }
+    }
+
+    /** 当前背板实例与它是哪一类（安装时记下来，便于之后更新圆角） */
+    @Volatile private var glassView: Pointer? = null
+    @Volatile private var isGlassViewClass: Boolean = false
 
     /** 装过没有（重复调用无意义；也便于测试/日志确认） */
     @Volatile
@@ -233,6 +266,34 @@ object MacVibrancy {
             sel("setCornerRadius:")?.let { send(view, it, 0.0) }
         }
 
+        // ============================================
+        // 【方尖角（MAC2）】用户 2026-10-05："窗口圆角之外的方尖角仍然存在，不美观。"
+        // 成因：框架把内容按圆角裁掉了（clip(Theme.shape.v1)），裁掉的那四个角**本来是透明的**，
+        // 但如果底下某一层（AWTView / MTL 画布层）是 **opaque**，它就会把那四个角重新涂成方块 ✗
+        // 修法：把整条图层链上的 opaque 都关掉、背景色都设成透明 —— 角上就真的透出桌面了。
+        // 打印"改之前 → 改之后"的值，日志里能直接看到证据。
+        // ============================================
+        run {
+            val cvLayer = send(contentView, sel("layer") ?: return@run)
+            // 先读（证据）
+            val cvOpaqueBefore = sendLong(contentView, sel("isOpaque") ?: return@run)
+            val cvLayerOpaqueBefore = if (cvLayer != null) sendLong(cvLayer, sel("isOpaque") ?: return@run) else -1L
+            // 再改
+            send(contentView, sel("setOpaque:") ?: return@run, 0L)                 // NSView 非不透明
+            if (cvLayer != null) {
+                send(cvLayer, sel("setOpaque:") ?: return@run, 0L)                 // CALayer 非不透明
+                val clear = cls("NSColor")?.let { send(it, sel("clearColor") ?: return@run) }
+                val clearCG = if (clear != null) send(clear, sel("CGColor") ?: return@run) else null
+                if (clearCG != null) send(cvLayer, sel("setBackgroundColor:") ?: return@run, clearCG)
+            }
+            val cvOpaqueAfter = sendLong(contentView, sel("isOpaque") ?: return@run)
+            val cvLayerOpaqueAfter = if (cvLayer != null) sendLong(cvLayer, sel("isOpaque") ?: return@run) else -1L
+            println(
+                "[玻璃] 圆角修复：contentView.isOpaque $cvOpaqueBefore → $cvOpaqueAfter" +
+                    " · contentView.layer.isOpaque $cvLayerOpaqueBefore → $cvLayerOpaqueAfter"
+            )
+        }
+
         // ⑤ 插到内容视图的**最底层**（NSWindowBelow = -1，relativeTo = nil）—— 这样它在 Compose 画布背后
         //
         // ★ 必须转到 AppKit 主线程 ★（实测踩过两次，别再来回试）：
@@ -302,12 +363,35 @@ object MacVibrancy {
                     println("[玻璃] 已把背板图层排到画布层下面（直接改 CALayer：线程安全）")
                 }
             }
+            // 【画布层（MTL）的 opacity】它是"四个角又变方块"最可能的来源：opaque 的 Metal 层
+            // 会把整块方形都涂上（包括框架裁掉的那四个角）。这里关掉它并打印证据。
+            for (l in layers) {
+                if (l == null || myLayer == null) continue
+                if (Pointer.nativeValue(l) == Pointer.nativeValue(myLayer)) continue   // 跳过我们自己的背板
+                val before = sendLong(l, sel("isOpaque") ?: continue)
+                send(l, sel("setOpaque:") ?: continue, 0L)
+                val after = sendLong(l, sel("isOpaque") ?: continue)
+                println("[玻璃] 画布层 isOpaque $before → $after（关掉它，圆角外的四个角才是透明的）")
+            // 【圆角回读】背板上**实际生效**的圆角（证据，不是"我调了接口所以应该生效了"）
+            val v = glassView
+            if (v != null) {
+                val src = if (isGlassViewClass) v else send(v, sel("layer") ?: v)
+                if (src != null) {
+                    val r = msgSend?.invoke(java.lang.Double::class.java, arrayOf(src, sel("cornerRadius") ?: src)) as? Double
+                    println("[玻璃] 背板实际圆角 = $r px（期望 ${cornerRadiusPx}px —— 对齐框架的 20dp 裁剪圆角）")
+                }
+            }
+            }
             val order = layers.mapIndexed { i, l ->
                 val mine = l != null && myLayer != null && Pointer.nativeValue(l) == Pointer.nativeValue(myLayer)
                 "[$i]${if (mine) "★背板" else nsString(send(l!!, sel("description") ?: return@Thread))?.take(28) ?: "?"}"
             }
             println("[玻璃] 图层树（$layerCount 层，下标 0 = 最底层）：${order.joinToString(" → ")}")
         }.apply { isDaemon = true }.start()
+
+        glassView = view
+        isGlassViewClass = useGlass
+        applyCornerRadiusNow()   // 立刻应用圆角（修四个方尖角）
 
         installed = true
         println(

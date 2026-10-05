@@ -8,7 +8,7 @@
 ```bash
 cd lyrics-tuner
 ./run.sh              # 启动窗口程序（默认自动载入四万秋中古汉语-f.flac）
-./run.sh desktopTest  # 只跑测试，不开窗口（238 个用例，含 65 条冒烟清单）
+./run.sh desktopTest  # 只跑测试，不开窗口（239 个用例，含 65 条冒烟清单）
 ./run.sh clean        # 清理构建产物
 ```
 
@@ -228,13 +228,37 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 
 | 层 | 是什么 | 在哪 |
 |---|---|---|
-| ① **窗口背板** | `NSGlassEffectView`（macOS 26+ 的 Liquid Glass；没有则退回 `NSVisualEffectView` + `blendingMode = behindWindow` = "模糊窗口背后的内容"） | `ui/MacVibrancy.kt`（JNA 调 Objective-C） |
+### ★ 分工（用户 2026-10-05 明确要求）：绿框不透明、红框玻璃
+
+用户原话："① 绿框部分应该不做透明保持工作效率 ② 红框部分应该加强液态玻璃设计，美化 UI，每个 box 要衔接好"。
+
+| 区域 | 材质 | 为什么 |
+|---|---|---|
+| **绿框** = 轨道/内容区（波形、钢琴卷帘、变调轨、标尺） | **完全不透明** | 打轴要看清波形和格子；背后透上来的彩色会干扰判读 —— 效率优先 |
+| **红框** = 界面骨架（顶栏、传输条、工具行、状态栏、左栏歌词面板） | **玻璃**（顶栏/工具条 0.52、左栏 0.66） | 这些地方没有像素级判读需求，透明提供"原生 mac app"的质感 |
+
+这也正是 macOS 自己的做法：**侧栏/工具栏用材质、内容区不透明**。
+自动守卫（`MacGlassTransparencyTest`）：换背景渲染两遍，红框区域变化 **93%/83%/100%/75%**（= 玻璃），
+绿框区域 **0%/0%**（= 不透明）—— 谁把这条规矩改坏了，测试立刻红。
+
+### 三个"层"（在这条分工之上叠出来）
+
+| 层 | `NSGlassEffectView`（macOS 26+ 的 Liquid Glass；没有则退回 `NSVisualEffectView` + `blendingMode = behindWindow` = "模糊窗口背后的内容"） | `ui/MacVibrancy.kt`（JNA 调 Objective-C） |
 | ② **scrim 半透明** | 压在背板上的半透明色：轨道底 0.55 / 卷帘行 tint 0.30 / 侧栏 0.60 / 工具条 0.45 —— 完全不透明就不是玻璃，没有色又看不清字 | `ui/MacMaterials.kt` |
 | ③ **高光边 + 圆角 + 阴影** | 玻璃的物理感：边**上亮下暗**（渐变描边）、内侧反光、柔和投影、"海拔"分层 | `ui/GlassSurface.kt` |
 | ④ **框架那层不透明底色**（★ 最关键的一层） | 框架 `Theme.kt` 最后一行 `Box(Modifier.background(background ?: colorTheme.background))` —— 它画在**圆角裁剪里面**，不透明就把背板整块盖住（现象：只有圆角缝里能看到玻璃）。覆写 `Application.background`（框架开成 `protected open`）为**全透明** | `Main.kt` 的 `override val background` + `MacMaterials.windowBackground` |
 
 > **为什么必须调原生**：Compose Desktop 1.11 没有 backdrop-blur（`Modifier.blur` 只模糊节点自己），
 > "模糊窗口背后"是 AppKit 的能力 → 只能走 JNA。**依赖只在 mac 分支**（master 一个都没加）。
+>
+> **★ 第三次做错的地方：背板是方的 → 四个方尖角**（用户："窗口圆角之外的方尖角仍然存在"）。
+> 一开始以为是"某一层不透明"，于是把整条图层链的 `isOpaque` 都查了一遍 —— **全是 0**（不是图层问题）。
+> 真凶是**我自己装的玻璃背板**：它按 `contentView` 的**方形** frame 铺满，把框架用
+> `clip(Theme.shape.v1)` 裁掉的那四个角又填上了 ✗。
+> 修法：背板也用同样的圆角 —— 框架 `ShapeTheme.Default.v1 = 20.shape`（20dp），
+> 按当前 density 换算成像素（2x 屏 → 40px）交给 `NSGlassEffectView.setCornerRadius:` /
+> `NSVisualEffectView` 的 `layer.cornerRadius + masksToBounds`。
+> 启动日志会回读背板**实际生效**的圆角当证据：`[玻璃] 背板实际圆角 = 40.0 px`。
 >
 > **★ 第二次做错的地方：玻璃垫在了"框架的不透明底"下面**（用户实测："我从左上角圆角漏出来的看到了。
 > 你的玻璃垫在整个不透明的窗口的下方"）—— 现象精确指向根因：圆角裁剪内部不透明、圆角外露出玻璃。
@@ -998,7 +1022,7 @@ src/desktopMain/composeResources/drawable/
 
 AGENT.md                      开发工作指南（铁律/文件地图/SOP/坑速查 —— 给接手的 AI 或新成员）
 
-src/desktopTest/kotlin/tuner/          （共 238 个用例，= 各文件 @Test 之和）
+src/desktopTest/kotlin/tuner/          （共 239 个用例，= 各文件 @Test 之和）
 ├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
 ├── AudioIntegrationTest.kt     5 个音频链路用例（真解码真 FLAC / 合成器可用）
 ├── AudioWriteContinuityTest.kt 3 个播放写入用例（内容连续 / 跳转 / 字节级一致）
@@ -1028,7 +1052,7 @@ src/desktopTest/kotlin/tuner/          （共 238 个用例，= 各文件 @Test 
 
 ## 测试
 
-`238 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
+`239 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
 
 ⚠️ **前提：测试素材不在仓库里**。180 秒的 `四万秋中古汉语-f.flac` 是大文件，已从 git 索引移除，
 所以新机器上先把它放到工程目录、上一级目录或 `~/音乐`（查找逻辑见 `Constants.DEFAULT_AUDIO`），

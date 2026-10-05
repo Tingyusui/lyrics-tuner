@@ -40,7 +40,11 @@ fun TransportBar(state: TunerState, modifier: Modifier = Modifier) {   // 传输
         modifier = modifier
             .fillMaxWidth()
             .height(Font.scaled(44))           // 传输条固定高（44dp × 缩放系数）
-            .background(Palette.laneBg)
+            // 【红框 = 玻璃板】用户 2026-10-05："红框部分应该加强液态玻璃设计"。
+            // ★ 这里曾经直接画 Palette.laneBg —— 轨道区改成"不透明"之后，这条传输条
+            //   也就跟着变不透明了（实测：玻璃审计里"红框·顶栏/传输条"是 **0%**，被抓出来）。
+            //   所以红框的每一块都要显式走 chrome()，不能借用轨道那个底。
+            .background(MacMaterials.chrome(Palette.laneBg))
             .padding(horizontal = 10.dp),      // 左右各留 10dp
         horizontalArrangement = Arrangement.spacedBy(8.dp),   // 子元素间距 8dp
         verticalAlignment = Alignment.CenterVertically        // 垂直居中

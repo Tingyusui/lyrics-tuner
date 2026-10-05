@@ -82,32 +82,68 @@ class MacGlassTransparencyTest {
         val a = renderPixels(0, "build/glass-audit-a.png")
         val b = renderPixels(1, "build/glass-audit-b.png")
 
-        // 各区域（1920×1080 窗口、按版式取的矩形）——"能透出背后"的比例
-        val areas = listOf(
-            "顶栏/传输条" to intArrayOf(0, 0, W, 40),
-            "工具条一整行" to intArrayOf(0, 40, W, 80),
-            "轨道区（波形）" to intArrayOf(340, 240, W - 20, 420),
-            "★钢琴卷帘区（曾是最不透的一块）" to intArrayOf(340, 480, W - 20, 640),
-            "左栏面板（歌词区）" to intArrayOf(0, 240, 280, 640),
-            "状态栏" to intArrayOf(0, H - 40, W, H),
+        // ============================================
+        // 【分工（用户 2026-10-05 明确要求）】这条测试就是那条要求的可执行版本：
+        //   红框（界面骨架：顶栏/传输条/工具行/状态栏/左栏）→ **必须透**（液态玻璃）
+        //   绿框（轨道/内容区：波形/卷帘/变调轨/标尺）→ **必须不透**（打轴要看清，效率优先）
+        // 判据：同一界面换两种背景渲染，看各区域有多少像素跟着变 ——
+        //   变化多 = 背后的颜色透上来了（玻璃）；几乎不变 = 被不透明内容盖住（内容区该这样）。
+        // ============================================
+        val glassAreas = listOf(
+            "红框·顶栏/传输条" to intArrayOf(0, 0, W, 40),
+            "红框·工具行一" to intArrayOf(0, 40, W, 80),
+            // 左栏只取**面板自己的边距**那条窄带（x 0..8）：面板中间是歌词输入框（内容面，不参与玻璃判据）
+            "红框·左栏面板底色" to intArrayOf(0, 300, 8, 600),
+            "红框·状态栏" to intArrayOf(0, H - 40, W, H),
         )
-        println("[玻璃审计] 换背景后各区域「变化」像素比例（越高越透）：")
-        for ((name, r) in areas) {
-            val ratio = changedRatio(a, b, r[0], r[1], r[2], r[3])
-            println("  %-34s %.0f%%".format(name, ratio * 100))
-            if (MacMaterials.onMac) {
+        val opaqueAreas = listOf(
+            "绿框·波形轨道区" to intArrayOf(340, 240, W - 20, 420),
+            "绿框·钢琴卷帘区" to intArrayOf(340, 480, W - 20, 640),
+        )
+        println("[玻璃审计] 换背景后各区域「变化」像素比例（红框应高=玻璃；绿框应≈0=不透明）：")
+        for ((name, r) in glassAreas + opaqueAreas) {
+            println("  %-28s %.0f%%".format(name, changedRatio(a, b, r[0], r[1], r[2], r[3]) * 100))
+        }
+        if (MacMaterials.onMac) {
+            for ((name, r) in glassAreas) {
+                val ratio = changedRatio(a, b, r[0], r[1], r[2], r[3])
                 assertTrue(
-                    ratio > 0.15,
-                    "★ $name 太不透（只有 %.0f%% 的像素会随背景变）——被不透明元素盖住了；".format(ratio * 100) +
-                        "检查有没有人往这里加了不透明 background（半透明层叠加也会变不透明）",
+                    ratio > 0.40,
+                    "★ $name 应该透出背后（液态玻璃），实际只有 %.0f%% 的像素随背景变".format(ratio * 100),
+                )
+            }
+            for ((name, r) in opaqueAreas) {
+                val ratio = changedRatio(a, b, r[0], r[1], r[2], r[3])
+                assertTrue(
+                    ratio < 0.10,
+                    "★ $name 必须**不透明**（用户原话：绿框部分应该不做透明保持工作效率）；" +
+                        "实际有 %.0f%% 的像素随背景变 —— 检查 MacMaterials.track() 是不是又被改成半透明了".format(ratio * 100),
                 )
             }
         }
-        // 钢卷帘那块以前是 0%（完全不透明），这里单独钉一条更严的
+    }
+
+    // ============================================
+    // 【测试 2】材质分工的"纯函数"层面（快、不渲染）：
+    //   track/tint 恒不透明；chrome/sidebar 半透明且 chrome 更透
+    // ============================================
+    @Test
+    fun trackIsOpaqueAndChromeIsGlass() {
+        val c = androidx.compose.ui.graphics.Color(0xFF16181D)
+        assertEquals(1f, MacMaterials.track(c).alpha, "★ 轨道底必须不透明（用户要求：绿框不做透明）")
+        assertEquals(1f, MacMaterials.tint(c).alpha, "★ 轨道上的淡层也必须不透明")
         if (MacMaterials.onMac) {
-            val roll = changedRatio(a, b, 340, 480, W - 20, 640)
-            assertTrue(roll > 0.6, "钢琴卷帘区曾经是 0%%（叠了两层 0.86），现在必须明显透出（实际 %.0f%%）".format(roll * 100))
+            assertTrue(MacMaterials.chrome(c).alpha < 1f, "红框（工具条/顶栏）必须是玻璃（半透明）")
+            assertTrue(MacMaterials.sidebar(c).alpha < 1f, "红框（左栏）必须是玻璃（半透明）")
+            assertTrue(
+                MacMaterials.chrome(c).alpha < MacMaterials.sidebar(c).alpha,
+                "工具条应比左栏更透（左栏要读字）：chrome=${MacMaterials.chrome(c).alpha} sidebar=${MacMaterials.sidebar(c).alpha}",
+            )
         }
+        println(
+            "[玻璃] 分工：轨道 alpha=${MacMaterials.track(c).alpha} · " +
+                "左栏 ${MacMaterials.sidebar(c).alpha} · 工具条 ${MacMaterials.chrome(c).alpha}"
+        )
     }
 
     // ============================================
@@ -157,8 +193,9 @@ class MacGlassTransparencyTest {
         }
         val a = renderPx(0, "build/glass-window-bg-a.png")
         val b = renderPx(1, "build/glass-window-bg-b.png")
-        // 取整窗一大块（含轨道 + 卷帘）看透出比例
-        val ratio = changedRatio(a, b, 340, 240, W - 20, 700)
+        // 【判据要挑"红框"】轨道区现在是**故意不透明**的（用户要求），拿它当判据只会误报 ——
+        // 这里看状态栏那条（纯红框：骨架材质，没有需要判读的内容）。
+        val ratio = changedRatio(a, b, 0, H - 40, W, H)
         println("[玻璃审计] 含框架底色那层的整片区域：换背景后变化 %.0f%%".format(ratio * 100))
         if (MacMaterials.onMac) {
             assertTrue(
