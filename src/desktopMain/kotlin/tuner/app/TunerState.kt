@@ -710,13 +710,13 @@ class TunerState {
                     val accompPyramid = accompLoaded?.let { WaveformPeaks.build(it.pcm, it.format.channels) }
                     val accompFailed = mod.accompFile != null && accompLoaded == null
                     // ③ LRC 行时间（纯文本解析，很快）
-                    val lrcText = mod.lyricsFile?.readText()
+                    val lrcText = mod.lyricsFile?.let { tuner.io.TextFiles.readAuto(it) }
                     val imported = lrcText?.let {
                         runCatching { tuner.lyrics.LrcLyricsParser.parse(it) }.getOrNull()
                     }
                     // ④ 琴韵谱面（逐字时间 + 简谱）
                     val rhymeImported = mod.rhymeFile?.let {
-                        runCatching { tuner.lyrics.RhymeLyricsParser.parse(it.readText()) }.getOrNull()
+                        runCatching { tuner.lyrics.RhymeLyricsParser.parse(tuner.io.TextFiles.readAuto(it)) }.getOrNull()
                     }
                     Coroutines.main {
                         // ⑤ 装音频（重建工程/视窗/谱图 —— 和打开音频同一条路径）；伴奏轨一起装

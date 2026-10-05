@@ -50,4 +50,7 @@ object Font {
     //   · 要不要跟随系统字体缩放？要（sp 已经处理）—— 等宽只影响字形宽度，不影响大小。
     // ============================================
     val mono = androidx.compose.ui.text.font.FontFamily.Monospace
+
+    /** 三平台通用等宽族的名字（启动自检日志用；没有它就说不清"用的哪个字体"） */
+    const val monoName = "Monospace（三平台通用族，各系统自行映射）"
 }
