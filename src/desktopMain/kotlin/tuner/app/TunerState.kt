@@ -633,6 +633,9 @@ class TunerState {
             // 【归档级 info】官方 ModInfo 当前只有 author（默认"无名"），与每首 MusicInfo.author
             // 是不同层级 —— 写成规范形状，ylcs 那边解析才不犯嘀咕
             val archiveInfo = """{"author":"无名"}"""
+            // 【自动备份】覆盖已有工程之前，先把上一版留成 .bak（滚动两代，见 app/Backup.kt）。
+            // 失败不拦保存 —— 只在状态栏说一句，让用户知道这次没保住上一版。
+            val backup = Backup.beforeOverwrite(target)
             if (dir != null) {
                 // 从 MOD 目录打包（只读来源）；工程与歌词原文一起给（BASE 五项齐全 + rhyme 生成要用）
                 RachelPackager.packFromDir(dir, id, dto, project, lyricsText, target)
@@ -641,7 +644,13 @@ class TunerState {
             }
             currentArchive = target
             archiveDirty = false
-            statusMessage = "已导出 ${target.name}（${target.length() / 1048576}MB）· 之后 ⌘/Ctrl+S 保存到它"
+            statusMessage = buildString {
+                append("已导出 ${target.name}（${target.length() / 1048576}MB）· 之后 ⌘/Ctrl+S 保存到它")
+                when {
+                    backup.made -> append("　（上一版已备份为 ${backup.path?.name}）")
+                    backup.problem != null -> append("　⚠ 备份失败：${backup.problem}（本次保存不受影响）")
+                }
+            }
             true
         } catch (e: Exception) {
             statusMessage = "导出失败：${e.message}"
