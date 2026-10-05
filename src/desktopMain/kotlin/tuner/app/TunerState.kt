@@ -897,6 +897,7 @@ class TunerState {
     // 状态栏一律写明"请核对" —— 自动结果只是初稿，这是这个功能该有的诚实姿态。
     // ============================================================
     fun autoCaptureCharStarts() {
+        pushUndo("自动捕捉字头")
         val a = audio ?: run { statusMessage = "先打开音频，再自动捕捉字头"; return }
         val spec = spectrogram ?: run {
             statusMessage = if (spectrogramLoading) "谱图还在分析（几十~几百毫秒），稍等一下再点"
@@ -1102,6 +1103,7 @@ class TunerState {
     // 所以文本里没有 '-' 也要补上，否则字与槽立刻错位。
     // ============================================================
     fun autoFillPitchFromSpectrogram() {
+        pushUndo("自动填谱")
         val spec = spectrogram ?: run {
             statusMessage = "谱图还没算好，稍等一下再点「自动填谱」"
             return
@@ -1213,6 +1215,7 @@ class TunerState {
     //   之后 300 个字帧只是线性查表 —— 总成本 ≈ 一遍谱图扫描，比"逐帧扫描"便宜一个数量级。
     // ============================================================
     fun autoSnapNoteEnds() {
+        pushUndo("自动对齐音尾")
         val spec = spectrogram ?: run {
             statusMessage = "谱图还没算好，稍等一下再点「结尾吸附」"
             return
@@ -1350,6 +1353,10 @@ class TunerState {
     // 波形上的字帧文字一边跟着变 —— 这就是"实时渲染"。
     // ============================================
     fun applyLyrics(text: String) {   // 歌词文本 → 字序列（字帧不动）
+        // 【注意】applyLyrics 在"边打字边解析"时会被高频调用（每敲一个字一次）——
+        // 那种情况**不该**记历史（否则打 20 个字就塞满 20 步撤销）。
+        // 判据：文本没变就不记；变了才记（撤销栈里"改歌词"最多一步一次输入停顿）。
+        if (text != lyricsText) pushUndo("改歌词")
         lyricsText = text                             // 记住原文（界面上文本框的初值）
         val chars = parseLyrics(text)                 // 解析（连字符规则在里面：连字符给前一个字 +1 个音符槽）
         project.lyricChars.clear()
@@ -1742,6 +1749,7 @@ class TunerState {
     // 【Alt+左键建字帧】在 frame 处【新建一个时间槽】—— 想建在哪就建在哪
     // 用户原话："我应该可以在任意位置创建字帧才对，我现在无法在字帧前面创建字帧"
     fun placeCharAt(frame: Long) {   // 在 frame 处【新建一个时间槽】（波形 Alt+左键）
+        pushUndo("新建字帧")
         if (!requireTimeline()) return   // 没载入音频 → 不建（否则全都堆到 0:00.000）
         val sr = project.sampleRate
         val snap = Constants.msToFrames(Constants.SNAP_MS, sr)       // 吸附 10ms
@@ -1862,49 +1870,105 @@ class TunerState {
     // 顺序不变式（时间递增、已打轴是前缀）必然仍然成立。
     // 中途改过别的东西就**拒绝撤销**并说清原因：宁可不撤销，也绝不把工程弄乱。
     // ============================================
-    private var lastDeletedChar: Pair<Int, CharFrame>? = null             // 最近删掉的字帧（原下标 + 对象）
+    // ============================================
+    // 【撤回 / 重做】用户 2026-10-04："做好撤回重做逻辑，要让用户能够用 Z 撤回
+    // （mac 是 command，win 是 ctrl，懂我意思）"
+    // 实现见 app/EditHistory.kt（快照栈）。这里只负责"拍照 / 放回"：
+    //   pushUndo(label)  —— 每次**编辑之前**调（快照是"编辑前"的状态）
+    //   undo() / redo()  —— 在两条栈之间搬，然后把快照放回工程
+    // 老的 undoLastDelete/canUndoDelete 保留为同一套历史的入口（语义从"只撤删除"升级成"撤最近一步"）。
+    // ============================================
+    private val history = EditHistory()
+
+    // ============================================
+    // 【★ 必须深拷贝 ★】CharFrame / PitchKeyframe 的字段是 `var ... by mutableStateOf(...)`（**可变**），
+    // 而且不是 data class（没有 copy()）。所以"把列表浅拷贝一份"根本没拍下快照 ——
+    // 快照和工程指向同一批对象，之后任何原地修改都会把历史也改掉 ✗
+    // （UndoRedoTest 第一版就是这么红的：撤回后简谱还是新值）。
+    // 这里手写克隆：进出都克隆 —— 出（restore）也克隆，这样同一份快照可以被反复恢复
+    // （撤→重做→再撤 时不能把栈里的快照写坏）。
+    // ============================================
+    private fun CharFrame.clone() = CharFrame(startFrame, endFrame, transposeCache, jianpu, jianpuOctave)
+    private fun PitchKeyframe.clone() = PitchKeyframe(frame, semitone)
+
+    /** 拍一张当前工程快照（深拷贝） */
+    private fun snapshot(label: String) = ProjectSnapshot(
+        label = label,
+        chars = project.chars.map { it.clone() },
+        keyframes = project.keyframes.map { it.clone() },
+        selectedChar = project.selectedChar,
+        selectedKeyframe = project.selectedKeyframe,
+        key = project.key,
+    )
+
+    /** 【编辑前调】记一步历史（写清楚这一步在干什么，撤回时提示用） */
+    private fun pushUndo(label: String) {
+        history.record(snapshot(label))
+    }
+
+    /** 把快照放回工程（撤回与重做共用这一条路，保证两边行为一致） */
+    private fun restore(snap: ProjectSnapshot) {
+        project.chars.clear(); project.chars.addAll(snap.chars.map { it.clone() })          // 再克隆一份（见上面的说明）
+        project.keyframes.clear(); project.keyframes.addAll(snap.keyframes.map { it.clone() })
+        project.selectedChar = snap.selectedChar?.coerceIn(0, (snap.chars.size - 1).coerceAtLeast(0))
+        project.selectedKeyframe = snap.selectedKeyframe?.coerceIn(0, (snap.keyframes.size - 1).coerceAtLeast(0))
+        if (project.key != snap.key) project.key = snap.key
+        refreshTransposes()      // 调性可能变了 → 重算移调
+        editRevision++           // 算一次编辑（保存状态要变脏）
+        checkOrder("restore")    // 收尾自查：不变式必须成立
+    }
+
+    // ============================================
+    // 【撤回 / 重做】返回 true = 真的撤了（界面/测试据此给反馈）
+    // ============================================
+    fun undo(): Boolean {
+        if (!history.canUndo) {
+            statusMessage = "没有可撤回的操作"
+            return false
+        }
+        val target = history.undo(snapshot("重做").copy(label = "重做")) ?: return false
+        restore(target)
+        statusMessage = "已撤回：${target.label}（⇧Z 可以重做）"
+        return true
+    }
+
+    fun redo(): Boolean {
+        if (!history.canRedo) {
+            statusMessage = "没有可重做的操作"
+            return false
+        }
+        val target = history.redo(snapshot("撤回")) ?: return false
+        restore(target)
+        statusMessage = "已重做：${target.label}"
+        return true
+    }
+
+    val canUndo: Boolean get() = history.canUndo
+    val canRedo: Boolean get() = history.canRedo
+
+    private var lastDeletedChar: Pair<Int, CharFrame>? = null             // （旧字段，保留给"删除"那条路用）
     private var lastDeletedKeyframe: Pair<Int, PitchKeyframe>? = null     // 最近删掉的关键帧
     // 删除**完成那一刻**的版本号（不是删除前！删除自己可能 bump 多次 —— 比如删关键帧要
     // refreshTransposes()，那里面也会 markEdited()。用"完成时的值"才不依赖这种细节）
     private var revisionAfterDelete: Int = -1
 
     /** 最近这次删除还能不能撤销（界面/测试看状态用） */
-    val canUndoDelete: Boolean
-        get() = (lastDeletedChar != null || lastDeletedKeyframe != null) && editRevision == revisionAfterDelete
+    // ============================================
+    // 【旧 API → 新历史】原来这里是"只撤最近一次删除"的一次性快照（删除后又改过就撤不了）。
+    // 现在升级成真正的历史栈（app/EditHistory.kt），这两个名字保留为**同一套历史**的入口：
+    //   canUndoDelete → canUndo（还有没有可撤的步骤）
+    //   undoLastDelete → undo（撤最近一步编辑）
+    // 这样旧代码/旧测试不用改语义，用户拿到的却是"Z 一路撤回"的能力。
+    // 旧的两个快照字段（lastDeletedChar/lastDeletedKeyframe）仍然在删除时记录，但只是
+    // "给状态栏提示用"，不再决定能不能撤。
+    // ============================================
+    val canUndoDelete: Boolean get() = history.canUndo
 
-    /** 【撤销上一次删除】成功 = true；没有可撤销的 / 删除后又改过 → false（状态栏写明原因） */
-    fun undoLastDelete(): Boolean {
-        if (!canUndoDelete) {
-            statusMessage = if (lastDeletedChar == null && lastDeletedKeyframe == null) {
-                "没有可撤销的删除"
-            } else {
-                "撤销不了：那次删除之后又改过工程（又改了 ${editRevision - revisionAfterDelete} 次）"
-            }
-            return false
-        }
-        lastDeletedChar?.let { (idx, frame) ->
-            project.chars.add(idx.coerceIn(0, project.chars.size), frame)   // 插回原来的位置
-            lastDeletedChar = null
-            statusMessage = "已撤销删除：字帧放回第 ${idx + 1} 位（时间不变）"
-            checkOrder("undoLastDelete")   // 收尾自查：不变式必须成立
-            markEdited()                   // 界面立刻重画
-            piano.invalidate()             // 钢琴要响的内容变回去了 → 重渲
-            return true
-        }
-        lastDeletedKeyframe?.let { (idx, kf) ->
-            project.keyframes.add(idx.coerceIn(0, project.keyframes.size), kf)   // 插回原处
-            project.keyframes.sortBy { it.frame }   // 保险：关键帧列表必须按帧升序（不变式）
-            lastDeletedKeyframe = null
-            refreshTransposes()            // 变调曲线跟着回去
-            statusMessage = "已撤销删除：变调关键帧放回去了"
-            markEdited()
-            piano.invalidate()
-            return true
-        }
-        return false
-    }
+    /** 【撤回最近一步编辑】（旧名 undoLastDelete：现在它的能力比"撤销删除"更广） */
+    fun undoLastDelete(): Boolean = undo()
 
     fun deleteChar(index: Int) {   // 删除字帧（右键）
+        pushUndo("删除字帧")
         if (index !in project.chars.indices) return    // 下标越界 = 什么都不做
         val gone = project.lyricTextAt(index)          // 这个槽当时贴的是哪个字（写状态栏用；删掉就不再有它了）
         val wasPlaced = project.chars[index].isPlaced  // 删的是不是"已经打了轴"的那个
@@ -1935,6 +1999,7 @@ class TunerState {
     // 【微调字帧】Ctrl+←/→ 键：deltaFrames 正 = 右移（开始+结束一起移，长度不变）
     // 步长由 KeyBindings 按 Constants（0.5ms 精调 / Shift+10ms 粗调）折算成帧传进来；长按靠 KeyEvent 重复
     fun nudgeChar(deltaFrames: Long) {   // 微调字帧（Ctrl+←→ 键）：deltaFrames 正 = 右移
+        pushUndo(if (deltaFrames >= 0) "字帧右移" else "字帧左移")
         val idx = project.selectedChar ?: return       // 没选中就不动
         val ch = project.chars.getOrNull(idx) ?: return
         if (!ch.isPlaced) {   // 未打轴的字帧没有时间可微调
@@ -1988,6 +2053,7 @@ class TunerState {
 
     // 【移字帧】拖动字帧中部
     fun moveChar(index: Int, frame: Long) {   // 整体移动字帧（拖中部）
+        pushUndo("移动字帧")
         val ch = project.chars.getOrNull(index) ?: return
         if (!ch.isPlaced) return   // 没打轴的没有位置可移（界面上也点不到它）
         val len = ch.endFrame - ch.startFrame          // 先记住长度（整体移动 = 长度不变）
@@ -2108,6 +2174,7 @@ class TunerState {
 
     // 【删除关键帧】
     fun deleteSelectedKeyframe() {   // 删除选中的关键帧
+        pushUndo("删除关键帧")
         val ki = project.selectedKeyframe ?: return
         lastDeletedKeyframe = ki to project.keyframes[ki]   // 【撤销用】存快照
         lastDeletedChar = null
@@ -2134,6 +2201,7 @@ class TunerState {
     // 为什么要"先选中"：简谱是挂在某个字上的，没选中的话不知道填给谁
     // ============================================
     fun setJianpu(digit: Int) {
+        pushUndo("填简谱 $digit")
         val idx = project.selectedChar
         if (idx == null) {
             statusMessage = "先在波形/歌词栏选中一个字帧（Tab 切换），再按 1-7 输入简谱"
@@ -2214,6 +2282,7 @@ class TunerState {
 
     // 【清空简谱】把下房子恢复成空容器
     fun clearJianpu() {
+        pushUndo("清空简谱")
         val idx = project.selectedChar ?: return
         val ch = project.chars.getOrNull(idx) ?: return
         ch.jianpu = JIANPU_EMPTY
@@ -2316,6 +2385,7 @@ class TunerState {
     // key：0=C, 1=C#, 2=D, 3=Eb, 4=E, 5=F, 6=Gb, 7=G, 8=Ab, 9=A, 10=Bb, 11=B
     // ============================================
     fun setKey(k: Int) {   // 定全曲调性（主音半音数 0~11）
+        pushUndo("改调性")
         val next = ((k % 12) + 12) % 12   // 夹进 0~11（负数/超界也安全）
         if (next == project.key) {
             statusMessage = "已经是 ${tuner.model.keyName(next)} 调"

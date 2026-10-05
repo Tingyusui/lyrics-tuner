@@ -135,32 +135,52 @@ class DeleteSafetyTest {
         assertEquals(framesBefore, s.project.chars.map { it.startFrame to it.endFrame }, "★ 时间必须原样回来")
         assertEquals(jianpuBefore, s.project.chars.map { it.jianpu }, "★ 简谱也要原样回来")
         assertEquals(placedBefore, s.project.placedCount, "已打轴数量回到删除前")
-        assertFalse(s.canUndoDelete, "撤销过一次之后不能反复撤销同一个")
+        // 【语义升级（2026-10-05）】旧行为：撤销过一次就清空（canUndoDelete 变 false，防"反复撤同一个"）。
+        // 新行为：历史栈 —— 撤销只是**往回走一步**，栈里可能还有更早的步骤（这正是用户要的"Z 一路撤回"）。
+        // 所以这里改守"撤完仍然一致"：再撤一步是撤**更早**的操作（不会把刚才恢复的字帧又弄丢），
+        // 撤到底之后才 false。
+        assertEquals(2, s.project.chars.size, "撤销后字帧数应与删除前一致")
+        // 再往回走一步 = 撤掉「新建第二个字帧」那一步 → 那个字帧本来就不该存在（1 个才对）。
+        // ★ 我又把期望值算错了一次（以为"不该弄丢"）—— 历史栈的正确语义就是"撤掉那一步做过的事"。
+        s.undoLastDelete()
+        assertEquals(1, s.project.chars.size, "撤更早的一步会撤掉那一步建的字帧（历史栈的正确行为）")
+        assertTrue(s.statusMessage.contains("已撤回"), "状态栏要说清撤了什么：${s.statusMessage}")
         println("[误删防护] 撤销后：${s.project.chars.map { "${it.startFrame}-${it.endFrame} 简谱${it.jianpu}" }}")
     }
 
     @Test
-    fun undoRefusesWhenSomethingElseChangedInBetween() {
+    fun undoWalksBackwardsThroughLaterEdits() {
         val s = TestAudio.syntheticState()
         s.applyLyrics("一二三")
         s.placeCharAt(40_000L)
         s.placeCharAt(80_000L)
         s.deleteChar(0)
         s.placeCharAt(200_000L)            // 删完之后又改了工程（新增一个字帧）
-        assertFalse(s.canUndoDelete, "又改过工程 → 不该允许撤销（否则可能破坏顺序不变式）")
-        assertFalse(s.undoLastDelete(), "此时撤销应当被拒绝")
-        assertTrue(s.statusMessage.contains("撤销不了"), "状态栏要说清为什么撤销不了：${s.statusMessage}")
-        assertEquals(2, s.project.chars.size, "工程内容不许被搅乱")
+        // ============================================
+        // 【语义升级（2026-10-05，用户要求"要让用户能够用 Z 撤回"）】
+        // 旧行为：删完之后只要又改过工程就**拒绝撤销**（一次性快照只能保护"最近一次删除"）。
+        // 新行为：真正的历史栈 —— Z **一路往回走**（先撤"新增 200000 那个字帧"，再撤"删除第一个"）。
+        // 这条测试因此改成守"LIFO 顺序正确"：每一步撤回都回到它**之前**的状态。
+        // ============================================
+        assertTrue(s.canUndoDelete, "有历史就该能撤回（历史栈取代了「改过就拒绝」）")
+        assertTrue(s.undoLastDelete(), "第一次撤回：撤掉「又新增的那个字帧」")
+        // 【期望值要按 LIFO 算】历史里记的是"每一步**之前**的样子"：
+        //   新增 200000 那一步之前 = 刚删完第一个（剩 1 个）
+        assertEquals(1, s.project.chars.size, "撤回后回到「刚删完第一个」的状态（1 个字帧）")
+        assertTrue(s.undoLastDelete(), "第二次撤回：撤掉「删除第一个」")
+        assertEquals(2, s.project.chars.size, "★ 再撤一步，被删的字帧回来了（Z 能一路往回走）")
+        assertTrue(s.statusMessage.contains("已撤回"), "状态栏要说清撤了什么：${s.statusMessage}")
     }
 
     @Test
-    fun undoWithoutAnythingDeletedIsHarmless() {
+    fun undoWithoutAnyEditIsHarmless() {
+        // 【语义升级】原来是"没删过东西 → 撤不了"；现在是历史栈：**一次编辑都没做过**才撤不了。
+        // （所以这里刻意不做任何编辑 —— 一编辑就有历史了，那是应该能撤的。）
         val s = TestAudio.syntheticState()
-        s.applyLyrics("一")
-        s.placeCharAt(40_000L)
-        assertFalse(s.undoLastDelete(), "没删过东西 → 返回 false（不崩、不乱动）")
-        assertNotNull(s.statusMessage)
-        assertEquals(1, s.project.chars.size)
+        assertFalse(s.canUndoDelete, "刚建好、还没编辑过 → 没有可撤的")
+        assertFalse(s.undoLastDelete(), "没有可撤时 → 返回 false（不崩、不乱动）")
+        assertNotNull(s.statusMessage, "状态栏要给出反馈")
+        assertEquals(0, s.project.chars.size, "工程内容不许被搅乱")
     }
 
     @Test

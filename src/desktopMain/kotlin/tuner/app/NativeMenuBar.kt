@@ -66,7 +66,11 @@ object NativeMenuBar {
 
         // ── 编辑 ──
         val edit = JMenu("编辑")
-        item(edit, "撤销上一次删除", KeyEvent.VK_Z) { state.undoLastDelete() }          // ⌘Z / Ctrl+Z
+        // 【撤回 / 重做】用户 2026-10-04："做好撤回重做逻辑，要让用户能够用 Z 撤回"
+        item(edit, "撤回", KeyEvent.VK_Z) { state.undo() }                              // ⌘Z / Ctrl+Z
+        item(edit, "重做", KeyEvent.VK_Z, shift = true) { state.redo() }                 // ⇧⌘Z / ⇧Ctrl+Z
+        separator(edit)
+        item(edit, "使用帮助", KeyEvent.VK_F1) { state.toggleHelp() }
         bar.add(edit)
 
         // ── 工程 ──

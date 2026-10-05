@@ -83,6 +83,19 @@ fun handleKeyEvent(state: TunerState, lyricsFocused: Boolean, event: KeyEvent): 
     //   · Esc：帮助开着时关掉它（"看完就走"的直觉操作）
     // 放在最前面：帮助是"模式"，开着的时候优先响应这两个键。
     // ============================================
+    // ============================================
+    // 【撤回 / 重做】用户 2026-10-04："做好撤回重做逻辑，要让用户能够用 Z 撤回
+    // （mac 是 command，win 是 ctrl，懂我意思）"
+    //   ⌘Z / Ctrl+Z      = 撤回
+    //   ⇧⌘Z / ⇧Ctrl+Z    = 重做（macOS 的通用约定；Windows 上 Ctrl+Y 也常见，两个都收）
+    // 放在最前面：这两个键在任何情况下都该优先响应（除了歌词框正在打字 —— 上面已经让位了）。
+    // ============================================
+    if (key == Key.Z && Shortcuts.isPrimaryKeyEvent(event.isMetaPressed, event.isCtrlPressed)) {
+        return if (event.isShiftPressed) state.redo() else state.undo()
+    }
+    if (key == Key.Y && Shortcuts.isPrimaryKeyEvent(event.isMetaPressed, event.isCtrlPressed) && !event.isShiftPressed) {
+        return state.redo()   // Windows 习惯的 Ctrl+Y
+    }
     if (key == Key.F1) { state.toggleHelp(); return true }
     if (state.showHelp && key == Key.Escape) { state.toggleHelp(); return true }
 
