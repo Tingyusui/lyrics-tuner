@@ -77,8 +77,8 @@ object MacVibrancy {
     private const val GLASS_CLASS = "NSGlassEffectView"
 
     /**
-     * 【背板圆角（MAC2）】像素值；由界面层用 Compose 的 density 把 `MacMaterials.windowCornerDp` 换算后传进来
-     * （默认先给 20pt 兜底 —— 目标是"和框架裁剪内容的圆角一致"，见 MacMaterials.windowCornerDp 的说明）。
+     * 【背板圆角】像素值。★ 恒为 0：背板**方角铺满整窗**，圆角由内容层负责（见 updateCornerRadius 的说明
+     * —— "背板与内容同一个圆角"会把圆角挖掉的那一小块变成既没内容也没玻璃的黑缺口，实测踩过）。
      */
     @Volatile
     var cornerRadiusPx: Float = 0f   // 恒为 0：背板铺满整窗（见 updateCornerRadius 的说明）
@@ -392,36 +392,26 @@ object MacVibrancy {
                 send(l, sel("setOpaque:") ?: continue, 0L)
                 val after = sendLong(l, sel("isOpaque") ?: continue)
                 println("[玻璃] 画布层 isOpaque $before → $after（关掉它，圆角外的四个角才是透明的）")
-            // ============================================
-            // 【★ 全屏时圆角归零（用户实测："全屏后仍有直角突出明显"）】
-            // macOS 全屏窗口是**直角**的，而我们的背板/内容一直按 20dp 裁圆角 →
-            // 窗口四个直角处露出"没被玻璃盖住的一块"✗
-            // 这里在既有的自检线程里轮询一次窗口状态（不新增线程、不加监听）：
-            //   NSWindowStyleMaskFullScreen = 1 << 14
-            // 遵循"圆角只有一处真相"：背板（这里）与内容（MacMaterials.currentCornerDp）同时改。
-            // ============================================
-            run {
-                // 这个自检闭包里窗口指针叫 window（见上面 installOn(window) 的参数）
-                val mask = sendLong(window, sel("styleMask") ?: return@run)
-                val fullscreen = (mask and (1L shl 14)) != 0L
-                val wantDp = MacMaterials.cornerDpFor(fullscreen)
-                if (wantDp != MacMaterials.currentCornerDp) {
-                    MacMaterials.currentCornerDp = wantDp
-                    // ★ 只改**内容**的圆角；背板永远是方角（铺满整窗）——见下面 updateCornerRadius 的说明
-                    updateCornerRadius(0f)
-                    println("[玻璃] 窗口全屏 = $fullscreen → 内容圆角 ${wantDp}dp（背板保持方角铺满）")
-                }
             }
 
-            // 【圆角回读】背板上**实际生效**的圆角（证据，不是"我调了接口所以应该生效了"）
+            // （"全屏时圆角归零"的自检块从这里【移除】—— 2026-10-05 用户发 crash log 时发现的第二个 bug）
+            // 病根：它只认全屏（styleMask 的 FullScreen 位）、不认【最大化】，而本 app 的"全屏"就是最大化
+            // （自定义绿点 = controller.toggleMaximize；原生全屏在无边框窗口上没有入口）。
+            // 实测打架（用户日志可见）：启动即最大化时 MacTopBar 已把内容圆角同步成 0dp，这条自检
+            // 1.5 秒后又把它改回 20dp（"[玻璃] 窗口全屏 = false → 内容圆角 20dp"）——
+            // 最大化窗口上内容又变回圆角，四个角重新露缺口。
+            // 修法：运行期的圆角同步只归 MacTopBar 的 controller.maximize 一处管（它始终被组合、
+            //   每帧都读得到窗口状态）；这条只能"启动后 1.5 秒看一次"的原生自检不再参与圆角。
+            //   cornerDpFor 纯函数与它的测试保留（WindowCornerTest/MacChromePolishTest）。
+
+            // 【圆角回读】背板上**实际生效**的圆角（诊断；背板按设计恒为方角 = 0，圆角交给内容层）
             val v = glassView
             if (v != null) {
                 val src = if (isGlassViewClass) v else send(v, sel("layer") ?: v)
                 if (src != null) {
                     val r = msgSend?.invoke(java.lang.Double::class.java, arrayOf(src, sel("cornerRadius") ?: src)) as? Double
-                    println("[玻璃] 背板实际圆角 = $r px（期望 ${cornerRadiusPx}px —— 对齐框架的 20dp 裁剪圆角）")
+                    println("[玻璃] 背板实际圆角 = $r px（期望 0 —— 背板方角铺满，圆角由内容层负责）")
                 }
-            }
             }
             val order = layers.mapIndexed { i, l ->
                 val mine = l != null && myLayer != null && Pointer.nativeValue(l) == Pointer.nativeValue(myLayer)
@@ -440,32 +430,39 @@ object MacVibrancy {
             // 【为什么直接改 CALayer】CALayer 的修改是线程安全的（苹果文档明说，本文件上面
             //   insertSublayer 已实测）—— 不用转主线程；而 NSView 的 frame（setFrame:）
             //   是结构体参数、且必须主线程 —— 走不通。
-            // 【为什么 AppKit 不会覆盖】setWantsLayer 的 view：AppKit 只在【view.frame 变化】时
-            //   同步 layer.frame；AWT 的布局不管理纯 AppKit 子视图（背板不是 Component）→
-            //   view.frame 不变 → 我们的 layer.frame 就是唯一真相。
+            // 【第一次只睡 0.5 秒】启动即最大化发生在 install 后的一瞬间 —— 0.5 秒就追上那次变高，
+            //   背板少"矮半截"一秒半；之后每 2 秒一次。
             // ============================================
-            var lastW = -1.0; var lastH = -1.0
-            // 读 NSRect 的宽高：KVC 拿到的 NSValue 包的就是 NSRect —— 它有 widthValue/heightValue
-            fun frameSizeOf(v: Pointer): Pair<Double, Double>? {
-                val w = msgSend?.invoke(java.lang.Double::class.java, arrayOf(v, sel("widthValue") ?: return null)) as? Double
-                val h = msgSend?.invoke(java.lang.Double::class.java, arrayOf(v, sel("heightValue") ?: return null)) as? Double
-                return if (w != null && h != null) w to h else null
-            }
+            //
+            // 【★★ 上一版在这里把进程崩了（用户发 crash log：exit 134，SIGABRT）★★】
+            // 我当时用 `[NSValue widthValue]`/`heightValue` 读宽高 —— **NSValue 根本没有这两个方法**，
+            // 第一次轮询就抛 NSInvalidArgumentException（unrecognized selector sent to instance
+            // NSConcreteValue）。ObjC 异常穿不回 Java（JNA 的 try/catch 拦不住它）→ 进程直接 SIGABRT。
+            // 现在改用两条**真实存在**的路：
+            //   · 变没变 → 比较两帧 frame 的 description 字符串（NSObject 的方法、一定存在）：
+            //     同一格式化器输出，矩形相同则逐字相同、不同则必不相同 —— 可靠的"帧没变"代理；
+            //   · 日志里的 W×H → parseFrameDescription 从 description 解析（解析不出打原文，绝不崩）。
+            // ★ 教训：跨语言调 ObjC 之前，selector 必须查过官方文档确认存在 —— 编译器查不了它，
+            //   "编译过了"≠"方法存在"。
+            // ============================================
+            var lastDesc: String? = null
+            var firstPoll = true
             while (true) {
-                Thread.sleep(2000)
+                Thread.sleep(if (firstPoll) 500 else 2000)
+                firstPoll = false
                 if (!installed) continue
-                // ① 读 contentView 当前的 frame（KVC 的 NSValue）
+                // ① 读 contentView 当前的 frame（KVC 的 NSValue）→ 它的 description（NSObject 方法，恒存在）
                 val cvFrameValue = send(contentView, sel("valueForKey:") ?: continue, nsObject("frame")) ?: continue
-                val size = frameSizeOf(cvFrameValue) ?: continue
-                val (w, h) = size
+                val desc = nsString(send(cvFrameValue, sel("description") ?: continue)) ?: continue
                 // ② 与上次一致 → 不动（背板跟着 contentView 走）
-                if (w == lastW && h == lastH) continue
-                val first = lastW < 0
-                lastW = w; lastH = h
+                if (desc == lastDesc) continue
+                lastDesc = desc
                 // ③ 同步给背板：直接设背板 layer 的 frame（KVC 包 NSValue —— 结构体不跨语言传，见文件头取舍②）
                 val backLayer = send(view, sel("layer") ?: continue) ?: continue
                 send(backLayer, sel("setValue:forKey:") ?: continue, cvFrameValue, nsObject("frame"))
-                if (!first) println("[玻璃] 背板跟随窗口尺寸：${w.toInt()}×${h.toInt()}（layer frame 已同步）")
+                val size = parseFrameDescription(desc)
+                val sizeText = size?.let { "${it.first.toInt()}×${it.second.toInt()}" } ?: "尺寸未知（desc=$desc）"
+                println("[玻璃] 背板跟随窗口尺寸：$sizeText（layer frame 已同步）")
             }
         }.apply { isDaemon = true }.start()
 
@@ -485,5 +482,21 @@ object MacVibrancy {
     private fun nsObject(s: String): Pointer {
         val nsStringCls = cls("NSString") ?: return NIL
         return send(nsStringCls, sel("stringWithUTF8String:") ?: return NIL, s) ?: NIL
+    }
+
+    /**
+     * 【从 NSValue 的 description 解析矩形宽高】NSValue 包 NSRect 的 description 形如
+     * `NSRect: {{0, 0}, {1920, 1205}}` —— 取后两个数（宽、高）。
+     * 【为什么不用 widthValue/heightValue】**NSValue 根本没有这两个方法** —— 上一版的轮询调了它，
+     * 第一次轮询就 unrecognized selector → ObjC 异常 → 进程 SIGABRT（exit 134，用户实测崩溃）。
+     * description 是 NSObject 的方法、一定存在；解析不出返回 null（调用处打原文，绝不崩）。
+     * 纯函数：可单测（MacVibrancyTest 把格式钉住）。
+     */
+    fun parseFrameDescription(desc: String): Pair<Double, Double>? {
+        val m = Regex("\\{\\s*(-?[\\d.]+)\\s*,\\s*(-?[\\d.]+)\\s*\\}\\s*,\\s*\\{\\s*(-?[\\d.]+)\\s*,\\s*(-?[\\d.]+)\\s*\\}")
+            .find(desc) ?: return null
+        val w = m.groupValues[3].toDoubleOrNull() ?: return null
+        val h = m.groupValues[4].toDoubleOrNull() ?: return null
+        return w to h
     }
 }

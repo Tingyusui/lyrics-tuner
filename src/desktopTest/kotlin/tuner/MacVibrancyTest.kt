@@ -118,6 +118,25 @@ class MacVibrancyTest {
             println("[玻璃] 意外地装上了？（测试环境有窗口）installed=${MacVibrancy.installed}")
         }
     }
+
+    // ============================================
+    // 【测试 5】帧描述解析（"背板跟随窗口尺寸"的取数路）
+    // 【背景】上一版用 `[NSValue widthValue]`/`heightValue` 读宽高 —— NSValue 根本没有这两个方法，
+    // 第一次轮询就 NSInvalidArgumentException（unrecognized selector）把进程崩了（exit 134，用户实测）。
+    // 现在改读 description（NSObject 的方法、一定存在）再在这里解析 —— 把"能解析的格式"钉住，
+    // 以后谁想换回按名字读宽高，这条测试和 crash log 都拦着。
+    // ============================================
+    @Test
+    fun parseFrameDescriptionReadsWidthAndHeight() {
+        // macOS 的 NSValue 包 NSRect 的 description 就是这个格式（实测）
+        assertEquals(1920.0 to 1205.0, MacVibrancy.parseFrameDescription("NSRect: {{0, 0}, {1920, 1205}}"))
+        // 带小数/负数（Retina 缩放、坐标平移）也要能读
+        assertEquals(1440.5 to 900.25, MacVibrancy.parseFrameDescription("NSRect: {{-4, 0}, {1440.5, 900.25}}"))
+        // 解析不出 → null（调用处打原文，绝不崩）
+        assertEquals(null, MacVibrancy.parseFrameDescription("不是矩形"))
+        assertEquals(null, MacVibrancy.parseFrameDescription(""))
+        println("[玻璃] 帧描述解析：宽高从 description 读（widthValue/heightValue 不存在 —— 别再发明 selector）")
+    }
 }
 
 // ============================================
