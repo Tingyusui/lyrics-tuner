@@ -70,6 +70,8 @@ object NativeMenuBar {
         item(edit, "撤回", KeyEvent.VK_Z) { state.undo() }                              // ⌘Z / Ctrl+Z
         item(edit, "重做", KeyEvent.VK_Z, shift = true) { state.redo() }                 // ⇧⌘Z / ⇧Ctrl+Z
         separator(edit)
+        item(edit, "复制这段到播放条（副歌复制）", KeyEvent.VK_D, shift = true) { state.copySegmentToPlayhead() }
+        separator(edit)
         item(edit, "使用帮助", KeyEvent.VK_F1) { state.toggleHelp() }
         bar.add(edit)
 
