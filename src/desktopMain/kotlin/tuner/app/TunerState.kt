@@ -1685,7 +1685,9 @@ class TunerState {
         // 排查"钢琴轨怎么显示实时"时，第一眼就该看这一行：
         // 不可用通常是 JVM 少了 --add-exports=java.desktop/com.sun.media.sound=ALL-UNNAMED。
         println("[钢琴轨] 离线渲染可用 = ${PianoRenderer.available} · 方式 = ${PianoRenderer.mode()}" +
-            "（进程内 = 本 JVM 带 --add-exports；子 JVM = 自己拉一个带参数的子进程兜底）")
+            // 【注释更新 2026-10-05】原来这里讲的是"进程内需要 --add-exports / 子 JVM 兜底"——
+            // 钢琴换成纯 Kotlin 合成器（audio/PianoSynth.kt）之后这两条路都不存在了，别再印出来误导人。
+            "（纯 Kotlin 合成器：不需要任何 JVM 参数、不拉子进程、无 JDK 内部 API）")
     }
     var position by mutableStateOf(0L)   // 当前播放位置（显示用；来源 = 播放器时钟）
         private set
