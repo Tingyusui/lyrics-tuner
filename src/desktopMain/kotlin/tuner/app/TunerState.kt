@@ -199,7 +199,7 @@ class TunerState {
     // 【混音】用户要求："钢琴和字帧分别的音量调节，还能分开控制静音"
     // 两条独立的线：
     //   audioVolume / audioMuted = 字帧/伴奏（AudioPlayer 的输出线，走"缩放采样值"）
-    //   midiVolume  / midiMuted  = 钢琴试听（NoteSynth 的 CC7/通道静音，走 MIDI 标准）
+    //   pianoVolume  / pianoMuted  = 钢琴试听（NoteSynth 的 CC7/通道静音，走 MIDI 标准）
     // 【跨平台】两条线都刻意避开了系统混音器的 MASTER_GAIN：
     //   那个在 Windows/macOS/Linux 上支持参差不齐（有的直接抛异常）；
     //   "乘采样系数"和"MIDI 标准控制器"在哪都一样。
@@ -209,15 +209,15 @@ class TunerState {
         @JvmName("audioVolumeProperty") private set
     var audioMuted by mutableStateOf(false)   // 字帧/伴奏静音
         @JvmName("audioMutedProperty") private set
-    var midiVolume by mutableStateOf(1.0f)    // 钢琴试听音量 0~1（软合成本身电平低，默认别打折）
-        @JvmName("midiVolumeProperty") private set
-    var midiMuted by mutableStateOf(false)    // 钢琴试听静音（M）
-        @JvmName("midiMutedProperty") private set
+    var pianoVolume by mutableStateOf(1.0f)    // 钢琴试听音量 0~1（软合成本身电平低，默认别打折）
+        @JvmName("pianoVolumeProperty") private set
+    var pianoMuted by mutableStateOf(false)    // 钢琴试听静音（M）
+        @JvmName("pianoMutedProperty") private set
     // 【M/S 的 S（Solo）】用户 2026-10-04："改成 M S 表示 Mute 和 Solo 吧，这个逻辑你要会写。"
     // 规则是纯函数（见 app/Mixer.kt）：Mute 优先于 Solo；Solo 非独占 —— 任一轨 solo 时，
     // **未 solo 的轨**静音。所以这里只存两个开关，真正"响不响"由 Mixer.isAudible 推出来。
-    var midiSolo by mutableStateOf(false)     // 钢琴 solo
-        @JvmName("midiSoloProperty") private set
+    var pianoSolo by mutableStateOf(false)     // 钢琴 solo
+        @JvmName("pianoSoloProperty") private set
     var audioSolo by mutableStateOf(false)     // 伴奏/字帧 solo
         @JvmName("audioSoloProperty") private set
 
@@ -234,8 +234,8 @@ class TunerState {
     // 这样就不会出现"两个按钮各管各的、组合起来行为不对"的问题。
     // ============================================
     private fun applyMixer() {
-        val midiOn = Mixer.isAudible(MixLine.MIDI, midiMuted, midiSolo, audioMuted, audioSolo)
-        val audioOn = Mixer.isAudible(MixLine.AUDIO, midiMuted, midiSolo, audioMuted, audioSolo)
+        val midiOn = Mixer.isAudible(MixLine.PIANO, pianoMuted, pianoSolo, audioMuted, audioSolo)
+        val audioOn = Mixer.isAudible(MixLine.AUDIO, pianoMuted, pianoSolo, audioMuted, audioSolo)
         noteSynth.setMuted(!midiOn)      // 实时兜底那条路（试听）
         player?.setPianoMuted(!midiOn)   // 烘焙进播放的钢琴轨
         player?.setMuted(!audioOn)       // 伴奏/字帧（照常写零数据，节拍不乱）
@@ -243,10 +243,10 @@ class TunerState {
 
     /** 现在这条线实际响不响（界面可以据此显示"被 solo 压住了"这类状态） */
     fun isLineAudible(line: MixLine): Boolean =
-        Mixer.isAudible(line, midiMuted, midiSolo, audioMuted, audioSolo)
+        Mixer.isAudible(line, pianoMuted, pianoSolo, audioMuted, audioSolo)
 
     /** 是否处于 Solo 模式（任一轨 solo） */
-    val soloActive: Boolean get() = Mixer.soloActive(midiSolo, audioSolo)
+    val soloActive: Boolean get() = Mixer.soloActive(pianoSolo, audioSolo)
 
     // 【设字帧/伴奏静音】true = 静音（照常写零数据，节拍不乱）
     fun setAudioMuted(m: Boolean) {
@@ -263,23 +263,23 @@ class TunerState {
     }
 
     // 【设钢琴音量】同步给合成器（CC7，实时生效）
-    fun setMidiVolume(v: Float) {
-        midiVolume = if (v.isNaN() || v.isInfinite()) midiVolume else v.coerceIn(0f, 1f)
-        noteSynth.setVolume(midiVolume)          // 实时兜底那条路（Gervill CC7）
-        player?.setPianoVolume(midiVolume)       // 烘焙轨这条路（混音时乘系数）—— 两条路音量一致
-        statusMessage = "钢琴音量 → ${"%d%%".format((midiVolume * 100).toInt())}${if (midiMuted) "（已静音）" else ""}"
+    fun setPianoVolume(v: Float) {
+        pianoVolume = if (v.isNaN() || v.isInfinite()) pianoVolume else v.coerceIn(0f, 1f)
+        noteSynth.setVolume(pianoVolume)          // 实时兜底那条路（Gervill CC7）
+        player?.setPianoVolume(pianoVolume)       // 烘焙轨这条路（混音时乘系数）—— 两条路音量一致
+        statusMessage = "钢琴音量 → ${"%d%%".format((pianoVolume * 100).toInt())}${if (pianoMuted) "（已静音）" else ""}"
     }
 
     // 【设钢琴 Mute】true = 钢琴静音（试听/播放里的琴声都不响；字面 M）
-    fun setMidiMuted(m: Boolean) {
-        midiMuted = m
+    fun setPianoMuted(m: Boolean) {
+        pianoMuted = m
         applyMixer()
         statusMessage = if (m) "钢琴 M 已按下（试听/播放的琴声不响）" else "钢琴 M 已抬起"
     }
 
     // 【设钢琴 Solo】S：solo 期间其它线静音（非独占）
-    fun setMidiSolo(v: Boolean) {
-        midiSolo = v
+    fun setPianoSolo(v: Boolean) {
+        pianoSolo = v
         applyMixer()
         statusMessage = if (v) "钢琴 S 已按下（只听到琴声；再点一次取消）" else "钢琴 S 已抬起"
     }
@@ -431,8 +431,8 @@ class TunerState {
     // 【同步初始值】把音量/静音的初值发给合成器（两边口径一致；合成器可能打不开，忽略即可）
     init {
         runCatching {
-            noteSynth.setVolume(midiVolume)
-            noteSynth.setMuted(midiMuted)
+            noteSynth.setVolume(pianoVolume)
+            noteSynth.setMuted(pianoMuted)
         }
     }
 
@@ -2358,7 +2358,7 @@ class TunerState {
             val ch = a.format.channels
             val frames = minOf(project.totalFrames, a.frames).toInt()
             val vol = if (audioMuted) 0f else audioVolume
-            val pvol = if (midiMuted) 0f else midiVolume
+            val pvol = if (pianoMuted) 0f else pianoVolume
             val mixed = ShortArray(frames * ch)
             for (i in 0 until frames) {
                 val p = if (i < pcm.size) pcm[i] * pvol else 0f

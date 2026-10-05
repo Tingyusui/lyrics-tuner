@@ -189,7 +189,7 @@ class PianoBaker(private val host: TunerState) {
     /** 把渲染好的钢琴轨装进播放器，并把当前音量/静音同步过去 */
     private fun configurePianoMix(pcm: ShortArray) {
         host.player?.setPianoTrack(pcm)
-        host.player?.setPianoVolume(host.midiVolume)
-        host.player?.setPianoMuted(host.midiMuted)
+        host.player?.setPianoVolume(host.pianoVolume)
+        host.player?.setPianoMuted(host.pianoMuted)
     }
 }

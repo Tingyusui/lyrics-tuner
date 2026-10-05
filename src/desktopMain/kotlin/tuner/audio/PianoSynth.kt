@@ -96,17 +96,41 @@ object PianoSynth {
         val buf = FloatArray(frames)
         val f0 = frequency(pitch)
         val tau0 = fundamentalDecay(pitch)
-        // ① 稳态泛音（各自按 h 的幂次加快衰减）
+        // ============================================
+        // 【音色升级（2026-10-05，用户："那个 kotlin 钢琴似乎很不错，优化优化音色"）】
+        // 加了两样**真实钢琴的物理特征** —— 它们正是"像钢琴"与"像风琴"的分界：
+        //   ① **非谐性（inharmonicity）**：钢琴弦有刚度，泛音不是严格的整数倍，
+        //      而是 f_n = n·f₀·√(1 + B·n²)，**越高越偏离（偏高）**。B 随音区变化：
+        //      低音弦粗 → B 大（更"浑"），高音弦细 → B 小（更"纯"）。
+        //      没有这一条，频谱太整齐，听感会偏"电子"。
+        //   ② **双段衰减（double decay）**：真实钢琴一个音有两次衰减 ——
+        //      弦与音板耦合的**快速**初始衰减（敲击感）+ 弦自身的**慢**余韵。
+        //      单段指数衰减听起来像拨弦/风琴；两段叠加才有钢琴的"叮——"。
+        //   ③ 顺带按音区收敛亮度：高音区自然滚降（f₀ 越高，可用泛音越少、越高频越弱），
+        //      低音区保留更多泛音（钢琴低音就是这么"厚"）。
+        // 【实现取舍】用**递推乘因子**算指数衰减（每样本一次乘法），不用每样本调 exp() ——
+        //   缓存里一个音高要算 3 秒 × 48k 采样 × 7 个泛音，两段各一次 exp 会明显变慢。
+        // ============================================
+        val b0 = 0.00015 * (220.0 / f0).pow(0.8)                    // 非谐系数 B（低音大、高音小）
         for (h in HARMONICS.indices) {
             val hn = h + 1
-            val amp = HARMONICS[h]
-            val freq = f0 * hn
+            val freq = f0 * hn * kotlin.math.sqrt(1.0 + b0 * hn * hn)   // ★ 非谐：泛音偏高（越高越偏）
             if (freq > sampleRate / 2.0 * 0.95) continue            // 超过奈奎斯特就不画（免得混叠成噪音）
+            // 音区亮度收敛：高音区的泛音整体压暗（f₀ 越高滚降越早）
+            val rolloff = exp(-(hn * f0) / 6500.0)
+            val amp = HARMONICS[h] * rolloff
             val tau = tau0 / hn.toDouble().pow(0.75)                // 高泛音衰减更快
             val w = 2.0 * PI * freq / sampleRate
+            // 双段衰减：35% 走快段（τ/4）、65% 走慢段（τ）—— 递推乘因子，不用 exp
+            val fastAmp = 0.35
+            val fastK = exp(-1.0 / (tau / 4.0 * sampleRate))
+            val slowK = exp(-1.0 / (tau * sampleRate))
+            var fast = fastAmp
+            var slow = 1.0 - fastAmp
             for (i in 0 until frames) {
-                val t = i.toDouble() / sampleRate
-                buf[i] += (amp * exp(-t / tau) * sin(w * i)).toFloat()
+                buf[i] += (amp * (fast + slow) * sin(w * i)).toFloat()
+                fast *= fastK
+                slow *= slowK
             }
         }
         // ② 槌击簇（极快衰减的高频，只在开头有）

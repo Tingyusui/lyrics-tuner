@@ -41,7 +41,9 @@ class PianoTrackTest {
     fun offlineRenderIsAvailableOnThisJdk() {
         println("[钢琴轨] 离线渲染可用 = ${PianoRenderer.available}")
         if (!PianoRenderer.available) {
-            println("[钢琴轨] 本机拿不到 Gervill 拉模式（可能没加 --add-exports），功能会回退实时 MIDI")
+            // 【注释更新 2026-10-05】这句话原来是"拿不到 Gervill 拉模式就回退实时 MIDI"——
+            // 现在钢琴是纯 Kotlin 合成器（audio/PianoSynth.kt），既没有 Gervill 也没有"回退"这回事了。
+            println("[钢琴轨] 离线渲染不可用（纯 Kotlin 合成器理论上恒可用 —— 见到这句请查 PianoRenderer）")
         }
     }
 

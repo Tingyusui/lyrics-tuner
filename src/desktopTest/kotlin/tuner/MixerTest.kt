@@ -21,7 +21,7 @@ class MixerTest {
 
     /** 便捷：算两条线响不响 */
     private fun audible(mM: Boolean, mS: Boolean, aM: Boolean, aS: Boolean): Pair<Boolean, Boolean> =
-        Mixer.isAudible(MixLine.MIDI, mM, mS, aM, aS) to Mixer.isAudible(MixLine.AUDIO, mM, mS, aM, aS)
+        Mixer.isAudible(MixLine.PIANO, mM, mS, aM, aS) to Mixer.isAudible(MixLine.AUDIO, mM, mS, aM, aS)
 
     @Test
     fun truthTableOfMuteAndSolo() {
@@ -61,12 +61,12 @@ class MixerTest {
     fun muteWinsOverSoloOnTheSameLine() {
         // 单独把最关键的一条规则拎出来（用户最容易被这个坑到：明明静音了却出声）
         assertFalse(
-            Mixer.isAudible(MixLine.MIDI, midiMuted = true, midiSolo = true, audioMuted = false, audioSolo = false),
+            Mixer.isAudible(MixLine.PIANO, pianoMuted = true, pianoSolo = true, audioMuted = false, audioSolo = false),
             "★ 同一线既 M 又 S 时必须仍然静音（Mute 优先）",
         )
         // 对照：只 solo 时要响
         assertTrue(
-            Mixer.isAudible(MixLine.MIDI, midiMuted = false, midiSolo = true, audioMuted = false, audioSolo = false),
+            Mixer.isAudible(MixLine.PIANO, pianoMuted = false, pianoSolo = true, audioMuted = false, audioSolo = false),
             "只 solo 时该线要响",
         )
     }
@@ -84,20 +84,20 @@ class MixerTest {
     fun stateAppliesTheRuleToTheEngine() {
         // 状态层：M/S 开关必须真的把结果推给引擎（这里只验"推导结果"，引擎调用由播放器自身测试覆盖）
         val s = TestAudio.syntheticState(seconds = 5)
-        assertTrue(s.isLineAudible(MixLine.MIDI) && s.isLineAudible(MixLine.AUDIO), "默认两条都响")
+        assertTrue(s.isLineAudible(MixLine.PIANO) && s.isLineAudible(MixLine.AUDIO), "默认两条都响")
         s.setAudioSolo(true)
         assertTrue(s.isLineAudible(MixLine.AUDIO), "伴奏 solo 后自己响")
-        assertFalse(s.isLineAudible(MixLine.MIDI), "★ 伴奏 solo 后钢琴应被压住")
+        assertFalse(s.isLineAudible(MixLine.PIANO), "★ 伴奏 solo 后钢琴应被压住")
         assertTrue(s.soloActive, "应处于 Solo 模式")
         // 再给钢琴也 solo → 两条都响（非独占）
-        s.setMidiSolo(true)
-        assertTrue(s.isLineAudible(MixLine.MIDI) && s.isLineAudible(MixLine.AUDIO), "两条都 solo → 都响")
+        s.setPianoSolo(true)
+        assertTrue(s.isLineAudible(MixLine.PIANO) && s.isLineAudible(MixLine.AUDIO), "两条都 solo → 都响")
         // 钢琴按 M（此时也 solo 着）→ Mute 优先，钢琴静音
-        s.setMidiMuted(true)
-        assertFalse(s.isLineAudible(MixLine.MIDI), "★ Mute 优先：钢琴 M + S 仍然静音")
+        s.setPianoMuted(true)
+        assertFalse(s.isLineAudible(MixLine.PIANO), "★ Mute 优先：钢琴 M + S 仍然静音")
         // 全部取消 → 回到默认
-        s.setMidiMuted(false); s.setMidiSolo(false); s.setAudioSolo(false)
-        assertTrue(s.isLineAudible(MixLine.MIDI) && s.isLineAudible(MixLine.AUDIO), "全部取消后两条都响")
+        s.setPianoMuted(false); s.setPianoSolo(false); s.setAudioSolo(false)
+        assertTrue(s.isLineAudible(MixLine.PIANO) && s.isLineAudible(MixLine.AUDIO), "全部取消后两条都响")
         assertFalse(s.soloActive, "取消后不在 Solo 模式")
         println("[混音] 状态层应用：solo 压住其它线 ✓ · M 优先于 S ✓ · 非独占 ✓")
     }
