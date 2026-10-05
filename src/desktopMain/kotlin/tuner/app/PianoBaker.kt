@@ -23,6 +23,10 @@ class PianoBaker(private val host: TunerState) {
     // 版本号：渲染线程拿旧版本号去渲，渲完发现版本对不上就丢掉（渲染期间又被编辑了）
     private var revision = 0L
     private var renderedRevision = -1L
+    // 正在渲染的那一版。★ 只有 activeRevision 的线程有权改 state：
+    // 过期线程把 state 写回 IDLE 会把后来那一版的 READY 抹掉，而 renderedRevision 已经等于 revision
+    // → onTick 的 schedule() 永远提前返回 → 状态灯卡在"未渲染"（SmokeTest S20 偶发红就是这么来的）。
+    private var activeRevision = -1L
     private var lastEditMs = 0L
     private var renderThread: Thread? = null
 
@@ -65,6 +69,7 @@ class PianoBaker(private val host: TunerState) {
         val notes = collectNotes()
         val sr = host.project.sampleRate
         val total = host.project.totalFrames
+        activeRevision = rev
         state = TunerState.PianoState.RENDERING
         renderThread = Thread({
             val pcm = try {
@@ -72,13 +77,17 @@ class PianoBaker(private val host: TunerState) {
             } catch (_: Throwable) {
                 null
             }
+            if (rev != activeRevision) {   // 已有更新的渲染接管：state 归它管，这里一个字都不许改
+                renderThread = null
+                return@Thread
+            }
             if (pcm == null) {
                 state = TunerState.PianoState.UNSUPPORTED
                 renderThread = null
                 host.postStatus("钢琴轨渲染失败，已回退实时 MIDI")
                 return@Thread
             }
-            if (rev != revision) {
+            if (rev != revision) {   // 版本过期且没有接替者：退回 IDLE，让 onTick 重新排一次
                 state = TunerState.PianoState.IDLE
                 renderThread = null
                 return@Thread
@@ -104,7 +113,8 @@ class PianoBaker(private val host: TunerState) {
         revision++
         lastEditMs = 0L
         host.player?.setPianoTrack(null)
-        state = TunerState.PianoState.IDLE
+        // 不无条件清 state：正在渲染时清掉会让 schedule() 以为没人在渲 → 两个渲染线程同时跑
+        if (state == TunerState.PianoState.READY) state = TunerState.PianoState.IDLE
         schedule()
         if (state == TunerState.PianoState.RENDERING) host.postStatus("正在离线渲染钢琴轨…")
     }
