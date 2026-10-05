@@ -106,6 +106,10 @@
     rhyme 分行全靠**歌词原文**（`lyricsText` 存在 tuner 槽位里）逐行 parseLyrics 分组；
     有"逐行槽数之和 == 字帧槽总数"的分组自检（不一致就改按时间间隙分行，防丢音 —— 实测踩过：
     行内游标没推进导致 379 个音写出 377 个）；
+  · ★ **撤回/重做 = 快照栈**（`app/EditHistory.kt`，⌘Z / ⇧⌘Z）：每个编辑操作**在改动之前**调
+    `pushUndo("干了什么")`；**快照必须深拷贝** —— `CharFrame`/`PitchKeyframe` 的字段是
+    `var … by mutableStateOf`（可变）且不是 data class，浅拷贝会让历史跟着工程一起变（实测踩过）。
+    新增编辑操作时别忘了补 `pushUndo`，并在 `UndoRedoTest` 里加一条"这类编辑能撤回"。
   · ★ **关软件前必须有保存提示**（用户："最重要的应该是关闭软件要有保存提示"）：
     框架的关闭只有一条路（标题栏关闭按钮 → onExit），在 `TopBar` 覆写里把 onExit 包一层
     `ui/CloseGuard.kt`（样式仍用框架默认栏 DefaultTopBar，一个像素没改）；
@@ -283,7 +287,7 @@ src/desktopMain/kotlin/tuner/
 2. **加测试**：对应测试文件（见 README 目录结构），复用 `TestAudio`（全曲只解码一次）；
    UI 验收用 `ImageComposeScene` 离屏渲染（UiRenderTest 模式），别用截屏工具。
 3. **冒烟清单 +1 行**（2.5 铁律），改动记录表 +1 行（日期/轮次/改了什么/新增冒烟项）。
-4. **跑全量**：`./run.sh desktopTest`（约 26 秒~2 分钟，238 用例）。全绿才算完。
+4. **跑全量**：`./run.sh desktopTest`（约 26 秒~2 分钟，248 用例）。全绿才算完。
    ⚠️ **测试素材不在仓库里**：`四万秋中古汉语-f.flac` 是大文件，已从 git 索引移除。
    新机器上先把它放到工程目录 / 上一级目录 / `~/音乐`（查找逻辑见 `Constants.DEFAULT_AUDIO`），
    否则需要音频的那批用例会**齐刷刷**报 `找不到测试素材：…`（`TestAudio` 的"早失败"，不是代码坏了）。
@@ -371,4 +375,4 @@ src/desktopMain/kotlin/tuner/
 - **TunerState 是外观**：1159 行 → 1000 出头，钢琴轨状态机已拆 `PianoBaker`（内部协作者，
   `host` 引用 + internal 小接口）。对外 API（`state.pianoState` 等）是稳定转发，测试零改动。
 - **UI 只读不写**：状态全在 state；UI 文件之间不共享数据。加新轨道 = 新 @Composable 文件 + 在 TunerScreen 加 weight。
-- **测试是资产**：238 用例覆盖每条用户规则；改行为先看有没有测试钉着，改了行为必须改对应测试。
+- **测试是资产**：248 用例覆盖每条用户规则；改行为先看有没有测试钉着，改了行为必须改对应测试。

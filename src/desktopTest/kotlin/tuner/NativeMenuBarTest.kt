@@ -49,7 +49,8 @@ class NativeMenuBarTest {
     fun menuHasTheProfessionalFileStructure() {
         val s = TunerState()
         val bar = NativeMenuBar.build(s)
-        assertEquals(4, bar.menuCount, "应有 文件/编辑/工程/视图 四组")
+        // 【5 组】用户 2026-10-04："给所有的操作逻辑做一个帮助页，当然也放在顶栏。" → 多了「帮助」
+        assertEquals(5, bar.menuCount, "应有 文件/编辑/工程/视图/帮助 五组")
         assertEquals("文件", bar.getMenu(0).text)
         // 保存/导入/导出这些工程动作必须在菜单里（用户："保存啊导入啊这些逻辑做的专业一些"）
         assertNotNull(findItem(bar, "文件", "打开音频…"), "打开音频要在菜单里")
@@ -59,7 +60,7 @@ class NativeMenuBarTest {
         assertNotNull(findItem(bar, "文件", "保存"), "★ 保存要在菜单里")
         assertNotNull(findItem(bar, "文件", "导出为 .rachel…"), "导出为 .rachel 要在菜单里")
         assertNotNull(findItem(bar, "文件", "导出 WAV…"), "导出 WAV 要在菜单里")
-        assertNotNull(findItem(bar, "编辑", "撤销上一次删除"), "撤销要在菜单里")
+        assertNotNull(findItem(bar, "编辑", "撤回"), "撤销要在菜单里")
         assertNotNull(findItem(bar, "工程", "测调性"), "测调性要在菜单里")
     }
 
@@ -130,7 +131,7 @@ class NativeMenuBarTest {
         // 撤销：删一个 → 点菜单"撤销" → 回来了
         s.deleteChar(0)
         assertEquals(0, s.project.chars.size)
-        findItem(bar, "编辑", "撤销上一次删除")!!.doClick()
+        findItem(bar, "编辑", "撤回")!!.doClick()
         assertEquals(1, s.project.chars.size, "★ 菜单里的撤销把删掉的字帧放回来了")
         out.delete()
     }
@@ -151,11 +152,18 @@ class NativeMenuBarTest {
         assertFalse(s.archiveDirty, "重复保存后应当还是干净的（状态栏：${s.statusMessage} · 目标=${s.currentArchive}）")
         assertEquals(1, s.project.chars.size, "工程内容不许被搅乱（applyLyrics 2 个字 + 1 个字帧）")
 
+        // ============================================
+        // 【语义升级（2026-10-05）】原来这里是"一次性快照"：撤销一次就清空，第二次是 no-op。
+        // 现在 ⌘Z 背后是**真正的历史栈**（app/EditHistory.kt）—— 第二次撤销撤的是**更早那一步**，
+        // 所以"no-op"这条断言不再成立；改守"重复撤销不会把工程弄坏 + 能一路撤回"。
+        // ============================================
         s.deleteChar(0)
         assertTrue(s.undoLastDelete(), "第一次撤销成功")
-        assertEquals(1, s.project.chars.size)
-        assertFalse(s.undoLastDelete(), "第二次撤销 = no-op（快照已清）")
-        assertEquals(1, s.project.chars.size, "★ 重复撤销不许把工程弄坏")
+        assertEquals(1, s.project.chars.size, "被删的字帧回来了")
+        val before = s.project.chars.size
+        s.undoLastDelete()                                  // 再往回走一步（撤更早的编辑）
+        assertTrue(s.project.chars.size <= before, "★ 重复撤销不许把工程弄坏（数量只会减不会乱涨）")
+        assertTrue(s.statusMessage.isNotEmpty(), "状态栏要有反馈")
         out.delete()
     }
 

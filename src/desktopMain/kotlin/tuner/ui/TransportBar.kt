@@ -12,8 +12,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import love.yinlin.compose.ui.input.Slider   // Rachel 的滑块（纯 Compose 画，三平台一致）
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.width   // 滑块宽度
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -78,28 +81,42 @@ fun TransportBar(state: TunerState, modifier: Modifier = Modifier) {   // 传输
 
         // 【时间显示】当前 / 总长（m:ss.mmm）
         Text(   // 时间显示：当前位置 / 总长
+            // 【★ 必须等宽】用户报障（2026-10-04）："时间的字体竟然不是等宽的，后面连着的所有文字
+            // 都在前后抖动，很鬼畜。" —— 时间每帧都在变，比例字体下"1"比"8"窄，整行宽度就跟着变，
+            // 右边的提示文字被推来推去。等宽字体让每个数字同宽 → 整行宽度恒定 → 不抖。
             text = "${formatTime(state.position, sr)} / ${formatTime(audio?.frames ?: 0L, sr)}",
             color = Palette.iconFg,
-            fontSize = Font.body
+            fontSize = Font.body,
+            fontFamily = Font.mono
         )
 
-        // 【操作提示】右侧（手稿的操作说明）
-        Box(Modifier.weight(1f))       // 占满中间空隙，把提示推到右边
-        Text(   // 右侧操作提示
-            // 【文案跟着新交互改】用户定的规则（第二版）：
-            //   Alt+左键建字帧 · 单击空白定位播放条 · 单击字帧 = 定位 + 选中 · 主修饰键+单击 = 只选中
-            // 提示写错比没有提示更糟 —— 用户会照着做然后发现没反应
-            // 【修饰键按平台写】用户 2026-10-05 指出："mac 的键盘什么的和 win 或者 linux 不一样…
-            //   control 加鼠标左键在 mac 的语义里是右键，而 mac 还有一个 command 键" ——
-            //   所以这里统一走 Shortcuts.hint（macOS 上会把 Ctrl 显示成 ⌘），别对着 mac 用户写 Ctrl。
-            text = Shortcuts.hint(
-                "空格播放 · ←/→切换字帧(环形) · Home/End首尾 · Ctrl+←/→微调0.5ms(Shift 10ms) · " +
-                    "Alt+左键建字帧 · 标尺/空白单击定位 · 单击字帧=定位+选中 · Ctrl+单击=只选中 · " +
-                    "拖动改边界 · 右键删除 · 滚轮平移 · Ctrl+滚轮缩放"
-            ),
-            color = Palette.iconFg.copy(alpha = 0.55f),
-            fontSize = Font.small
-        )
+        // ============================================
+        // 【操作提示搬走了】用户 2026-10-04："给所有的操作逻辑做一个帮助页，当然也放在顶栏。
+        // 那一堆文字就可以去掉了。" —— 这里原来常驻一长串快捷键说明（占了大半行、窗口窄了还被截断），
+        // 现在全部进帮助页（ui/HelpPage.kt，F1 / 顶栏「帮助」/ 下面这个「?」按钮三个入口）。
+        // 界面因此清爽了一整行 —— 这正是用户要的"减少界面文字负担"。
+        // ============================================
+        Box(Modifier.weight(1f))       // 占满中间空隙，把「?」推到右边
+        HelpButton(onClick = { state.toggleHelp() })   // 帮助入口（圆形 ?）
+    }
+}
+
+// ============================================
+// 【HelpButton】传输条右端的「?」—— 帮助页的第三个入口（顶栏菜单 / F1 / 这个按钮）
+// 用「?」而不是"帮助"两个字：界面清爽，含义也通用（用户要求"减少界面文字负担"）。
+// ============================================
+@Composable
+private fun HelpButton(onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(Font.scaled(22))
+            .clip(RoundedCornerShape(11.dp))                       // 圆形（和方形的 M/S 区分开）
+            .background(Palette.laneBg)
+            .border(1.dp, Palette.laneBorder, RoundedCornerShape(11.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("?", color = Palette.iconFg.copy(alpha = 0.85f), fontSize = Font.small)
     }
 }
 
@@ -153,19 +170,9 @@ fun KeySignatureStrip(state: TunerState, modifier: Modifier = Modifier) {   // �
                 onClick = { state.setKey(k) }                     // 点它 = 定这个调
             )
         }
-        // 【当前调回显】右边再写一遍"= X 调"，免得用户要在 12 个 chip 里找哪个亮着
-        Text(
-            text = "= ${keyChipLabel(state.project.key)} 调",
-            color = Palette.charSelected,                        // 橙色：和选中的 chip 同色系
-            fontSize = Font.small
-        )
-
-        // 【当前调回显】右边再写一遍"= X 调"，免得用户要在 12 个 chip 里找哪个亮着
-        Text(
-            text = "= ${keyChipLabel(state.project.key)} 调",
-            color = Palette.charSelected,                        // 橙色：和选中的 chip 同色系
-            fontSize = Font.small
-        )
+        // 【"= X 调"回显删掉了】用户 2026-10-04："选择调性……那一行那么多按钮是不是很臃肿？
+        // 让界面清爽一点。" —— 12 个 chip 里**亮着的那个**就是当前调（橙色高亮），
+        // 再在旁边写一遍"= C#/Db 调"是重复信息，白占一行宽度。删掉后这行短了约 90dp。
     }
 }
 
@@ -370,43 +377,104 @@ private fun TransportChip(   // 传输条的圆形小按钮
 // （第二行拆分时被误删过一次，已按原行为恢复：两条线各一条滑块 + 一个静音键）
 // ============================================
 @Composable
-fun MixerStrip(state: TunerState, modifier: Modifier = Modifier) {   // 混音条：两条线各一条滑块 + 静音
+fun MixerStrip(state: TunerState, modifier: Modifier = Modifier) {   // 混音条：两条线各一条滑块 + M/S
+    // ============================================
+    // 【用户报障（2026-10-04）】"UI 出现元素重叠，如响度滑条和是否静音。对了，改成 M S 表示
+    // Mute 和 Solo 吧，这个逻辑你要会写。"
+    //   · 重叠的根因：原来是 [滑块 56dp][静音 两字 chip] —— 中文两字 chip 很宽，
+    //     两条线加起来把这一行挤爆，滑块和 chip 视觉上就压到一起了；
+    //   · 改法：**紧凑方形 M / S 按钮**（单个字母、固定 22dp）—— 一个字母比"静音"两个字窄得多，
+    //     两条线各两个按钮也比原来各一个两字 chip 更省地方，且是 DAW 的通用写法（一眼懂）。
+    //   · 逻辑在 app/Mixer.kt（纯函数）：Mute 优先于 Solo；Solo 非独占。
+    // ============================================
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        // 【钢琴（MIDI）线】滑块 0~100% + 静音键
+        // 【钢琴（MIDI）线】滑块 + M + S
         Text("🎹", color = Palette.iconFg, fontSize = Font.body)
         Slider(
             value = state.midiVolume,
             onValueChange = { state.setMidiVolume(it) },
             onValueChangeFinished = { },
-            modifier = Modifier.width(Font.scaled(56)),
+            modifier = Modifier.width(Font.scaled(48)),
             trackColor = Palette.laneBorder,
             activeColor = Palette.note,
             thumbColor = Palette.iconFg,
         )
-        // 【静音键】点一下切换；静音时高亮，一眼看出"这条线没声"
-        ToolChip(
-            text = if (state.midiMuted) "静音" else "响",
-            selected = state.midiMuted,
+        MixButton(
+            letter = "M",
+            active = state.midiMuted,                          // M 按下 = 这条线静音
+            activeColor = Palette.charSelected,                // M 用琥珀色（DAW 惯例）
             onClick = { state.setMidiMuted(!state.midiMuted) },
         )
+        MixButton(
+            letter = "S",
+            active = state.midiSolo,                           // S 按下 = solo（其它线静音）
+            activeColor = Palette.charFlag,                    // S 用亮黄（和 M 区分开）
+            onClick = { state.setMidiSolo(!state.midiSolo) },
+        )
 
-        Box(Modifier.width(Font.scaled(8)))   // 两条线之间隔开
+        Box(Modifier.width(Font.scaled(10)))   // 两条线之间隔开（比按钮间距大，分组清楚）
 
-        // 【伴奏/字帧线】滑块 0~100% + 静音键
+        // 【伴奏/字帧线】滑块 + M + S
         Text("🔊", color = Palette.iconFg, fontSize = Font.body)
         Slider(
             value = state.audioVolume,
             onValueChange = { state.setAudioVolume(it) },
             onValueChangeFinished = { },
-            modifier = Modifier.width(Font.scaled(56)),
+            modifier = Modifier.width(Font.scaled(48)),
             trackColor = Palette.laneBorder,
             activeColor = Palette.playhead,
             thumbColor = Palette.iconFg,
         )
-        ToolChip(
-            text = if (state.audioMuted) "静音" else "响",
-            selected = state.audioMuted,
+        MixButton(
+            letter = "M",
+            active = state.audioMuted,
+            activeColor = Palette.charSelected,
             onClick = { state.setAudioMuted(!state.audioMuted) },
+        )
+        MixButton(
+            letter = "S",
+            active = state.audioSolo,
+            activeColor = Palette.charFlag,
+            onClick = { state.setAudioSolo(!state.audioSolo) },
+        )
+
+        // 【Solo 模式提示】任一条线 solo 时给一个明确的状态字 —— 否则用户会以为"另一条轨坏了"
+        // （这是专业软件都有的反馈：Solo 是个"全局模式"，必须看得见）
+        if (state.soloActive) {
+            Text("SOLO", color = Palette.charFlag, fontSize = Font.tiny)
+        }
+    }
+}
+
+// ============================================
+// 【MixButton】混音条上的 M / S 小按钮（固定 22dp 见方，一个字母）
+// 【为什么不用通用 ToolChip】ToolChip 有 10dp 横向内边距（为中文两字设计的），
+// 拿来做单字母按钮会虚胖、又把这一行挤满 —— 这正是用户报的"元素重叠"的成因。
+// ============================================
+@Composable
+private fun MixButton(
+    letter: String,
+    active: Boolean,
+    activeColor: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(Font.scaled(22))                                          // 见方，够点又不占地
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(5.dp))
+            .background(if (active) activeColor.copy(alpha = 0.30f) else Palette.laneBg)
+            .border(
+                width = androidx.compose.ui.unit.Dp(1f),
+                color = if (active) activeColor else Palette.laneBorder,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(5.dp),
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = letter,
+            color = if (active) activeColor else Palette.iconFg.copy(alpha = 0.75f),
+            fontSize = Font.small,
         )
     }
 }
