@@ -533,7 +533,7 @@ class UiRenderTest {
         // 【2026-10-05 改口径】输入框改自绘、**颜色按平台分**（mac 深色底 0xFF1F232B /
         // Win-Linux 浅色底）—— 量**输入框底色**的连续行数 = 歌词框高度：
         // 底色像素 = "深色底(31,35,43)±5 或 浅色(>200)"，两种平台的底都认（测试在哪个平台就量哪个）。
-        val panelW = tuner.ui.Font.scaled(280).value.toInt()          // 左栏像素宽（密度 1 时 dp = px）
+        val panelW = tuner.ui.Font.scaled(264).value.toInt()          // 左栏像素宽（密度 1 时 dp = px；264 = 紧凑后的面板宽）
         var run = 0
         var best = 0
         for (y in 60 until img.height - 60) {
@@ -642,15 +642,17 @@ class UiRenderTest {
             TunerScreen(state = state)
         }
         val img = renderFrame(scene)
-        // 主按钮底色（从渲染结果采样：RGB 36,113,163）。左栏 x<300、三个工程按钮在 y≈750..870
+        // 主按钮底色（从渲染结果采样：RGB 36,113,163）。
+        // 【2026-10-05 紧凑化后】图标按钮与主按钮并排一行（在输入框下面），文案缩短为「导出…」/「保存 ●」
+        // —— 按钮变窄、位置随内容上移：扫描整个左栏（y 从 200 到状态栏），阈值按新按钮尺寸放宽
         val buttonBlue = Color(0xFF2471A3)
-        val n = colorCount(img, 0, 300, 750, 870, listOf(buttonBlue))
-        println("[左栏] 工程文件按钮的底色像素 = $n")
+        val n = colorCount(img, 0, 340, 200, 1000, listOf(buttonBlue))
+        println("[左栏] 工程文件主按钮的底色像素 = $n")
         // 先把渲染结果落盘（失败时才有东西可看），再断言
         val out = File("build/ui-project-buttons.png")
         out.parentFile?.mkdirs()
         out.writeBytes(assertNotNull(scene.render().encodeToData()).bytes)
-        assertTrue(n > 8_000, "左栏的工程文件按钮（打开 .rachel / 导出为 / 保存）应当可见（底色像素 $n）")
+        assertTrue(n > 1_200, "左栏的工程文件主按钮（导出…/保存 ●）应当可见（底色像素 $n）")
         scene.close()
     }
 
@@ -674,13 +676,15 @@ class UiRenderTest {
         //   离屏渲染叠在透明画布上合成色不再是精确 laneBg —— 数出 0 行（2026-10-05 实测）。
         //   布局常量与 TunerScreen 用同一张 Font.scaled 表，版式改了这里跟着走。
         // ============================================
-        val toolY0 = tuner.ui.Font.scaled(44 + 40).value.toInt() + 2
-        val toolY1 = tuner.ui.Font.scaled(44 + 40 + 40).value.toInt() - 2
-        // 内容 = 亮像素（文字/选中的芯片/滑块）：玻璃底与发丝线（半透明白压深底 ≈ 40）都低于 60 亮度
+        // 【紧凑后的一行高】传输 40 + 混音 38；工具行是 FlowRow（高度随内容，1~2 行 chip）
+        val toolY0 = tuner.ui.Font.scaled(40 + 38).value.toInt() + 2
+        val toolY1 = tuner.ui.Font.scaled(40 + 38 + 40).value.toInt() - 2
+        // 内容 = 亮像素（文字/选中的芯片/滑块）：阈值 100 —— 芯片文字(≈214)/选中橙(≈176)在之上，
+        // 发丝线（半透明白压深底 ≈ 51~65，实测 y=124 那条横线刚过 60）与玻璃底都在之下
         fun isContent(x: Int, y: Int): Boolean {
             val p = img.getRGB(x, y)
             val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
-            return (r * 299 + g * 587 + b * 114) / 1000 > 60
+            return (r * 299 + g * 587 + b * 114) / 1000 > 100
         }
         var rightmost = -1
         for (x in W - 1 downTo 0) {

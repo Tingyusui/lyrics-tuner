@@ -102,10 +102,11 @@ fun handleKeyEvent(state: TunerState, lyricsFocused: Boolean, event: KeyEvent): 
     }
     if (key == Key.F1) { state.toggleHelp(); return true }
     if (state.showHelp && key == Key.Escape) { state.toggleHelp(); return true }
-    // 【谱面检查浮层】Esc 关闭（和帮助页同一个口）；K 键 = 菜单「工程 → 谱面检查」的快捷键
+    // 【谱面检查浮层】Esc 关闭（和帮助页同一个口）；⌘/Ctrl+K = 打开（幂等：菜单加速键
+    //   与键盘两路可能同时到，open 不会像 toggle 那样"开了又关"）
     if (state.showChartCheck && key == Key.Escape) { state.toggleChartCheck(); return true }
     if (key == Key.K && Shortcuts.isPrimaryKeyEvent(event.isMetaPressed, event.isCtrlPressed)) {
-        state.toggleChartCheck()
+        state.openChartCheck()
         return true
     }
 

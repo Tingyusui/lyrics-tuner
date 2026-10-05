@@ -76,7 +76,8 @@ object NativeMenuBar {
 
         // ── 工程 ──
         val project = JMenu("工程")
-        item(project, "谱面检查（可玩性）", KeyEvent.VK_K) { state.checkChart() }
+        // 【谱面检查 → 打开浮层】结果在界面里可滚动看（不只状态栏一句话）；幂等 open（⌘K 与键盘两路同触发也不闪）
+        item(project, "谱面检查（可玩性）", KeyEvent.VK_K) { state.openChartCheck() }
         separator(project)
         item(project, "播放 / 暂停（空格）") { state.playPause() }
         item(project, "钢琴窗八度 +1（PageUp）") { state.setOctave(1) }

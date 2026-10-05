@@ -1998,7 +1998,17 @@ class TunerState {
 
     fun toggleChartCheck() {
         showChartCheck = !showChartCheck
-        if (showChartCheck && chartIssues.isEmpty()) checkChart()   // 面板打开时还没查过 → 现查一遍
+        if (showChartCheck) checkChart()   // 每次打开都现查一遍（编辑后结果必须新鲜）
+    }
+
+    /**
+     * 【打开检查浮层（幂等）】菜单（⌘K 加速键）与键盘（⌘K）两条路**可能同时触发**
+     * （菜单加速键在部分平台会拦键、部分平台两个都到）—— toggle 会变成"开了又关"，
+     * 所以入口用幂等的 open：两次触发 = 还是开着。Esc / 关闭按钮才关。
+     */
+    fun openChartCheck() {
+        checkChart()               // 现查一遍（结果永远新鲜）
+        showChartCheck = true
     }
 
     fun checkChart(): List<ChartIssue> {

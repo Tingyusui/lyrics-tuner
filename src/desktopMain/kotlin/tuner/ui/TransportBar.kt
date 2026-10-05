@@ -42,7 +42,7 @@ fun TransportBar(state: TunerState, modifier: Modifier = Modifier) {   // 传输
     Row(   // 一行横排
         modifier = modifier
             .fillMaxWidth()
-            .height(Font.scaled(44))           // 传输条固定高（44dp × 缩放系数）
+            .height(Font.scaled(40))           // 传输条固定高（40dp × 缩放系数；原 44 → 紧凑）
             // 【红框 = 玻璃板】用户 2026-10-05："红框部分应该加强液态玻璃设计"。
             // ★ 这里曾经直接画 Palette.laneBg —— 轨道区改成"不透明"之后，这条传输条
             //   也就跟着变不透明了（实测：玻璃审计里"红框·顶栏/传输条"是 **0%**，被抓出来）。
@@ -186,10 +186,15 @@ fun KeySignatureStrip(state: TunerState, modifier: Modifier = Modifier) {   // �
 // ============================================
 @Composable
 fun ToolStrip(state: TunerState, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    // ============================================
+    // 【FlowRow 自动换行（用户："界面布局要紧凑，不是全屏的界面不拥挤"）】
+    // 单行 Row 装不下时【悄悄裁掉】右边的按钮（功能"消失"）；FlowRow 装不下时
+    // 自动换到下一行 —— 窗口宽就一行、窄就两行，按钮永远全看得见。
+    // ============================================
+    androidx.compose.foundation.layout.FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         // ============================================
         // 【整体八度偏移】用户需求（2026-09-25）："加个整体八度偏移"

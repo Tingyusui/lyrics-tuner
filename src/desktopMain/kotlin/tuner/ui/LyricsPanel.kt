@@ -110,7 +110,7 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
     // ============================================
     GlassSurface(
         modifier = modifier
-            .width(Font.scaled(280))            // 固定宽 280dp（原 260：字体放大后要宽一点才装得下同行的字）
+            .width(Font.scaled(264))            // 固定宽 264dp（原 280 → 紧凑：给右边轨道区让出空间）
             .fillMaxHeight(),                   // 高度占满
         elevation = Elevations.panel,
         docked = true,          // ★ 停靠面板：直角、不投影（圆角是浮层的语言 —— 见 GlassSurface.docked 的说明）
@@ -118,8 +118,8 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
     Column(   // 竖排
         modifier = Modifier
             .fillMaxWidth()
-            .padding(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)   // 子元素间距
+            .padding(6.dp),                                // 紧凑：6dp（原 8）
+        verticalArrangement = Arrangement.spacedBy(6.dp)   // 子元素间距（原 8 → 紧凑）
     ) {
         // 【标题】
         Text("歌词", color = Palette.iconFg, fontSize = Font.title)   // 栏目标题
@@ -230,14 +230,12 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
         // ============================================
         // 【工具栏：图标按钮】用户 2026-10-04 报障："歌词框下面的一堆按钮是不是整体看起来很臃肿？
         // ……让界面清爽一点，做到顶部菜单后这些都要简化。可以做一些简易图标按钮来代替这些。"
-        //   · 原来 7 个通栏大按钮（重新解析/打开音频/导入歌词·谱面/加载 MOD/打开工程/导出/保存）
-        //     在左栏里堆了 6 行，把歌词框挤掉一半高度，视觉上就是"一堵按钮墙"；
-        //   · 现在：**4 个图标按钮一行**（带悬停标签，鼠标移上去才显示文字）+ **1 个主按钮**
-        //     （未导出时是「导出为 .rachel…」= 第一次必须做的事；导出过就是「保存」+ 脏标记）；
-        //   · "重新解析歌词"去掉了：文本框每敲一个字就已经实时解析（applyLyrics 在 LaunchedEffect 里），
-        //     那个按钮只是保险，功能已由实时解析覆盖（顶栏菜单里也还能触发导入）。
-        //   · 全部动作在顶栏菜单里都有（文件 → 打开音频/导入歌词/加载 MOD/打开工程/保存/导出），
-        //     按钮只是"高频入口"，所以可以瘦身。
+        // ============================================
+        // 【★ 再紧凑一档（2026-10-05："那些臃肿的地方，界面按钮多做优化，布局要紧凑"）】
+        //   · 图标按钮与主按钮**并排一行**（原来上下两行 → 现在一行）：主按钮文案缩短
+        //     （「导出…」/「保存 ●」—— 完整说法在悬停标签与菜单里），一行省约 40dp 高度；
+        //   · 栏目间距 8 → 6、栏内边距 8 → 6 —— 整栏更紧凑，歌词框吃到更多高度。
+        //   · "重新解析歌词"已删（实时解析覆盖，见下面历史注释）；全部动作在顶栏菜单里都有。
         // ============================================
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -248,16 +246,16 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
             IconActionButton(Icons.QueueMusic, "导入歌词 / 谱面（QRC·LRC·谱面）", onImportLyrics)
             IconActionButton(Icons.LibraryMusic, "加载 MOD（文件夹，只读来源）", onOpenMod)
             IconActionButton(Icons.Album, "打开 .rachel 工程（继续之前的工作）", onOpenRachel)
+            androidx.compose.foundation.layout.Box(Modifier.weight(1f))   // 弹性空隙：主按钮靠右
+            // 【主按钮】第一次必须「导出…」（MOD 是只读来源，不导出就没有可写的地方）；
+            // 导出过之后它变成「保存」，带 ● 表示有未保存改动 —— 一个按钮说清"现在该干什么"。
+            // （文案短一截：完整动作名在悬停标签/顶栏菜单里，按钮只占一行里的窄位）
+            PrimaryButton(
+                text = if (state.currentArchive == null) "导出…"
+                else "保存" + if (state.archiveDirty) " ●" else "",
+                onClick = if (state.currentArchive == null) onExportRachel else onSaveRachel,
+            )
         }
-
-        // 【主按钮】第一次必须「导出为 .rachel…」（MOD 是只读来源，不导出就没有可写的地方）；
-        // 导出过之后它变成「保存」，带 ● 表示有未保存改动 —— 一个按钮说清"现在该干什么"。
-        PrimaryButton(
-            text = if (state.currentArchive == null) "导出为 .rachel…"
-            else "保存" + if (state.archiveDirty) " ●" else "",
-            modifier = Modifier.fillMaxWidth(),
-            onClick = if (state.currentArchive == null) onExportRachel else onSaveRachel,
-        )
 
         // 【自动保存】默认关（用户 2026-10-05："可以设计，但是默认关闭"）：
         // 开了之后"最后一次编辑 2 秒没再动"就自动 ⌘S；没导出过时仍然靠关闭提示兜底

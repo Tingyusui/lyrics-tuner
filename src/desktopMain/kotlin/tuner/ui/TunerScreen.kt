@@ -301,12 +301,12 @@ fun TunerScreen(state: TunerState = remember { TunerState() }) {   // 主界面�
 
             // 【为什么要单独一行】以前混音条挤在传输条那一行里，Row 会把超出的子元素【悄悄裁掉】——
             // 混音条整个看不见（测试用像素计数抓到的）。给它自己一行就再也不会被裁。
-            // 【高度也跟着字体放大】用 Font.scaled(40)：字大了，装字的行也得长高，否则字被裁掉
+            // 【高度也跟着字体放大】用 Font.scaled(38)：紧凑（用户"界面布局要紧凑"）但不裁字
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(Font.scaled(40))            // 固定一行高（随字号一起缩放）
-                    .padding(horizontal = 10.dp),        // ★ 不再各自画底（见上面"红框唯一的一层底"）
+                    .height(Font.scaled(38))            // 固定一行高（随字号一起缩放；原 40 → 紧凑）
+                    .padding(horizontal = 8.dp),         // 紧凑：左右各 8dp（原 10）
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically   // 两组件都垂直居中
             ) {
                 MixerStrip(state)                       // 左：两条线各自的音量/静音
@@ -320,12 +320,18 @@ fun TunerScreen(state: TunerState = remember { TunerState() }) {   // 主界面�
             // 钢琴轨/导出/人声/谱图/阈值/自动功能以前全挤在调性那一行里，Row 会把
             // 超出的子元素【悄悄裁掉】（用户看不到按钮 = 功能"消失"）。给它们自己一行 +
             // 窗口加大到 1920×1080，两步一起解决。行里也有「八度 ±1」（整体八度偏移）。
-            Row(
+            // ============================================
+            // 【★ FlowRow 自动换行（用户："界面布局要紧凑，不是全屏的界面不拥挤"）】
+            // 单行 Row 装不下时是【悄悄裁掉】（按钮消失 = 功能消失）；FlowRow 装不下时
+            // **自动换到下一行** —— 窗口宽就一行（紧凑），窗口窄就两行（还是全看得见），
+            // 任何窗口尺寸下按钮都不裁、功能不消失。高度交给内容（换行时自己长高）。
+            // ============================================
+            androidx.compose.foundation.layout.FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(Font.scaled(40))            // 与调性行同高（随字号缩放）
-                    .padding(horizontal = 10.dp),        // ★ 同样不再各自画底
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    .padding(horizontal = 8.dp, vertical = 2.dp),   // 紧凑：左右 8dp（原 10）
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
             ) {
                 ToolStrip(state)                        // 钢琴轨/导出/人声/谱图/阈值/自动功能/八度±1
             }
@@ -418,9 +424,9 @@ private fun StatusBar(state: TunerState) {   // 状态栏：状态消息 + 设�
     Row(   // 一行横排
         modifier = Modifier
             .fillMaxWidth()
-            .height(Font.scaled(24))           // 状态栏固定高（24dp × 缩放系数）
+            .height(Font.scaled(22))           // 状态栏固定高（22dp；原 24 → 紧凑）
             .background(MacMaterials.chrome(Palette.laneBg))   // 状态栏：玻璃板浓度（mac 上透出背板）
-            .padding(horizontal = 10.dp),      // 左右各留 10dp
+            .padding(horizontal = 8.dp),      // 左右各 8dp（原 10 → 紧凑）
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically   // 内容垂直居中
     ) {
         // 【状态消息】载入结果/错误/操作反馈

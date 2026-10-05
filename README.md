@@ -8,10 +8,10 @@
 ```bash
 cd lyrics-tuner
 ./run.sh              # 启动窗口程序（默认自动载入四万秋中古汉语-f.flac）
-./run.sh desktopTest  # 只跑测试，不开窗口（295 个用例，含 82 条冒烟清单）./run.sh clean        # 清理构建产物
-./run.sh desktopTest  # 只跑测试，不开窗口（295 个用例，含 82 条冒烟清单）
+./run.sh desktopTest  # 只跑测试，不开窗口（301 个用例，含 82 条冒烟清单）./run.sh clean        # 清理构建产物
+./run.sh desktopTest  # 只跑测试，不开窗口（301 个用例，含 82 条冒烟清单）
 ./run.sh clean        # 清理构建产物```
-./run.sh desktopTest  # 只跑测试，不开窗口（295 个用例，含 82 条冒烟清单）
+./run.sh desktopTest  # 只跑测试，不开窗口（301 个用例，含 82 条冒烟清单）
 ./run.sh clean        # 清理构建产物
 ```
 
@@ -1177,10 +1177,10 @@ src/desktopMain/composeResources/drawable/
 
 AGENT.md                      开发工作指南（铁律/文件地图/SOP/坑速查 —— 给接手的 AI 或新成员）
 
-src/desktopTest/kotlin/tuner/          （共 295 个用例，= 各文件 @Test 之和）├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
-src/desktopTest/kotlin/tuner/          （共 295 个用例，= 各文件 @Test 之和）
+src/desktopTest/kotlin/tuner/          （共 301 个用例，= 各文件 @Test 之和）├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
+src/desktopTest/kotlin/tuner/          （共 301 个用例，= 各文件 @Test 之和）
 ├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）├── AudioIntegrationTest.kt     4 个音频链路用例（合成音频解码 / 播放时钟 / 合成器可用）
-src/desktopTest/kotlin/tuner/          （共 295 个用例，= 各文件 @Test 之和）
+src/desktopTest/kotlin/tuner/          （共 301 个用例，= 各文件 @Test 之和）
 ├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
 ├── AudioIntegrationTest.kt     4 个音频链路用例（合成音频解码 / 播放时钟 / 合成器可用）
 ├── AudioWriteContinuityTest.kt 3 个播放写入用例（内容连续 / 跳转 / 字节级一致）
@@ -1204,12 +1204,14 @@ src/desktopTest/kotlin/tuner/          （共 295 个用例，= 各文件 @Test 
 ├── MacVibrancyTest.kt        4 个液态玻璃用例（材质枚举对齐苹果文档 / scrim 平台口径 / 底色半透明 / 无窗口安静失败）
 ├── NativeMenuBarTest.kt        6 个顶部菜单栏用例（结构 / 加速键平台口径 / 动作触发 / 真状态保存与撤销 / 重复触发无害）
 ├── ShortcutsTest.kt            8 个"修饰键平台口径"用例（mac ⌘ / Win-Linux Ctrl：纯逻辑两平台 + 手势级点击语义）
+├── CompactLayoutTest.kt        3 个紧凑布局守卫（三档窗口尺寸 1920/1440/1200：右缘不裁切 / 骨架 ≤200 / 最小窗口两八度）
+├── ChartCheckPanelTest.kt      3 个检查浮层用例（幂等开 / 渲染差异 / Esc 关闭）
 ├── TestModifiers.kt            测试侧造"主修饰键"事件的帮手（按真实平台造，不许硬编 isCtrlPressed）└── TestMods.kt                MOD 工作目录的相对查找（帮助类，没有 @Test；写死路径会让整组测试静默跳过）
 ```
 
 ## 测试
 
-`295 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
+`301 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
 
 ✅ **测试不依赖任何真实素材（2026-10-05 起）**。全套测试用【临时生成的合成音频】
 （`TestAudio.syntheticWav`：180 秒谐波+扫频正弦，进程内只生成一次），任何一台机器 clone 下来

@@ -127,7 +127,9 @@ fun ToolChip(   // 通用小方块按钮（倍速 chip 等）
                 shape = RoundedCornerShape(6.dp)
             )
             .clickable(onClick = onClick)                                               // 可点
-            .padding(horizontal = 10.dp, vertical = 6.dp),                              // 内边距
+            // 【紧凑】8/4（原 10/6）：用户"界面按钮多做优化、布局紧凑" —— 芯片矮一截、窄一点，
+            // 一行能装下更多按钮；字(14sp)与边距加起来仍 ≥24px，够点。
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(   // 文字
