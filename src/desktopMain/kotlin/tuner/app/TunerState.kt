@@ -1932,6 +1932,53 @@ class TunerState {
     // ============================================
     // 【撤回 / 重做】返回 true = 真的撤了（界面/测试据此给反馈）
     // ============================================
+    // ============================================
+    // 【副歌复制（创新清单 1.2 的第一半）】用户痛点：副歌重复两三遍，每遍时间几乎一样，却只能重打一遍。
+    // 【用法】选中第一遍副歌的**第一个字帧** → 把播放条放到第二遍的起点 → ⇧⌘D。
+    // 【规则（好解释、也好测）】把"从选中字帧起、到播放条之前的**这一段已打轴字帧**"整体平移：
+    //   平移量 = 播放条位置 − 这一段的第一个字帧起点（也就是"第一个字对齐到播放条"）；
+    //   简谱与八度点照抄（副歌旋律一样）；原字帧一个都不动（这是复制，不是移动）。
+    //   整个过程记一步撤回（⌘Z 能一键撤销整段复制 —— 这正是撤回栈的价值）。
+    // 【为什么不做"自动找重复段"】自动检测要引入自相似 DSP，容易"帮你找错地方"；
+    //   而"我知道第二遍从哪儿开始"这件事是确定的、收益却最大。自动检测以后单独加。
+    // ============================================
+    fun copySegmentToPlayhead(): Boolean {
+        val sel = project.selectedChar
+        if (sel == null || sel !in project.chars.indices) {
+            statusMessage = "副歌复制：先选中**第一遍**副歌的第一个字帧（Tab 切换选中），再把播放条放到第二遍的起点"
+            return false
+        }
+        val target = position
+        // 从选中处往后，取"起点还在播放条之前"的那些字帧（= 第一遍这一段）
+        val end = project.chars.indices
+            .filter { it >= sel && project.chars[it].isPlaced && project.chars[it].startFrame < target }
+            .lastOrNull()
+        if (end == null) {
+            statusMessage = "副歌复制：播放条要放在这段的**后面**（现在没取到任何已打轴的字帧）"
+            return false
+        }
+        val plan = ChorusCopy.plan(project.chars, sel..end, target)
+        if (plan.count == 0) {
+            statusMessage = "副歌复制：这段里没有已打轴的字帧（未打轴的字帧没有时间可平移）"
+            return false
+        }
+        pushUndo("副歌复制 ${plan.count} 个字")
+        project.chars.addAll(plan.frames)
+        val sorted = project.chars.sortedBy { it.startFrame }
+        project.chars.clear(); project.chars.addAll(sorted)
+        refreshTransposes()
+        project.selectedChar = project.chars.indexOfFirst { it.startFrame >= target }
+        editRevision++
+        checkOrder("copySegmentToPlayhead")   // 收尾自查：不变式必须成立
+        statusMessage = buildString {
+            append("副歌复制：${plan.count} 个字已平移到播放条")
+            append("（偏移 ${(plan.offsetMs / 1000).let { "%.2f".format(it) }} 秒）")
+            if (plan.skippedUnplaced > 0) append("　跳过 ${plan.skippedUnplaced} 个未打轴的字")
+            append("　⌘Z 可撤销")
+        }
+        return true
+    }
+
     fun undo(): Boolean {
         if (!history.canUndo) {
             statusMessage = "没有可撤回的操作"

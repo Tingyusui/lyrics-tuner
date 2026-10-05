@@ -96,6 +96,10 @@ fun handleKeyEvent(state: TunerState, lyricsFocused: Boolean, event: KeyEvent): 
     if (key == Key.Y && Shortcuts.isPrimaryKeyEvent(event.isMetaPressed, event.isCtrlPressed) && !event.isShiftPressed) {
         return state.redo()   // Windows 习惯的 Ctrl+Y
     }
+    // 【副歌复制】⇧⌘D / ⇧Ctrl+D：把"选中处到播放条"这一段字帧平移到播放条（创新清单 1.2）
+    if (key == Key.D && event.isShiftPressed && Shortcuts.isPrimaryKeyEvent(event.isMetaPressed, event.isCtrlPressed)) {
+        return state.copySegmentToPlayhead()
+    }
     if (key == Key.F1) { state.toggleHelp(); return true }
     if (state.showHelp && key == Key.Escape) { state.toggleHelp(); return true }
 

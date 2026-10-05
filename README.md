@@ -8,10 +8,10 @@
 ```bash
 cd lyrics-tuner
 ./run.sh              # 启动窗口程序（默认自动载入四万秋中古汉语-f.flac）
-./run.sh desktopTest  # 只跑测试，不开窗口（269 个用例，含 76 条冒烟清单）./run.sh clean        # 清理构建产物
-./run.sh desktopTest  # 只跑测试，不开窗口（269 个用例，含 76 条冒烟清单）
+./run.sh desktopTest  # 只跑测试，不开窗口（276 个用例，含 77 条冒烟清单）./run.sh clean        # 清理构建产物
+./run.sh desktopTest  # 只跑测试，不开窗口（276 个用例，含 77 条冒烟清单）
 ./run.sh clean        # 清理构建产物```
-./run.sh desktopTest  # 只跑测试，不开窗口（269 个用例，含 76 条冒烟清单）
+./run.sh desktopTest  # 只跑测试，不开窗口（276 个用例，含 77 条冒烟清单）
 ./run.sh clean        # 清理构建产物
 ```
 
@@ -121,9 +121,9 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 [冒烟] ✔ S05 单击空白=定位，播放条与音频都到 800909 附近
 [冒烟] ✔ S06 手抖 1~4px 落点全部等于干净单击（481818 帧）
 ...
-[冒烟] ✔ 清单一致性：76 条冒烟项都能在测试源码里找到对应用例```
-[冒烟] ✔ 清单一致性：76 条冒烟项都能在测试源码里找到对应用例
-[冒烟] ✔ 清单一致性：76 条冒烟项都能在测试源码里找到对应用例
+[冒烟] ✔ 清单一致性：77 条冒烟项都能在测试源码里找到对应用例```
+[冒烟] ✔ 清单一致性：77 条冒烟项都能在测试源码里找到对应用例
+[冒烟] ✔ 清单一致性：77 条冒烟项都能在测试源码里找到对应用例
 ```
 > ⚠️ **改了鼠标交互后必须重启 app 再验**：Compose Hot Reload **不会**可靠替换
 > `pointerInput` 里正在跑的手势协程（它挂在 `Unit` key 上，热重载时协程不会重建），
@@ -304,22 +304,16 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 > ③ 光加子视图不够：图层树会是 `[0] AWTMetalLayer(画布) → [1] 背板`，**玻璃盖在界面上**。
 >    必须用 `insertSublayer:below:` 把它排到画布层下面（CALayer 修改是线程安全的）；
 >    启动日志会打印最终图层树自查：`[0]★背板 → [1]AWTMetalLayer` 才对。
-## 命令行参数：`--open <工程文件>`
+## 副歌复制（⇧⌘D / ⇧Ctrl+D）
 
-```bash
-# 开发时（注意：run.sh 会把参数原样转给 Gradle，应用参数要写在 --args 里）
-./run.sh run --args="--open 四万秋.rachel"
-./run.sh run --args="--open=四万秋.rachel"
-./run.sh run --args="四万秋.rachel"          # 裸路径（文件关联/拖到图标上通常这么传）
+副歌往往重复两三遍，每一遍的逐字时间**几乎一样**，却只能重打一遍 —— 这个功能把第一遍的轴整体平移过去。
 
-# 打包成原生程序之后（jpackage 产物）就直接是：
-lyrics-tuner --open 四万秋.rachel
-```
+**用法**：选中第一遍副歌的**第一个字帧**（Tab 切换选中）→ 把播放条放到第二遍的起点 → **⇧⌘D**
+（菜单：「编辑 → 复制这段到播放条（副歌复制）」）。
 
-- 有参数且文件真的存在 → 直接打开（和点菜单「打开 .rachel 工程」**同一条路**，行为一致）；
-- 路径不存在或不是 `.rachel` → 只在状态栏说清楚（启动时不弹窗吓人）；
-- 四种写法都认：`--open 路径` / `--open=路径` / 裸 `.rachel` 路径 / 带空格与中文的路径；
-- 这是**文件关联（双击就打开）**与以后三桌面打包（jpackage file associations）的前提。
+**规则**：复制"从选中字帧起、到播放条之前的这一段**已打轴**字帧"；平移量 = 播放条 − 段首起点
+（**第一个字对齐播放条**）；简谱与八度点照抄；原字帧一个都不动；未打轴的跳过并**报出跳过数**；
+整个过程**记一步撤回**（⌘Z 一键撤销整段）。
 
 ## 命令行参数：`--open <工程文件>`
 
@@ -1153,10 +1147,10 @@ src/desktopMain/composeResources/drawable/
 
 AGENT.md                      开发工作指南（铁律/文件地图/SOP/坑速查 —— 给接手的 AI 或新成员）
 
-src/desktopTest/kotlin/tuner/          （共 269 个用例，= 各文件 @Test 之和）├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
-src/desktopTest/kotlin/tuner/          （共 269 个用例，= 各文件 @Test 之和）
+src/desktopTest/kotlin/tuner/          （共 276 个用例，= 各文件 @Test 之和）├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
+src/desktopTest/kotlin/tuner/          （共 276 个用例，= 各文件 @Test 之和）
 ├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）├── AudioIntegrationTest.kt     5 个音频链路用例（真解码真 FLAC / 合成器可用）
-src/desktopTest/kotlin/tuner/          （共 269 个用例，= 各文件 @Test 之和）
+src/desktopTest/kotlin/tuner/          （共 276 个用例，= 各文件 @Test 之和）
 ├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
 ├── AudioIntegrationTest.kt     5 个音频链路用例（真解码真 FLAC / 合成器可用）
 ├── AudioWriteContinuityTest.kt 3 个播放写入用例（内容连续 / 跳转 / 字节级一致）
@@ -1186,7 +1180,7 @@ src/desktopTest/kotlin/tuner/          （共 269 个用例，= 各文件 @Test 
 
 ## 测试
 
-`269 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
+`276 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
 
 ⚠️ **前提：测试素材不在仓库里**。180 秒的 `四万秋中古汉语-f.flac` 是大文件，已从 git 索引移除，
 所以新机器上先把它放到工程目录、上一级目录或 `~/音乐`（查找逻辑见 `Constants.DEFAULT_AUDIO`），
