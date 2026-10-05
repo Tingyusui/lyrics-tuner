@@ -20,13 +20,17 @@ object RepeatFinder {
 
     /** 一个候选：把 [fromFrame] 处的内容整体搬到 [toFrame]（= 加上 lagFrames），置信度 0~1 */
     data class Suggestion(
-        val lagFrames: Long,
+        // 【★ 单位：格（cell），不是采样帧】我第一版把它命名成 lagFrames 却在里面装"格"，
+        // 调用方按"帧/40000"换成秒 → 界面上报出"每 0.0 秒重复一次"这种胡话（状态层测试当场抓到）。
+        // 名字必须说清单位；要秒/帧就用下面的换算函数（需要采样率，所以不在 data class 里硬算）。
+        val lagCells: Long,
         val confidence: Double,
         val overlapCells: Int,
     ) {
-        val lagSeconds: Double get() = lagFrames / 40_000.0
+        fun lagFrames(sampleRate: Int): Long = cellsToFrames(lagCells, sampleRate)
+        fun lagSeconds(sampleRate: Int): Double = lagFrames(sampleRate) / sampleRate.toDouble()
         /** 够不够格当"建议"给用户看（低于这个值就只说"没找到明显的重复"） */
-        val isWorthShowing: Boolean get() = confidence >= 0.55 && lagFrames > 0
+        val isWorthShowing: Boolean get() = confidence >= 0.55 && lagCells > 0
     }
 
     /**
@@ -82,7 +86,7 @@ object RepeatFinder {
             best = when {
                 cur == null -> Suggestion(lag.toLong(), r, envelope.size - lag)
                 r > cur.confidence * 1.005 -> Suggestion(lag.toLong(), r, envelope.size - lag)
-                kotlin.math.abs(r - cur.confidence) <= cur.confidence * 0.005 && lag > cur.lagFrames ->
+                kotlin.math.abs(r - cur.confidence) <= cur.confidence * 0.005 && lag > cur.lagCells ->
                     Suggestion(lag.toLong(), r, envelope.size - lag)   // 近平局 → 取更远的那个
                 else -> cur
             }
@@ -101,6 +105,27 @@ object RepeatFinder {
      * 从单声道 PCM 算能量包络（均方根，逐格）。
      * 刻意简单：能量 = 这一格里样本平方的均值再开方 —— 对"哪里在唱"足够敏感，且便宜。
      */
+    /** 【Short 重载】工程里的解码结果是 `LoadedAudio.pcm: ShortArray`（16bit 交错）——按满幅 32768 归一 */
+    fun envelopeOf(pcm: ShortArray, channels: Int, sampleRate: Int): DoubleArray {
+        val ch = channels.coerceAtLeast(1)
+        val frames = pcm.size / ch
+        val cells = (frames / sampleRate.toDouble() * 1000.0 / HOP_MS).toInt()
+        if (cells <= 0) return DoubleArray(0)
+        val perCell = (sampleRate * HOP_MS / 1000.0).toInt().coerceAtLeast(1)
+        val env = DoubleArray(cells)
+        for (c in 0 until cells) {
+            var sum = 0.0
+            val base = c * perCell * ch
+            var n = 0
+            var i = base
+            while (i < base + perCell * ch && i < pcm.size) {
+                val v = pcm[i] / 32768.0; sum += v * v; n++; i += ch
+            }
+            env[c] = if (n > 0) kotlin.math.sqrt(sum / n) else 0.0
+        }
+        return env
+    }
+
     fun envelopeOf(pcm: FloatArray, channels: Int, sampleRate: Int): DoubleArray {
         val ch = channels.coerceAtLeast(1)
         val frames = pcm.size / ch

@@ -77,6 +77,7 @@ object NativeMenuBar {
 
         // ── 工程 ──
         val project = JMenu("工程")
+        item(project, "找重复段（自动检测）", KeyEvent.VK_R) { state.suggestRepeat() }
         item(project, "谱面检查（可玩性）", KeyEvent.VK_K) { state.checkChart() }
         separator(project)
         item(project, "播放 / 暂停（空格）") { state.playPause() }

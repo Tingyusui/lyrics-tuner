@@ -48,10 +48,10 @@ class RepeatFinderTest {
         assertNotNull(s, "应该找到候选")
         // 【粒度说明】包络是 20ms 一格，±1~2 格（±20~40ms）对"建议一个偏移量"完全够用；
         // 要的是"别指到别的地方去"，不是毫秒级对齐（人要按 ⇧⌘D 之前会听一遍）。
-        assertTrue(kotlin.math.abs(s.lagFrames - 350L) <= 2, "★ 位移必须落在那个重复位置附近（实际 ${s.lagFrames}）")
+        assertTrue(kotlin.math.abs(s.lagCells - 350L) <= 2, "★ 位移必须落在那个重复位置附近（实际 ${s.lagCells}）")
         assertTrue(s.confidence > 0.95, "原样复制 → 置信度应极高（实际 ${s.confidence}）")
         assertTrue(s.isWorthShowing, "这种强度必须值得给用户看")
-        println("[找重复] 原样复制：位移 ${s.lagFrames} 格 · 置信度 ${"%.3f".format(s.confidence)} ✓")
+        println("[找重复] 原样复制：位移 ${s.lagCells} 格 · 置信度 ${"%.3f".format(s.confidence)} ✓")
     }
 
     @Test
@@ -75,7 +75,7 @@ class RepeatFinderTest {
         val loud = DoubleArray(quiet.size) { quiet[it] * 8.0 }      // 整体放大 8 倍
         val s1 = RepeatFinder.find(quiet, minLagCells = 50)
         val s2 = RepeatFinder.find(loud, minLagCells = 50)
-        assertEquals(s1?.lagFrames, s2?.lagFrames, "★ 音量不该改变「重复在哪」的判断")
+        assertEquals(s1?.lagCells, s2?.lagCells, "★ 音量不该改变「重复在哪」的判断")
         assertTrue(kotlin.math.abs((s1?.confidence ?: 0.0) - (s2?.confidence ?: 1.0)) < 0.02, "置信度也该基本一致")
         println("[找重复] 音量 ×8：结论不变 ✓")
     }
@@ -104,5 +104,28 @@ class RepeatFinderTest {
         assertTrue(env[10] < 0.01, "静音段能量应接近 0（实际 ${env[10]}）")
         assertTrue(env[75] > 0.9, "满幅段能量应接近 1（实际 ${env[75]}）")
         println("[找重复] 格↔帧换算与包络计算 ✓")
+    }
+}
+
+// ============================================
+// 【状态层】接线：没有音频时给提示；有音频时不崩且给出结论
+// （算法本身的正确性由上面的纯函数测试守；这里只守"接线不炸、话说清楚"）
+// ============================================
+class RepeatSuggestStateTest {
+
+    @Test
+    fun withoutAudioItSaysSoInsteadOfCrashing() {
+        val s = tuner.app.TunerState()
+        assertEquals(null, s.suggestRepeat(), "没有音频 → 不给建议")
+        assertTrue(s.statusMessage.contains("先打开音频"), "要明确告诉用户为什么：${s.statusMessage}")
+        println("[找重复] 无音频：${s.statusMessage} ✓")
+    }
+
+    @Test
+    fun withSyntheticAudioItAlwaysReportsSomething() {
+        val s = TestAudio.syntheticState(seconds = 30)
+        s.suggestRepeat()                     // 合成音频是正弦，重复性很强 —— 报什么都行，就是不许崩
+        assertTrue(s.statusMessage.isNotEmpty(), "必须有结论（找到 or 没找到）")
+        println("[找重复] 合成音频：${s.statusMessage} ✓")
     }
 }
