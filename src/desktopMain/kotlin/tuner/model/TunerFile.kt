@@ -1,23 +1,9 @@
-// ============================================
-// 【TunerFile.kt】本工程的工程数据（JSON）：字帧 / 简谱 / 变调关键帧 / 调性 / 歌词 / 设置
+// 本工程自己的数据（字帧/简谱/变调关键帧/调性/歌词）装进 .rachel 的 `tuner` 槽位：
+// 生态里没有对应槽位（`record` 是唱片图 WebP，不是"记录"），所以自开一个带 schemaVersion 的 JSON 槽。
 //
-// 【它是什么】导出的 `.rachel` 里，媒体槽位（audio/lyrics/rhyme/…）是**这首歌的原始素材**，
-// 而我们的劳动成果（每个字打在哪一帧、填了什么简谱、整首什么调、哪儿变调）是**本工程自己的数据**。
-// 生态里没有对应槽位（实测 `record` 是唱片图 WebP，不是"记录"），所以单独放进 `tuner` 槽位，
-// 用一份自带版本号的 JSON 装着 —— 以后加字段靠 `schemaVersion` 兼容，不猜。
-//
-// 【为什么手写 JSON 而不用 @Serializable 自动序列化】两条理由，第二条是实测踩出来的：
-//   ① 字帧等对象是 Compose 快照状态（mutableStateOf），字段语义要显式表达
-//      （-1 = 未打轴 / -1 = 没填简谱），手写 DTO 反而更小更清楚、跨版本更好兼容；
-//   ② **实测**：给 DTO 加 @Serializable（再应用 kotlinx 序列化编译器插件）会与 Compose 编译器
-//      生成的东西打架 —— 反序列化直接抛
-//      `IncompatibleClassChangeError: Expected non-static field tuner.model.TunerCharDto.$stable`
-//      （Compose 编译器给"稳定类"塞了 $stable 字段，序列化插件生成的构造调用与它对不上）。
-//      本工程本来就一直用 `Json.parseToJsonElement` 手撸树（MOD 的 .rachelres 就是这么读的），
-//      所以这里顺着既有风格手写 —— 少一个编译器插件、少一类构建期玄学，字段也全是显式的。
-//
-// 【纯函数】toDto / encode / decode / toProject 都不碰界面、不碰文件系统，可以单测往返。
-// ============================================
+// 手写 JSON 而不是 @Serializable 有两条理由：字段语义要显式表达（-1 = 未打轴 / 未填简谱）；
+// 而且**实测**给 DTO 加 @Serializable（再上 kotlinx 序列化编译器插件）会与 Compose 编译器打架 ——
+// 反序列化抛 IncompatibleClassChangeError: Expected non-static field tuner.model.TunerCharDto.$stable。
 package tuner.model
 
 import kotlinx.serialization.json.Json
@@ -30,9 +16,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
-// ============================================
-// 【一】数据形状（DTO）—— 只是"搬运用的壳"，不放业务逻辑
-// ============================================
+// 搬运用的壳，不放业务逻辑。
 data class TunerCharDto(
     val startFrame: Long,          // 起始帧（-1 = 未打轴）
     val endFrame: Long,            // 结束帧
@@ -50,9 +34,8 @@ data class TunerLyricCharDto(
     val noteSlots: Int = 1,        // 这个字占几个音符槽（连字符/滑音 → 一个字唱多个音）
 )
 
+// 只存属于"这次劳动"的编辑口径（钢琴窗八度、谱图阈值），不存界面开关。
 data class TunerSettingsDto(
-    // 【只存真正属于"这次劳动"的东西】不存界面开关（谱图/人声/缩放），那些每次打开爱怎么来怎么来；
-    // 存"再打开时希望还在"的编辑口径：
     val octave: Int = 4,                    // 钢琴窗八度（默认 4 = C4，与 TunerState 一致）
     val displayThreshold: Float = 0.8f,     // 谱图显示阈值（用户滑出来的那个值，默认 80%）
 )
@@ -68,15 +51,11 @@ data class TunerFileDto(
     val settings: TunerSettingsDto = TunerSettingsDto(),
     val songId: String? = null,             // 媒体 id（MOD 目录名 / 归档 media id）
     val songName: String? = null,           // 歌名（来自 MOD 的 config，便于人看）
-    // 【歌词原文】带换行的整段文本（歌词框里的原样）。存它有两个用处：
-    //   ① 重开时逐字还原歌词框（lyricChars 是解析结果，丢原文会丢掉换行/标点结构）；
-    //   ② 导出 rhyme 槽位时按它分行（生态的谱面是"行"结构，我们的字帧是扁平的 —— 分行全靠原文）。
+    // 歌词原文（带换行）。lyricChars 只是解析结果，丢原文会丢换行/标点结构；
+    // 导出 rhyme 槽位也要按它分行（生态谱面是"行"结构，我们的字帧是扁平的）。
     val lyricsText: String? = null,
 )
 
-// ============================================
-// 【二】编解码与模型转换（纯函数）
-// ============================================
 object TunerFile {
 
     /** 数据格式版本：加字段就 +1，读取端按需兼容 */
@@ -86,7 +65,7 @@ object TunerFile {
         prettyPrint = true      // 人可读：出问题时能直接 cat 出来看（也让 diff 有意义）
     }
 
-    // ---------- 小工具：读取时对缺失/类型不对的字段一律退回默认值（宽容读取） ----------
+    // 读取时对缺失/类型不对的字段一律退回默认值（宽容读取）。
     private fun JsonObject.long(k: String, d: Long = 0L): Long =
         (this[k] as? JsonPrimitive)?.content?.toLongOrNull() ?: d
 
@@ -101,7 +80,6 @@ object TunerFile {
 
     private fun JsonObject.arr(k: String): JsonArray = this[k] as? JsonArray ?: JsonArray(emptyList())
 
-    // ---------- 工程 → DTO ----------
     fun toDto(
         project: TunerProject,
         settings: TunerSettingsDto = TunerSettingsDto(),
@@ -121,7 +99,6 @@ object TunerFile {
         lyricsText = lyricsText,
     )
 
-    // ---------- DTO → JSON 文本 ----------
     fun encode(dto: TunerFileDto): String {
         val settings = buildJsonObject {
             put("octave", dto.settings.octave)
@@ -161,7 +138,7 @@ object TunerFile {
         return json.encodeToString(JsonElement.serializer(), root)
     }
 
-    // ---------- JSON 文本 → DTO（宽容：缺字段用默认值；坏文件在 toProject 里被拦住） ----------
+    // 宽容读取：缺字段用默认值；坏文件在 toProject 里被拦住。
     fun decode(text: String): TunerFileDto {
         val root = Json.parseToJsonElement(text) as? JsonObject
             ?: throw IllegalArgumentException("工程数据不是一个 JSON 对象")
@@ -191,8 +168,7 @@ object TunerFile {
 
     /**
      * DTO → 工程（装进一个**新建的** TunerProject；调用方负责交给 TunerState 装上去）。
-     * 【为什么校验】采样率/总帧数非法说明文件坏了或根本不是我们的槽位 —— 宁可明确报错，
-     * 也不要装出一个"看着正常但时间轴是空的"工程。
+     * 采样率/总帧数非法说明文件坏了或根本不是我们的槽位 —— 宁可明确报错，也别装出一个"看着正常但时间轴是空的"工程。
      */
     fun toProject(dto: TunerFileDto): TunerProject {
         require(dto.sampleRate > 0) { "工程数据里的采样率非法：${dto.sampleRate}" }

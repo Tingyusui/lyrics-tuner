@@ -1,29 +1,10 @@
-// ============================================
-// 【ModLoader.kt】银临茶舍 MOD（工作目录形态 / 部署形态）→ 加载结果
-//
-// 【用户需求】"我下了一个 mod 下来（文件夹 1201），直接加载 mod 吧，里面什么都有，
-//   有动态歌词（rhyme.rachelres）的就直接预加载上去。"
-// 【用户需求 2（2026-09-25）】"显然音频要 audio 啊，没有的话，你去找 base.rachel 的解析方法"
-//
-// 【MOD 是什么】（协议文档：rachel-ylcs/ylcs-kmp 的 ylcs-docs/docs/tool/mod.md）
-//   · 工作目录形态 = 每首媒体一个以 ID 命名的目录，里面是若干 `.rachelres` 资源槽位；
-//     `.rachelres` 只是槽位名，**内容仍是原始 JSON / 音频 / 图片字节**（不是加密容器）。
-//   · 【部署形态】（1201 就是这种）= `base.rachel`（基础归档：config/audio/record/
-//     background/lyrics 五项）+ 旁路的 `.rachelres`（rhyme/animation/video 等非基础资源）。
-//     所以**没有 audio.rachelres 时要从 base.rachel（v5 归档）里把 audio 解出来**
-//     （解析器见 RachelArchive.kt；本机实测 base.rachel 里第一个资源就是 audio 64MB）。
-//
-// 【资源槽位 → 本工程怎么用】
-//   audio.rachelres          → ★ 原曲音频（用户点名要它；本工程"伴奏 + 琴声试听"）
-//   accompaniment.rachelres  → 伴奏音频（audio 没有时退回用它）
-//   config.rachelres         → MusicInfo JSON（id/name/singer/chorus 毫秒）→ 元信息
-//   lyrics.rachelres         → LRC 逐行歌词 → 行级时间参考（逐句铺稿的数据源）
-//   rhyme.rachelres          → 动态歌词/琴韵谱面（RhymeLyricsConfig）→ ★ 逐字时间 + 简谱，
-//                              直接预加载成字帧（用户原话："直接预加载上去"）
-//   record/background/animation/video.rachelres → 封面/背景/动画/视频，本工程不消费（报出来）
-//
-// 【纯函数】只读文件、解析、返回数据；不碰 TunerState（应用动作在 TunerState.openMod 里）。
-// ============================================
+// 银临茶舍 MOD（工作目录形态 / 部署形态）→ 加载结果。协议见 rachel-ylcs/ylcs-kmp · ylcs-docs/docs/tool/mod.md。
+// · 工作目录形态 = 每首媒体一个以 ID 命名的目录，里面是若干 `.rachelres`；`.rachelres` 只是槽位名，
+//   **内容仍是原始 JSON / 音频 / 图片字节**（不是加密容器）。
+// · 部署形态（1201 就是）= `base.rachel`（config/audio/record/background/lyrics）+ 旁路 .rachelres，
+//   所以**没有 audio.rachelres 时要能从 base.rachel v5 归档里把 audio 解出来**（实测那里面第一个资源就是 audio 64MB）。
+// ★ MOD 目录只读：程序从不往里写（第一次必须"导出为 .rachel"，之后 ⌘S 保存到那个文件）。
+// 槽位去向：audio = 原曲；accompaniment = 伴奏；config = 元信息；lyrics = 行级时间；rhyme = 谱面（预加载成字帧）。
 package tuner.lyrics
 
 import kotlinx.serialization.json.Json
@@ -31,9 +12,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import java.io.File
 
-// ============================================
-// 【ModLoadResult】一个 MOD 工作目录的加载结果（全部字段可缺：能读多少读多少）
-// ============================================
+// 一个 MOD 工作目录的加载结果（全部字段可缺：能读多少读多少）。
 class ModLoadResult(
     val dir: File,                  // MOD 目录
     val id: String?,                // MusicInfo.id（应为目录名；以 config 内容为准）
@@ -53,12 +32,10 @@ class ModLoadResult(
     val isEmpty: Boolean get() = audioFile == null && audioBytes == null && lyricsFile == null && rhymeFile == null
 }
 
-// ============================================
-// 【ModLoader】按槽位名扫描 MOD 工作目录（纯函数，可单测）
-// ============================================
+// 按槽位名扫描 MOD 工作目录（纯函数，可单测）。
 object ModLoader {
 
-    // 【已知槽位】协议表格里的全部资源类型（扩展名都是 .rachelres）
+    // 协议表格里的全部资源类型（扩展名都是 .rachelres）
     private val KNOWN = setOf(
         "config", "audio", "record", "background", "lyrics",
         "animation", "video", "rhyme", "accompaniment",
@@ -88,7 +65,7 @@ object ModLoader {
         for (f in slots) {
             val slot = f.nameWithoutExtension
             when (slot) {
-                // 【config】MusicInfo JSON（UTF-8）：id/name/singer/album/chorus
+                // config = MusicInfo JSON（UTF-8）：id/name/singer/album/chorus
                 "config" -> {
                     val root = runCatching { Json.parseToJsonElement(tuner.io.TextFiles.readAuto(f)) }.getOrNull()
                     if (root is JsonObject) {
@@ -99,25 +76,17 @@ object ModLoader {
                             ?: emptyList()
                     }
                 }
-                // 【audio = 原曲】用户点名"显然音频要 audio"；accompaniment = 伴奏（退回用）
-                "audio" -> audio = f
-                "accompaniment" -> accompaniment = f
-                // 【lyrics】LRC 文本（行级时间参考）
-                "lyrics" -> lyrics = f
-                // 【rhyme】动态歌词/琴韵谱面（逐字时间 + 简谱 → 直接预加载字帧）
-                "rhyme" -> rhyme = f
+                "audio" -> audio = f                        // 原曲（用户点名"显然音频要 audio"）
+                "accompaniment" -> accompaniment = f        // 伴奏（退回用）
+                "lyrics" -> lyrics = f                      // LRC 文本（行级时间参考）
+                "rhyme" -> rhyme = f                        // 逐字时间 + 简谱 → 直接预加载字帧
                 else -> if (slot in KNOWN) skipped.add(slot)   // record/background/animation/video：不消费
             }
         }
 
-        // ============================================================
-        // 【音频三级回退】用户点名："显然音频要 audio 啊，没有的话，你去找 base.rachel"：
-        //   ① audio.rachelres（原曲旁路文件）
-        //   ② base.rachel（部署形态：原曲装在 v5 归档里）→ 用 RachelArchive 解出 audio 槽位
-        //   ③ accompaniment.rachelres（伴奏）—— ★ 伴奏不是原曲的替代品，是最后的退路：
-        //     有 base.rachel 就该用原曲（1201 就是这种：有 accompaniment.rachelres 也有
-        //     base.rachel，但 base.rachel 里装着 64MB 的原曲 —— 用户要听的是原曲）。
-        // ============================================================
+        // 音频三级回退：① audio.rachelres ② base.rachel 里解出的 audio 槽位 ③ accompaniment.rachelres。
+        // ★ 伴奏不是原曲的替代品，只是最后的退路：1201 既有 accompaniment.rachelres 也有 base.rachel，
+        // 而 base.rachel 里装着 64MB 的原曲 —— 用户要听的是原曲。
         var audioBytes: ByteArray? = null
         var audioFromArchive = false
         if (audio == null && baseArchive.isFile) {

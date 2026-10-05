@@ -1,10 +1,5 @@
-// ============================================
-// 【StateIntegrationTest.kt】TunerState 集成测试：把界面背后那条链路整条走一遍
-// 为什么要有这层：单元测试证明"每块零件都对"，但用户看到的是"播放线会不会动、
-// 点一下能不能建字帧"。这层测试用的就是 UI 真正调用的那些方法，等于把界面行为
-// 变成可断言的数字 —— 比看截图可靠得多（截图还会被别的窗口挡住）。
-// 跑法：./run.sh desktopTest
-// ============================================
+// TunerState 集成测试（openAudioFillsState / editingPipelineWorks …）：整条走界面背后那条
+// 链路（用的就是 UI 真正调的那些方法），把界面行为变成可断言的数字（比看截图可靠）。
 package tuner
 
 import kotlin.test.Test
@@ -15,25 +10,20 @@ import kotlin.test.assertTrue
 
 import tuner.app.TunerState
 
-// ============================================
-// 【StateIntegrationTest】状态机级集成
-// ============================================
 import tuner.model.orderViolation
 class StateIntegrationTest {
 
-    private val audioPath = Constants.DEFAULT_AUDIO.absolutePath   // 相对查找，别写死机器路径
+    private val audioPath = Constants.DEFAULT_AUDIO.absolutePath
 
-    // 等某个条件成立（异步载入要等；超时直接失败，不要假通过）
-    // 【默认 120 秒】整套测试串行跑时，有好几个测试都要解码同一个 180 秒的 FLAC，
-    // 机器一忙 30 秒就不够（实测：单跑绿、整套跑偶发超时）。给宽一点，别让环境抖动背锅。
+    // 等条件成立（异步载入必须等；超时直接失败、不许假通过 —— 超时会把线程栈一起打出来）。
+    // 120 秒是实测值：整套串行跑时多个测试都要解码同一个 180 秒 FLAC，30 秒在忙机器上会偶发超时。
     private fun waitUntil(timeoutMs: Long = 120000, what: String, cond: () -> Boolean) {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             if (cond()) return
             Thread.sleep(20)
         }
-        // 【超时了别只说"超时"】把当时所有线程的栈打出来：能一眼看出是卡在
-        // 解码、卡在声卡输出线、还是卡在主线程调度（实测踩过：好几种卡法长得一样）
+        // 超时别只说"超时"：把线程栈打出来才能分清卡在解码 / 声卡输出线 / 主线程调度
         val dump = Thread.getAllStackTraces().entries
             .filter { (t, st) -> t.name.contains("audio", true) || t.name.contains("AWT", true) ||
                 t.name.contains("main", true) || st.any { it.className.startsWith("tuner.") } }
@@ -43,13 +33,8 @@ class StateIntegrationTest {
         throw AssertionError("等待超时：$what\n线程栈：\n$dump")
     }
 
-    // ============================================
-    // 【载入并等完】openAudio 是异步的：解码在 IO 线程，回填在主线程。
-    // 关键坑：audio/peaks/player/project 是分好几行依次赋值的，
-    // 只等 `audio != null` 会在赋值进行到一半时就往下断言（实测踩到：
-    // player 还是 null、project.totalFrames 还是 0）。
-    // 正确做法是等"整个回填块跑完"——它跑完的标志就是状态栏变成终态文案。
-    // ============================================
+    // ★ openAudio 的回填块是分好几行依次赋值的：只等 `audio != null` 会在赋值只做了一半
+    // 时就往下断言（实测踩到 player 还是 null、totalFrames 还是 0）→ 必须等状态栏进终态文案。
     private fun loadAudioState(): TunerState {
         val state = TunerState()
         state.openAudio(audioPath)
@@ -63,39 +48,31 @@ class StateIntegrationTest {
         return state
     }
 
-    // ============================================
-    // 【测试 1】载入音频 → 状态全部就位（这就是界面启动时自动做的那一步）
-    // ============================================
+    // 载入音频 → 状态全部就位（界面启动时自动做的就是这一步）
     @Test
     fun openAudioFillsState() {
-        // ① 初始是空态（TunerState 刚建出来时）
+        // 初始是空态
         val fresh = TunerState()
         assertEquals(null, fresh.audio, "初始不应有音频")
         assertEquals("请打开音频文件（FLAC/WAV）", fresh.statusMessage, "初始提示语")
 
-        // ② 触发载入（界面上"打开音频"和启动自动载入都走这个方法）并等回填完成
         val state = loadAudioState()
 
-        // ③ 音频对象就位
         val audio = assertNotNull(state.audio, "audio 不应为空")
         assertEquals(40000, audio.format.sampleRate.toInt(), "采样率 40000")
         assertEquals(2, audio.format.channels, "双声道")
 
-        // ⑤ 峰值金字塔就位
         assertNotNull(state.peaks, "peaks 不应为空")
         assertTrue(state.peaks!!.levels.isNotEmpty(), "金字塔不该是空的")
 
-        // ⑥ 工程与视窗按新音频重建
         assertEquals(40000, state.project.sampleRate, "工程采样率应同步")
         assertEquals(audio.frames, state.project.totalFrames, "工程总帧数应同步")
         assertEquals(audio.frames, state.timeline.totalFrames, "视窗总帧数应同步")
 
-        // ⑦ 播放器就位（本机实测能开真输出线，silentMode=false）
         val player = assertNotNull(state.player, "player 不应为空")
         assertFalse(state.isPlaying, "刚载入不应是播放中")
         assertEquals(0L, state.position, "刚载入播放位置为 0")
 
-        // ⑧ 状态栏文案（界面底部显示的就是这句）
         assertTrue(state.statusMessage.startsWith("已载入"), "状态栏：${state.statusMessage}")
         assertTrue(state.statusMessage.contains("40000 Hz"), "状态栏应含采样率：${state.statusMessage}")
 
@@ -105,22 +82,18 @@ class StateIntegrationTest {
         player.close()
     }
 
-    // ============================================
-    // 【测试 2】播放线会动：playPause → tick 循环 → position 推进 → 再按暂停冻住
-    // 这一条就是界面上"空格播放，播放线往前走"的可断言版本
-    // ============================================
+    // 播放线会动："空格播放 → 播放线往前走 → 再按冻住"的可断言版本
     @Test
     fun playheadAdvancesThenFreezes() {
         val state = loadAudioState()
         val player = assertNotNull(state.player, "player 不应为空")
 
         try {
-            // ① 按播放
             state.playPause()
             assertTrue(state.isPlaying, "按一次应进入播放中")
             assertTrue(player.playing, "底层播放器也应在播")
 
-            // ② 驱动 UI 那条 tick（界面里 60fps 的循环就是反复调它）
+            // 驱动 UI 那条 tick（界面里 60fps 的循环就是反复调它）
             val start = System.currentTimeMillis()
             while (System.currentTimeMillis() - start < 800) {
                 state.tick()
@@ -129,7 +102,7 @@ class StateIntegrationTest {
 
             val posWhilePlaying = state.position
 
-            // ③ 播放线确实往前走了：800ms @ 40kHz ≈ 32000 帧
+            // 800ms @ 40kHz ≈ 32000 帧：下界证明它动了，上界防"飞掉"
             val expect = 40000L * 8 / 10
             assertTrue(
                 posWhilePlaying > expect / 3,
@@ -140,12 +113,11 @@ class StateIntegrationTest {
                 "播放线不应飞掉，实际 $posWhilePlaying 帧",
             )
 
-            // ④ 再按一次 = 暂停
             state.playPause()
             assertFalse(state.isPlaying, "再按一次应暂停")
             assertFalse(player.playing, "底层播放器也应暂停")
 
-            // ⑤ 暂停后 tick 不再改位置（这是之前修过的 bug：写线程会把位置拉回去）
+            // 暂停后 tick 不许再改位置（老 bug：写线程会把位置拉回去）
             state.tick()
             val frozen = state.position
             val start2 = System.currentTimeMillis()
@@ -161,35 +133,29 @@ class StateIntegrationTest {
         }
     }
 
-    // ============================================
-    // 【测试 3】打轴编辑全链路：歌词 → 建字帧 → 加音符 → 加变调关键帧 → 删除
-    // 对应界面上：左栏敲歌词 → 生成字帧 → 波形上点一下 → 钢琴卷帘点音符 → 变调轨点关键帧
-    // ============================================
+    // 打轴编辑全链路：歌词 → 建字帧 → 填简谱 → 加变调关键帧 → 删除
     @Test
     fun editingPipelineWorks() {
         val state = loadAudioState()
         val player = assertNotNull(state.player, "player 不应为空")
 
         try {
-            // ① 输入歌词 → 只解析出"字"（字帧不在这里产生！）
-            //    【新模型】字帧 = 时间槽，靠波形上点击创建；文字按下标实时贴上去
+            // ① 输入歌词只解析出"字"：字帧靠波形上点击创建，文字按下标实时贴上去
             state.applyLyrics("啊——\n你好")
             assertEquals(0, state.project.chars.size, "解析歌词不该产生字帧（用户：文字和字帧不绑定）")
             assertEquals(3, state.project.lyricCount, "应解析出 3 个字（啊/你/好）")
             assertEquals("啊", state.project.lyricTextAt(0), "第一个字")
             assertEquals(3, state.project.lyricSlotsAt(0), "啊—— 应有 3 个音符槽（本身 1 + 连字符 2）")
 
-            // ② 在 1 秒处点一下 → 新建一个时间槽：吸附 10ms → 1000ms @ 40kHz = 40000 帧
+            // 在 1 秒处点一下 → 新建时间槽（吸附 10ms）
             val targetFrame = 40000L
             state.placeCharAt(targetFrame)
             val placed = state.project.chars[0]
             assertTrue(placed.isPlaced, "建完字帧后应为已打轴")
             assertEquals("啊", state.project.lyricTextAt(0), "这个槽上实时显示的字 = 歌词第 1 个字")
             assertEquals(targetFrame, placed.startFrame, "起始帧应吸附到 40000")
-            // 默认长度 300ms = 12000 帧
             assertEquals(targetFrame + 12000L, placed.endFrame, "默认长度应为 300ms")
 
-            // ③ 选中它，然后微调（←→ 键走的就是 nudgeChar）
             state.selectChar(0)
             assertEquals(0, state.project.selectedChar, "应选中第 0 个字帧")
             val before = placed.startFrame
@@ -198,21 +164,17 @@ class StateIntegrationTest {
             state.nudgeChar(-400L)         // 移回来
             assertEquals(before, placed.startFrame, "左移 10ms 应回到原位")
 
-            // ============================================
-            // ④【新模型】"音高"不再是独立的音符块，而是字帧上的【简谱】：
-            // 给选中的这个槽填 6（la），再按当前调性换算成绝对音高 —— 能换算出来就说明
-            // "槽 → 演奏的音"这条链路是通的（钢琴窗显示、播放触发用的都是这一个换算函数）。
-            // ============================================
-            state.setJianpu(6)                                  // 选中的槽填简谱 6
+            // ④ 音高不是独立音符块，而是字帧上的简谱：填 6 → 按调性换算成绝对音高
+            //    （钢琴窗显示、播放触发共用这一个换算函数）
+            state.setJianpu(6)
             assertEquals(6, state.project.chars[0].jianpu, "简谱应写进这个槽")
             assertEquals(
                 69, tuner.model.jianpuToMidiPitch(6, 0, state.project.key),
                 "C 调下简谱 6 = A4 = MIDI 69（简谱 1=C4=60，6 是第 5 级 +9 个半音）",
             )
 
-            // ⑤ 加变调关键帧：第 0 帧升 2 半音、第 100000 帧降 3 半音
-            //    注意 addKeyframeAt 的语义：新关键帧【沿用当前的变调值】，
-            //    所以第二个关键帧一加出来就是 2，得再调 delta 才能到 -3
+            // ⑤ addKeyframeAt 的语义是"新关键帧沿用当前变调值"（断言里写的 2 半音就是这个），
+            //    所以第二个关键帧要再 changeKeyframe 一次才能到 -3
             state.addKeyframeAt(0L)
             state.changeKeyframe(2)
             assertEquals(1, state.project.keyframes.size, "应有 1 个关键帧")
@@ -228,18 +190,15 @@ class StateIntegrationTest {
             state.changeKeyframe(-5)          // 2 + (-5) = -3
             assertEquals(-3, state.project.keyframes[1].semitone, "第二个关键帧应降到 -3")
 
-            // ⑥ 变调轨要按 frame 升序（effectiveTransposeAt 依赖有序）
             assertTrue(
                 state.project.keyframes[0].frame <= state.project.keyframes[1].frame,
                 "关键帧应保持按时间升序",
             )
 
-            // ⑦ 删除选中的关键帧
             state.selectKeyframe(1)
             state.deleteSelectedKeyframe()
             assertEquals(1, state.project.keyframes.size, "删完应剩 1 个关键帧")
 
-            // ⑧ 再加两个时间槽，然后删掉第一个：只该少它自己（后面的前移、时间不变）
             state.placeCharAt(200_000L)
             state.placeCharAt(400_000L)
             val timesBeforeDelete = state.project.chars.map { it.startFrame }
@@ -261,28 +220,23 @@ class StateIntegrationTest {
         }
     }
 
-    // ============================================
-    // 【测试 4】倍速与跳转：0.5x 影响播放速度、cycleChar 在字帧间跳、seek 定位
-    // ============================================
+    // 倍速与跳转：0.5x 影响播放速度、cycleChar 在字帧间跳、seek 定位
     @Test
     fun speedSeekAndCharCycling() {
         val state = loadAudioState()
         val player = assertNotNull(state.player, "player 不应为空")
 
         try {
-            // ① 默认 1.0x
             assertEquals(1.0f, state.speed, "默认倍速 1.0")
 
-            // ② 切 0.5x：状态与底层播放器都要变
+            // 切 0.5x：状态与底层播放器都要变
             state.setSpeed(0.5f)
             assertEquals(0.5f, state.speed, "状态倍速应变为 0.5")
             assertEquals(0.5f, player.speed, "播放器倍速应同步为 0.5")
 
-            // ③ 切回 1.0x
             state.setSpeed(1.0f)
             assertEquals(1.0f, player.speed, "播放器倍速应同步回 1.0")
 
-            // ④ 建两个字帧，cycleChar 应在它们之间跳
             state.applyLyrics("甲乙丙")
             state.placeCharAt(40000L)      // 甲 @ 1s
             state.placeCharAt(120000L)     // 乙 @ 3s
@@ -290,13 +244,13 @@ class StateIntegrationTest {
             val first = state.project.chars[0].startFrame
             val second = state.project.chars[1].startFrame
 
-            // 注意：cycleChar 会顺带 seek 到目标字帧（便于边听边打轴）
+            // cycleChar 会顺带 seek 到目标字帧（便于边听边打轴）
             state.cycleChar(1)
             val afterNext = state.position
             state.cycleChar(-1)
             val afterPrev = state.position
 
-            // 两次跳转落点应分别是第二、第一个字帧的起点
+            // 跳转落点必须正好落在某个字帧起点上（可能被钳在首尾，所以两个候选都接受）
             assertTrue(
                 afterNext == second || afterNext == first,
                 "下一个字帧跳转落点异常：$afterNext（候选 $first/$second）",
@@ -306,12 +260,10 @@ class StateIntegrationTest {
                 "上一个字帧跳转落点异常：$afterPrev",
             )
 
-            // ⑤ seek：直接定位到 5 秒
             state.seek(40000L * 5)
             assertEquals(40000L * 5, state.position, "seek 后位置应精确到 5 秒")
             assertEquals(40000L * 5, player.positionFrames, "底层播放器位置应同步")
 
-            // ⑥ tick 一次把位置同步到显示层
             state.tick()
             assertEquals(40000L * 5, state.position, "tick 后显示位置应一致")
 
@@ -321,57 +273,41 @@ class StateIntegrationTest {
         }
     }
 
-    // ============================================
-    // 【测试 5】播放中点波形建字帧（用户实测报障的那条路径）
-    // 之前这里崩过：NoClassDefFoundError: tuner.model.CharFrame
-    // ——那是"运行期间删了 build/ 目录"导致类加载失败，不是逻辑 bug。
-    // 但这条路径（播放中 placeCharAt → seek → 播放器重定位）依然值得钉住：
-    // 它同时踩到"写锁 + flush + 重定位"，最容易出竞态。
-    // ============================================
-    // 【这条测试的语义改过一次，记录一下】
-    //   原意：证明"播放中点波形 → 闪退"不是点击路径的锅（当时是运行中 clean 删了 class 文件）。
-    //   现在（2026-09-24 用户新要求）：播放中改动字帧 → **按设计直接暂停 + 立刻重渲钢琴轨**。
-    //   所以断言从"播放器应仍在播"改成"应已按设计暂停，但播放器还活着、还能继续播" ——
-    //   原来要守的东西（不崩、播放器没被搞死）一条都没丢。
-    // ============================================
+    // ★ 播放中点波形建字帧：这条路径同时踩"写锁 + flush + 播放器重定位"，最容易出竞态。
+    // 语义改过：现在播放中改动字帧是【按设计直接暂停 + 立刻重渲钢琴轨】，所以断言是
+    // "已按设计暂停，但播放器还活着、还能继续播"（不崩、播放器没被搞死照旧要守）。
     @Test
     fun placeCharWhilePlayingDoesNotThrow() {
         val state = loadAudioState()
         val player = assertNotNull(state.player, "player 不应为空")
         try {
-            // ① 歌词先备好
             state.applyLyrics("播放中点波形测试")
-
-            // ② 开播
             state.playPause()
             assertTrue(state.isPlaying, "应进入播放中")
             val start = System.currentTimeMillis()
             while (System.currentTimeMillis() - start < 400) { state.tick(); Thread.sleep(16) }
 
-            // ③ 播放中连点波形（建字帧 → 内部会 seek → 播放器 flush + 重定位）
             repeat(5) { i ->
                 state.placeCharAt(20000L + i * 40000L)
                 state.tick()
                 Thread.sleep(30)
             }
 
-            // ④ 【新模型】字帧靠点击创建：点 5 次 = 5 个时间槽（歌词 8 个字只影响"显示什么字"）
             assertEquals(5, state.project.chars.size, "点了 5 次应有 5 个字帧")
             assertEquals(5, state.project.chars.count { it.isPlaced }, "这 5 个都该是已打轴的")
             assertEquals(8, state.project.lyricCount, "歌词还是 8 个字")
             assertEquals(null, orderViolation(state.project.chars), "播放中乱点也不能破坏顺序")
-            // ★【新规则】播放中改动字帧 → 直接暂停（用户要求："就直接暂停，并开始渲染"）
+            // ★ 播放中改动字帧 → 直接暂停（用户要求"就直接暂停，并开始渲染"）
             assertFalse(state.isPlaying, "改动字帧之后应该已经暂停（新规则）")
             assertFalse(player.playing, "播放器也应停住（别在后台继续写音频、白吃 CPU）")
 
-            // 【播放器还活着】再按一次播放必须能继续推进（没被搞死）
             val posAtPause = state.position
             state.playPause()
             assertTrue(state.isPlaying, "暂停之后还能再播（播放器没坏）")
             val t2 = System.currentTimeMillis()
             while (System.currentTimeMillis() - t2 < 300) { state.tick(); Thread.sleep(16) }
             assertTrue(state.position > posAtPause, "再播之后播放线应继续推进（${posAtPause} → ${state.position}）")
-            state.playPause()   // 收尾暂停
+            state.playPause()
 
             println("[播放中改字帧] 建了 5 个字帧 → 已按设计暂停在 ${posAtPause}，再播能继续到 ${state.position}")
         } finally {
@@ -380,14 +316,11 @@ class StateIntegrationTest {
         }
     }
 
-    // ============================================
-    // 【测试 6】崩溃兜底真能抓到未捕获异常
-    // 光"装上 handler"不算数，要证明它真的会写文件 + 留摘要
-    // ============================================
+    // 崩溃兜底真能抓到未捕获异常：光"装上 handler"不算数，要证明它真会写文件 + 留摘要
     @Test
     fun crashGuardWritesReport() {
-        // CrashGuard 把日志写在"当前工作目录"下（user.dir + crash.log），
-        // 测试进程的工作目录就是工程根 —— 用相对路径写，全平台通用（以前这里硬编码开发机路径）
+        // CrashGuard 把日志写在当前工作目录（user.dir/crash.log）—— 用相对路径，
+        // 全平台通用（以前硬编码开发机路径）
         val logFile = java.io.File("crash.log")
         logFile.delete()                                   // 先删干净，避免看到旧内容
 
@@ -396,7 +329,7 @@ class StateIntegrationTest {
             Thread.getDefaultUncaughtExceptionHandler(),
             "install 之后应该有全局处理器",
         )
-        // 直接调处理器（不去真的制造一个未捕获异常，那样会杀掉测试线程）
+        // 直接调处理器（真造未捕获异常会杀掉测试线程）
         val boom = IllegalStateException("测试用的假崩溃")
         handler.uncaughtException(Thread.currentThread(), boom)
 
@@ -407,8 +340,7 @@ class StateIntegrationTest {
         assertTrue(text.contains("线程："), "报告里应含线程信息")
         assertTrue(text.contains("Java："), "报告里应含环境信息")
 
-        // 【追加不覆盖】再崩一次，旧报告必须还在（以前 writeText 会把第一次抹掉，
-        // 连续崩溃只能看到最后一次 —— 排障线索丢一半，这是修过的 bug）
+        // 再崩一次旧报告必须还在（老 bug 的 writeText 会抹掉上次，排障线索丢一半）
         handler.uncaughtException(Thread.currentThread(), IllegalStateException("第二次崩溃"))
         val appended = logFile.readText()
         assertTrue(appended.contains("测试用的假崩溃"), "第二次崩溃后，第一次的报告必须还在（追加写，不覆盖）")
@@ -419,32 +351,24 @@ class StateIntegrationTest {
 
         println("[崩溃兜底] 报告 ${text.length} 字符（追加后 ${appended.length}），摘要 = $summary")
         logFile.delete()                                   // 测完清掉，别留垃圾
-        // 【★ 必须清掉假崩溃】lastCrash 是单例状态：整套测试串行跑时（同一个 JVM），
-        // 假崩溃会污染后面所有测试的状态栏断言（实测踩到：后面的测试断言"上限提示"，
-        // 却被 tick() 写进了"⚠ IllegalStateException: 第二次崩溃"）
+        // ★ 必须清掉假崩溃：lastCrash 是单例，同一个 JVM 串行跑时会污染后面测试的状态栏断言
         tuner.app.CrashGuard.clearReportedCrash()
     }
 
-    // ============================================================
-    // 【运行期间类文件被替换 → 要说人话】
-    // 2026-10-03 实测踩到：一边开着 app、一边跑全量测试（Gradle 重编译会重写 build/libs 的 jar），
-    // 用户点「提取纯人声」时抛 NoClassDefFoundError: tuner/audio/VocalIsolator。
-    // 这种错看着像"代码坏了"，其实只是 JVM 懒加载类时类文件被换掉了 → 重启 app 即可。
-    // 这条测试钉住"它必须被翻译成人话"（状态栏 + crash.log 都要有），
-    // 免得以后有人把这段话删了、又让人对着堆栈猜。
-    // ============================================================
+    // ★ 运行期间类文件被替换（实测：一边开 app 一边跑全量测试，jar 被重写）会抛
+    // NoClassDefFoundError: tuner/*，看着像代码坏了，其实重启 app 即可 ——
+    // 这条钉住它必须被翻译成人话（状态栏 + crash.log 都要有），免得有人删了让人对堆栈猜。
     @Test
     fun staleClassFailureIsExplainedInPlainChinese() {
-        // ① 自己包的类找不到 → 给出"重启 app"的诊断
+        // tuner.* 的类找不到 → 给出"重启 app"的诊断
         val stale = NoClassDefFoundError("tuner/audio/VocalIsolator")
         val diag = assertNotNull(tuner.app.CrashGuard.diagnoseStaleClasses(stale), "tuner.* 的类找不到应被诊断出来")
         assertTrue(diag.contains("重启 app"), "诊断里要给出可操作的动作：$diag")
 
-        // ② 包在 Caused by 里的也算（真实堆栈就是 NoClassDefFoundError → ClassNotFoundException）
         val wrapped = IllegalStateException("外层", ClassNotFoundException("tuner.audio.VocalIsolator"))
         assertNotNull(tuner.app.CrashGuard.diagnoseStaleClasses(wrapped), "Caused by 链里也要能认出来")
 
-        // ③ 别的异常不许硬套这句话（第三方库缺依赖等原因不同，套了会把人带偏）
+        // 别的异常不许硬套这句话（原因不同，套了会把人带偏）
         assertEquals(
             null,
             tuner.app.CrashGuard.diagnoseStaleClasses(IllegalStateException("普通业务错误")),
@@ -456,7 +380,6 @@ class StateIntegrationTest {
             "非 tuner.* 的类找不到不归这句话管",
         )
 
-        // ④ 走一遍真的处理器：crash.log 与状态栏摘要里都要出现这句人话
         val logFile = java.io.File("crash.log")
         logFile.delete()
         tuner.app.CrashGuard.install()
@@ -472,26 +395,14 @@ class StateIntegrationTest {
         logFile.delete()
         tuner.app.CrashGuard.clearReportedCrash()
     }
-    // ================================================================
-    // 以下 4 个测试盯的是【顺序不变式】：
-    // 用户原话："全部字帧一定是任何时候都是按时序从前到后依次对应歌词的一段前缀的，
-    //          中间要是更改了字帧或者歌词，字帧的一段后缀全都得改"
-    // 每个测试最后都断言 orderViolation(chars) == null —— 那是"任何时候"的可执行版本。
-    // ================================================================
+    // 以下测试盯的是【顺序不变式】（用户原话：字帧任何时候都是按时序从前到后对应歌词的一段
+    // 前缀，中间改了字帧或歌词，后缀全得改）—— 每个测试末尾都断言 orderViolation == null。
 
     // 造一个"音频已就位"的状态（共用 TestAudio 的同一份解码结果，不重复解码）
     private fun audioState() = TestAudio.state()
 
-    // ============================================
-    // 【测试】不管在哪儿点，时间轴【永远】是从前到后的
-    //
-    // 【语义变过一次，这里跟着改】用户先前的报障是"我在前面建不了字帧"，他的要求是：
-    // "我应该可以在任意位置创建字帧才对"。所以现在的规则是：
-    //   · 点在空白处（哪怕比已有的字帧更早）= 在这里【新建】一个槽，按时间插进列表对应位置
-    //   · 已有的字帧时间【一个都不动】（列表里前后移位，但时间戳不变）
-    // 旧实现是"往后点就追加、往前点就被推到前一个后面"，在新需求下是错的。
-    // 不管怎么点，最终必须满足【时间从前到后、互不重叠】这条不变式。
-    // ============================================
+    // 不管在哪儿点时间轴都必须从前到后：点在空白处（哪怕更早）= 新建一个槽；已有字帧的时间
+    // 一个都不动（旧实现会把它推到前一个后面 —— 用户报障"我在前面建不了字帧"）。
     @Test
     fun placingAlwaysKeepsTimeOrder() {
         val state = audioState()
@@ -504,7 +415,7 @@ class StateIntegrationTest {
             val firstEnd = first.endFrame
             assertEquals(4_000_000L, firstStart, "第一步应该落在 100 秒处")
 
-            // ★ 再往回点在 25 秒 —— 用户明确要求这里也能建（旧实现会把它推到 100.3 秒）
+            // ★ 往回点在 25 秒 —— 用户明确要求这里也能建（旧实现会把它推到 100.3 秒）
             state.placeCharAt(1_000_000L)
             assertEquals(2, state.project.chars.size, "往回点也应该新建出一个槽")
             val early = state.project.chars[0]
@@ -516,10 +427,8 @@ class StateIntegrationTest {
             assertTrue(early.endFrame <= late.startFrame, "两个槽不许重叠（前者终点 ≤ 后者起点）")
             assertEquals(null, orderViolation(state.project.chars), "放完之后必须满足不变式")
 
-            // 【新长度规则（2026-09-24 第二十轮）】25s 那个槽的终点已经顶到 100s 的起点
-            // （"不是最后一个字帧时，长度延伸到下一个字帧开始之前"），所以两者之间【没有缝隙】了：
-            // 再往中间点会被命令层拒绝 —— 这正是"缝隙不足就拒绝"的既有规则，
-            // 绝不能为了塞进去而把时间序弄乱。这一步把新规则显式钉住。
+            // ★ 前一个槽的终点已顶到后一个起点（长度延伸到下一个字帧之前）→ 中间没有缝隙，
+            // 再往中间点必须被命令层拒绝：绝不许为了塞进去而把时间序弄乱。
             assertTrue(early.endFrame == late.startFrame, "构造条件：前一个应已填满到后一个的起点")
             state.placeCharAt(2_000_000L)
             assertEquals(2, state.project.chars.size, "★ 缝隙被填满后，中间插不进去（拒绝而不是硬塞）")
@@ -529,7 +438,6 @@ class StateIntegrationTest {
             )
             assertEquals(null, orderViolation(state.project.chars))
 
-            // 往前插（在 10 秒）—— 依然按时间排到最前面，不变式不受影响
             state.placeCharAt(400_000L)
             assertEquals(3, state.project.chars.size)
             val starts = state.project.chars.map { it.startFrame }
@@ -544,10 +452,8 @@ class StateIntegrationTest {
         }
     }
 
-    // ============================================
-    // 【测试】删掉中间一个【已打轴】的字帧 → 后面的字帧整体前移，时间一个都不许变
-    // （用户明确要求："你不能删除后面所有字帧，你得全部向前移位"）
-    // ============================================
+    // 删掉中间一个已打轴的字帧 → 后面的整体前移、时间一个都不许变
+    //（用户要求"你不能删除后面所有字帧，你得全部向前移位"）
     @Test
     fun deletingMiddleCharShiftsSuffixForwardWithoutLosingTuning() {
         val state = audioState()
@@ -558,17 +464,13 @@ class StateIntegrationTest {
             val timesBefore = state.project.chars.take(4).map { it.startFrame }
             println("[删中间] 删之前：" + state.project.chars.mapIndexed { i, c -> "${state.project.lyricTextAt(i)}:${c.startFrame}" })
 
-            state.deleteChar(1)                  // 删掉中间那个（「二」）
+            state.deleteChar(1)                  // 删掉中间那个
 
             println("[删中间] 删之后：" + state.project.chars.mapIndexed { i, c -> "${state.project.lyricTextAt(i)}:${c.startFrame}" })
             println("[删中间] 状态栏 = ${state.statusMessage}")
             assertEquals(3, state.project.chars.size, "打了 4 个槽、删掉 1 个 → 还剩 3 个")
-            // 删掉的那个字帧本身当然没了（4 → 3），关键是【剩下那三个的时间一个都没变】，
-            // 而不是"后面三个被打回未打轴"（那样会只剩 1 个已打轴）
             assertEquals(3, state.project.placedCount, "★ 删一个只少一个：后面三个必须还在打轴状态（只是列表里前移）")
-            // 【关键】时间和字是两条独立的线：
-            //   时间槽：原来的 0/2/3 号槽（1.0s / 2.0s / 2.5s）原样留着
-            //   文字  ：歌词第 1/2/3 个字实时贴上去（「一」「二」「三」）—— 这就是"整体向前移位"
+            // 时间和字是两条独立的线：时间槽原样留着，文字按歌词下标实时贴上去
             assertEquals(listOf("一", "二", "三"), state.project.chars.mapIndexed { i, _ -> state.project.lyricTextAt(i) })
             assertEquals(
                 listOf(timesBefore[0], timesBefore[2], timesBefore[3]),
@@ -581,9 +483,7 @@ class StateIntegrationTest {
         }
     }
 
-    // ============================================
-    // 【测试】删掉【最后一个】字帧 → 前面的一律不动（列表里不用前移，时间更不许变）
-    // ============================================
+    // 删掉最后一个字帧 → 前面的一律不动（列表不用前移，时间更不许变）
     @Test
     fun deletingLastFrameKeepsTheRestUntouched() {
         val state = audioState()
@@ -592,7 +492,7 @@ class StateIntegrationTest {
             repeat(4) { i -> state.placeCharAt(1_000_000L + i * 500_000L) }
             val times = state.project.chars.map { it.startFrame }
 
-            state.deleteChar(3)                  // 删最后一个槽
+            state.deleteChar(3)
 
             assertEquals(3, state.project.chars.size, "删一个就少一个")
             assertEquals(3, state.project.placedCount, "剩下三个都还在打轴状态")
@@ -603,32 +503,26 @@ class StateIntegrationTest {
         }
     }
 
-    // ============================================
-    // 【测试】改歌词【完全不碰字帧】—— 这正是用户要的模型
-    // 用户原话："字帧是字帧！文字和字帧不绑定，你只需要保证实时渲染字帧上的文字就好了！"
-    // 所以：不管歌词怎么改（追加/改中间/变短/清空），字帧的数量、时间、简谱、音符
-    //      都必须【一个字节都不变】，变的只是"第 i 个槽上显示的字"。
-    // ============================================
+    // ★ 改歌词完全不碰字帧（用户原话"字帧是字帧！文字和字帧不绑定"）：不管追加 / 改中间 /
+    // 变短 / 清空，字帧的数量、时间、简谱都必须一个字节都不变，变的只是槽上显示的字。
     @Test
     fun editingLyricsNeverTouchesTheFrames() {
         val state = audioState()
         try {
             state.applyLyrics("一二三四五")
             repeat(3) { i -> state.placeCharAt(1_000_000L + i * 500_000L) }   // 打 3 个槽
-            state.selectChar(0); state.setJianpu(5)                            // 给第 1 个槽填个简谱
+            state.selectChar(0); state.setJianpu(5)                            // 给第 1 个槽填简谱
             val times = state.project.chars.map { it.startFrame }
             val jianpu = state.project.chars.map { it.jianpu }
             val frames = state.project.chars.size
             println("[改词] 打轴后：" + state.project.chars.mapIndexed { i, c -> "${state.project.lyricTextAt(i)}:${c.startFrame}" })
 
-            // ① 末尾追加字 → 字帧照样不动，多出来的字等你在波形上继续点
             state.applyLyrics("一二三四五六七")
             assertEquals(frames, state.project.chars.size, "改歌词不许增删字帧")
             assertEquals(times, state.project.chars.map { it.startFrame }, "时间必须一个都不变")
             assertEquals(7, state.project.lyricCount, "歌词变成 7 个字")
             println("[改词] 追加后：" + state.project.chars.mapIndexed { i, c -> "${state.project.lyricTextAt(i)}:${c.startFrame}" })
 
-            // ② 改中间那个字 → 第 2 个槽上显示的字实时变成新字（时间/简谱/音符都不动）
             state.applyLyrics("一X三四五六七")
             assertEquals(frames, state.project.chars.size, "改中间也不许动字帧")
             assertEquals(times, state.project.chars.map { it.startFrame }, "时间必须一个都不变")
@@ -637,14 +531,12 @@ class StateIntegrationTest {
             assertEquals(null, orderViolation(state.project.chars))
             println("[改词] 改中间后：" + state.project.chars.mapIndexed { i, c -> "${state.project.lyricTextAt(i)}:${c.startFrame}" } + " 状态栏 = " + state.statusMessage)
 
-            // ③ 歌词变短（只剩两个字）→ 字帧还是不动，多出来的槽显示"没有对应的字"
             state.applyLyrics("一X")
             assertEquals(frames, state.project.chars.size, "歌词变短也不许删字帧（那是用户调出来的时间）")
             assertEquals(times, state.project.chars.map { it.startFrame }, "时间必须一个都不变")
             assertEquals("", state.project.lyricTextAt(2), "第 3 个槽没有对应的字了 → 取到空串")
             assertTrue(state.statusMessage.contains("没有对应的字"), "状态栏要提醒有槽没字：${state.statusMessage}")
 
-            // ④ 歌词清空 → 字帧依然在
             state.applyLyrics("")
             assertEquals(frames, state.project.chars.size, "清空歌词也不许删字帧")
             assertEquals("", state.project.lyricTextAt(0))
@@ -654,13 +546,9 @@ class StateIntegrationTest {
         }
     }
 
-    // ============================================
-    // 【真实音频·整曲覆盖】★ 回归：铺稿必须铺到整首歌，不能只铺前半段
-    //
-    // 用真实素材实测：80% 阈值下这首歌的起音是"22.3~100.6s(311 个) · 113.9~172.8s(257 个)"
-    // 两段（中间有 13 秒间奏）。老版"取最长且最早的一段"把 113.9 秒之后的 257 个起音
-    // 全丢了，字帧只铺到 100.6 秒 —— 用户报障"起音是对了，但是整首歌你只覆盖了前半段"。
-    // ============================================
+    // ★ 真实音频回归：铺稿必须铺到整首歌。实测这首歌 80% 阈值下的起音分两段
+    // "22.3~100.6s(311 个) · 113.9~172.8s(257 个)"（中间 13 秒间奏）；老版"取最长且最早的一段"
+    // 把后 257 个全丢了 —— 用户报障"起音是对了，但整首歌只覆盖了前半段"。
     @Test
     fun autoCaptureCoversSecondHalfOfRealSong() {
         val state = loadAudioState()
@@ -683,9 +571,7 @@ class StateIntegrationTest {
         }
     }
 
-    // ============================================
-    // 【测试】←/→ 微调不许顶穿邻居（顶住了就停住并提示）
-    // ============================================
+    // ←/→ 微调不许顶穿邻居（顶住了就停住并提示）
     @Test
     fun nudgeStopsAtNeighbour() {
         val state = audioState()

@@ -1,25 +1,8 @@
-// ============================================
-// 【RhymeLyricsWriter.kt】把我们的打轴结果写成生态的**音游配置**（rhyme 槽位）
-//
-// 【为什么要有它】用户 2026-10-05："要符合人家规定啊，base 五项当然要齐全，
-// 此外动态歌词（也叫音游配置）也当然要打包进去。"
-// 生态的 `rhyme` 槽位就是"动态歌词/琴韵谱面"（逐字时间 + 简谱 + 滑音）—— 和我们打轴的
-// 产物一模一样；把它按生态格式写出来，ylcs（游戏端）才能直接用我们打好的轴。
-//
-// 【格式出处】官方协议 rachel-ylcs/ylcs-kmp 的 ylcs-docs/docs/tool/mod.md + 谱面实现
-// （本工程的 RhymeLyricsParser 就是按它写的）：
+// 把打轴结果写成生态的音游配置（rhyme 槽位）—— 生态的 rhyme 就是"逐字时间 + 简谱 + 滑音"，与我们的产物一模一样，
+// 按生态格式写出来 ylcs（游戏端）才能直接用打好的轴。格式出处：官方 ylcs-docs/docs/tool/mod.md：
 //   { id, duration(ms), chorus:[{start,end}], lyrics:[{ text, start(行起点 ms),
 //       theme:[{ type:"Note"|"Slur", ch, end(行内偏移 ms), scale: Int | [Int] }] }] }
 //   scale 1..7 = 中音、8..14 = 高音、15..21 = 低音；数组 = 一字多音（Slur）。
-//
-// 【我们的模型 → 谱面】我们这边是"扁平的字帧槽 + 歌词原文"，谱面那边是"行 → 字 → 音"：
-//   · **按行分组全靠歌词原文**（lyricsText，带换行）：每行 parseLyrics 一遍，
-//     数出这一行占几个"音符槽"，再从扁平槽列表里按顺序取 —— 所以 lyricsText 必须在 tuner 槽位里。
-//   · 一字多音（noteSlots > 1）→ type = "Slur"、scale = 那几个槽的音阶列表（正好是逆过程）；
-//   · 简谱 1..7 → scale = jianpu；高八度点 → +7；低八度点 → +14（= RhymeLyricsParser.scaleToJianpu 的逆）；
-//   · 没填简谱 / 休止符 → 不写 scale 字段（官方解析器："没写 scale：只当时间槽"）；
-//   · 没打轴的行不进谱面（没有时间信息的行写进去也是废数据）。
-// ============================================
 package tuner.lyrics
 
 import kotlinx.serialization.json.Json
@@ -72,9 +55,9 @@ object RhymeLyricsWriter {
         val textLines = lyricsText?.split('\n')?.filter { it.isNotBlank() } ?: emptyList()
         val perLineChars = textLines.map { parseLyrics(it) }
 
-        // ② 按行取扁平槽列表（每行占几个槽 = 该行各字的 noteSlots 之和）
-        // 【分组自检】逐行"解析出的槽数"之和必须等于扁平槽总数 —— 不一致说明分行错了
-        // （连字符跨行等情形会让逐行解析和整段解析不一致），这时宁可整段并成一行，也不能丢音
+        // ② 按行取扁平槽列表（每行占几个槽 = 该行各字的 noteSlots 之和）。
+        // 【分组自检】逐行"解析出的槽数"之和必须等于扁平槽总数；不一致说明分行错了（连字符跨行等），
+        // 这时不能丢音 —— 见下面按时间间隙分行的兜底。
         val slotsPerLine = perLineChars.map { lcs -> lcs.sumOf { it.noteSlots.coerceAtLeast(1) } }
         val totalSlots = slotsPerLine.sum()
         val groupingIsSafe = totalSlots == project.chars.size

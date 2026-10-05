@@ -1,161 +1,96 @@
-// ============================================
-// 【Main.kt】应用外壳：Rachel 的固定开局写法
-// 整个窗口程序从这里启动；界面在 ui/TunerScreen.kt 里
-// ============================================
-
-// 【包声明】本文件住在 tuner 包里（目录 src/desktopMain/kotlin/tuner/ 要一致）
+// 应用外壳：Rachel 的固定开局写法。整个窗口程序从这里启动，界面在 ui/TunerScreen.kt 里。
 package tuner
 
-// 【导入区】import = "去别人家借东西"，声明后才能用简写
-
-// 借窗口尺寸类：DpSize(宽, 高) 是"设计像素"单位的尺寸
 import androidx.compose.ui.unit.DpSize
 
-// 借长度单位 dp：Design Pixel，物理像素按屏幕缩放换算
 import androidx.compose.ui.unit.dp
 
-// 借 @Composable 注解：标记"这个函数描述界面"，声明式 UI 的门票
 import androidx.compose.runtime.Composable
 
-// 借 LaunchedEffect：组合里"只跑一次"的副作用（这里用来在启动时把窗口最大化）
 import androidx.compose.runtime.LaunchedEffect
 
-// 借 withFrameNanos：挂起到"下一帧"（用它保证框架先设好 maximizedBounds，见 BeginContent 的说明）
+// withFrameNanos：挂起到"下一帧"（保证框架先设好 maximizedBounds，见 BeginContent）
 import androidx.compose.runtime.withFrameNanos
 
-// 借 Rachel 的应用基类：★核心★ 你的应用类必须继承它（框架"反过来调用你"）
+// ★ 应用类必须继承 Rachel 的 PlatformApplication（框架"反过来调用你"）
 import love.yinlin.compose.PlatformApplication
 
-// 借 Rachel 的窗口控制器与默认标题栏：**样式仍是框架默认栏**（用户要求 master 与 ylcs 统一），
-// 覆写 TopBar 只是为了把"关闭"包一层未保存提示 —— 视觉上一个像素都没改
+// 样式仍是框架默认标题栏（master 与 ylcs 统一）；覆写 TopBar 只是为了把"关闭"包一层未保存提示，视觉没改
 import love.yinlin.compose.DefaultTopBar
 import love.yinlin.compose.WindowController
 
-// 借平台判断：macOS 的 Dock 图标要单独设一次，所以得知道自己在哪个平台
-// （框架给的 platform 值，内部按 os.name 判定，不是自己再解析一遍系统信息）
+// macOS 的 Dock 图标要单独设一次，所以要知道平台（框架的值，内部按 os.name 判定）
 import love.yinlin.platform.Platform
 import love.yinlin.platform.platform
 
-// 借 Compose 资源类型：框架的 icon 插槽要求 DrawableResource
 import org.jetbrains.compose.resources.DrawableResource
 
-// 借本工程自动生成的资源访问器：Res.drawable.app_icon（图标本体在
-// src/desktopMain/composeResources/drawable/app_icon.png，包名在 build.gradle.kts 里钉成 tuner.resources）
+// 框架的 icon 插槽要求 DrawableResource；图标本体在 src/desktopMain/composeResources/drawable/
 import tuner.resources.Res
 import tuner.resources.app_icon
 import tuner.resources.app_icon_mac   // macOS 专用：圆角方形 + 透明边（按平台二选一，见下面 icon 覆写）
 
-// 借平台上下文：全平台统一的单例 PlatformContext.Instance
 import love.yinlin.foundation.PlatformContext
 
-// 借懒引用：LazyReference + by 委托，让 app 变量全局可用
-// ⚠️ 官方文档写的是 LazyStateReference，是笔误，真名在 love.yinlin.extension 包
+// ⚠️ 官方文档写的 LazyStateReference 是笔误，真名在 love.yinlin.extension 包
 import love.yinlin.extension.LazyReference
 
-// 借 AWT 的屏幕信息：用来把"还原尺寸/最小尺寸"夹进屏幕工作区（全平台通用，见下面 workArea）
+// AWT 的屏幕信息（把"还原尺寸/最小尺寸"夹进屏幕工作区）与 Dock/任务栏图标
 import java.awt.Dimension
 import java.awt.GraphicsEnvironment
-
-// 借 AWT 的 Dock/任务栏图标接口与图片解码：macOS 的 Dock 图标要单独设一次（见 BeginContent）
 import java.awt.Taskbar
 import java.io.ByteArrayInputStream
 import javax.imageio.ImageIO
 
-// ============================================
-// 【自引用】Rachel 的固定开局三行，照抄即可，每个项目都一样
-// ============================================
-
-// ① 先声明"将会有一个 TunerApplication"（此时还没创建，所以叫"懒"引用）
+// Rachel 的固定开局三行：先声明"将会有一个 TunerApplication"（用到才建），再用 by 委托全局访问。
 private val mApp = LazyReference<TunerApplication>()   // 全局唯一实例的"懒引用"（Rachel 的 LazyReference：用到才建）
 
-// ② by 委托：以后代码里写 app 就等价于拿到 TunerApplication 的实例
-//    这是框架给的全局访问点——任何文件里都能用 app 拿到你的应用
 val app: TunerApplication by mApp   // 方便外部拿这个实例（by mApp = 委托给它）
 
-// ============================================
-// 【应用类】整个程序的核心：继承 PlatformApplication = "框架调用你"的约定
-// 尖括号里的 TunerApplication 是泛型参数，告诉框架"我这个类就是应用本体"
-// ============================================
+// 整个窗口程序：继承 Rachel 的 PlatformApplication。
 class TunerApplication(private val startupArgs: Array<String> = emptyArray()) : PlatformApplication<TunerApplication>(mApp, PlatformContext.Instance) {   // 整个窗口程序：继承 Rachel 的 PlatformApplication
 
-    // 【属性覆写】窗口标题（框架留的平台配置插槽，不写就是空标题）
     override val title: String = "歌词打轴器 · lyrics-tuner"   // 窗口标题
 
-    // ============================================
-    // 【应用图标】用户 2026-10-03 报："icon 是不是该改一下？包括 Dock 显示的和左上角显示的。"
-    // 查清了原因：框架的 icon 插槽默认是 null，而 WindowController 对 null 的处理是
-    // `rememberVectorPainter(Icons.ComposeMultiplatform)` —— 也就是说，在此之前
-    // **标题栏和 Dock 上显示的是 Compose Multiplatform 的官方 logo**（不是我们的图标）。
-    // 现在换成工程自己的图标（ui 里那个"小房子 + 简谱 1 + 波形"，见 composeResources/drawable/）。
-    // 这一处同时喂给两处：框架把它交给 Compose 的 Window(icon=)，标题栏（默认版）也读它。
-    // ============================================
-    // ============================================
-    // 【图标按平台选】用户 2026-10-05："应该在 mac 上做圆角方形透明边去做 mac 的适配，
-    // 但在 win 和 linux 上的先不改。"
-    //   · macOS  → app_icon_mac.png：内容缩进到 80.5%（Big Sur 图标栅格）+ squircle 圆角 + 四周透明；
-    //   · Win/Linux → app_icon.png：方形满幅（沿用原图那种"整块方形"的观感，不动）。
-    // 两个文件是同一套画法生成出来的（角色立绘 + 右上角金色小房子 + 青色波形），只是外边形状不同。
-    // ============================================
+    // ★ 必须自己给 icon：框架的 icon 插槽默认 null，而 WindowController 对 null 的处理是
+    // rememberVectorPainter(Icons.ComposeMultiplatform) —— 不覆写的话标题栏和 Dock 上就是 Compose 官方 logo。
+    // macOS 用 app_icon_mac（Big Sur 栅格 80.5% + squircle 圆角 + 透明边），Win/Linux 用满幅方形的 app_icon。
     override val icon: DrawableResource =
         if (Platform.contains(Platform.MacOS)) Res.drawable.app_icon_mac   // macOS：圆角方形 + 透明边
         else Res.drawable.app_icon                                          // Win/Linux：方形满幅（先不改）
 
-    // ============================================
-    // 【屏幕工作区】= 当前显示器的尺寸 − 任务栏/Dock/菜单栏（AWT 的 maximumWindowBounds 就是"能摆窗口的区域"）
-    // 为什么用"工作区"而不是整块屏幕：整块屏幕会把窗口铺到任务栏底下，按钮被压住点不着。
-    // 为什么用 runCatching 兜住：无图形环境（headless，比如纯命令行跑测试）里这个方法会抛异常；
-    // 拿不到就返回 null → 后面退回 Constants 里的设计基准尺寸，绝不因为"问不到屏幕"就崩在启动阶段。
-    // 只问一次（进程活着的期间屏幕尺寸不会变），所以存成普通 val 就够，不需要可观察状态。
-    // ============================================
+    // 屏幕工作区 = 显示器尺寸 − 任务栏/Dock/菜单栏（用整块屏幕会把窗口铺到任务栏底下、按钮点不着）。
+    // runCatching 给无图形环境（headless，跑测试）兜底：拿不到就 null → 退回设计基准尺寸。
     private val workArea: Dimension? = runCatching {   // 屏幕工作区尺寸（拿不到 = null）
         GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds.size
     }.getOrNull()
 
-    // 【属性覆写】初始窗口尺寸 —— 注意：启动时会立刻最大化（见下面的 BeginContent），
-    // 所以这个尺寸的实际身份是"用户点还原之后回到多大"。它必须夹进屏幕工作区：
-    // 在 1366×768 的笔记本上写死 1920×1080，一还原就会得到一个比屏幕还大、
-    // 标题栏（连同还原/最大化按钮）够不着的窗口 —— 用户只能强杀进程。
+    // 启动时会立刻最大化，所以这个尺寸的实际身份是"用户点还原之后回到多大"。
+    // ★ 必须夹进屏幕工作区：在 1366×768 上写死 1920×1080，一还原就是够不着标题栏的窗口 —— 只能强杀进程。
     override val initSize: DpSize = DpSize(   // 初始窗口尺寸 = 还原尺寸（夹进屏幕）
         Constants.fitToScreen(Constants.WINDOW_WIDTH, workArea?.width ?: 0).dp,
         Constants.fitToScreen(Constants.WINDOW_HEIGHT, workArea?.height ?: 0).dp,
     )
 
-    // 【属性覆写】最小窗口尺寸（窗口缩不到比这更小）—— 同样夹进屏幕：
-    // "最小 1200×800"在小屏上等于"必然超出屏幕"，那会把窗口钉死成比屏幕还大。
+    // 同样夹进屏幕："最小 1200×800"在小屏上等于"必然超出屏幕"，会把窗口钉死成比屏幕还大。
     override val minSize: DpSize = DpSize(   // 最小窗口尺寸（夹进屏幕）
         Constants.fitToScreen(Constants.WINDOW_MIN_WIDTH, workArea?.width ?: 0).dp,
         Constants.fitToScreen(Constants.WINDOW_MIN_HEIGHT, workArea?.height ?: 0).dp,
     )
 
-    // ============================================
-    // 【默认最大化】用户要求（2026-10-03）："任何平台都改成默认全屏，就是屏幕全填充，
-    //   不一定要进到那个特殊的全屏状态"。
-    // 所以选【最大化】而不是独占全屏（WindowPlacement.Fullscreen）：
-    //   · 最大化 = 填满屏幕工作区，但仍然是普通窗口：任务栏/Dock 还在、能还原、能最小化，
-    //     多显示器与系统缩放由系统负责 —— 正是"屏幕全填充但不必进特殊全屏"要的效果；
-    //   · 独占全屏会盖掉任务栏，而本工程没有任何"退出全屏"的快捷键，
-    //     用户一旦进去只能靠标题栏按钮摸索 —— 风险大于收益，故不采用。
-    //
-    // 为什么放在 BeginContent、而不是 run() 之前：Rachel 框架在窗口内容的第一个 LaunchedEffect 里
-    // 调 Fixup.swingWindowMaximizeBounds 设置 maximizedBounds（修 Windows 上"最大化会盖住任务栏"
-    // 的 Swing 老 bug）。那个 LaunchedEffect 声明得比这里早，但"同一次组合里协程谁先跑"不该被依赖
-    // —— 所以这里先**等一帧**再最大化，保证 maximizedBounds 已经就位，Windows 上不会闪一下盖住任务栏的窗口。
-    //
-    // 幂等：只在没最大化时才切（避免和框架自带的最大化按钮/双击标题栏打架）。
-    // 还原路径完全沿用框架：标题栏的 CropSquare 按钮、或双击标题栏 → 回到 initSize 的窗口态。
-    // ============================================
+    // 选【最大化】而不是独占全屏：最大化仍填满工作区且是普通窗口（任务栏/Dock 还在、能还原、多显示器与
+    // 系统缩放由系统负责）；独占全屏会盖掉任务栏，而本工程没有"退出全屏"的快捷键 —— 风险大于收益。
+    // ★ 放在 BeginContent 而不是 run() 之前：框架在窗口内容的第一个 LaunchedEffect 里调
+    // Fixup.swingWindowMaximizeBounds（修 Windows"最大化盖住任务栏"的 Swing 老 bug），而"同一次组合里协程
+    // 谁先跑"不该被依赖，所以先等一帧再最大化。幂等：只在没最大化时才切（免得和框架的最大化按钮打架）。
     @Composable
     override fun BeginContent() {   // 窗口内容开始前的钩子：这里只做"启动即最大化" + macOS 的 Dock 图标
         LaunchedEffect(Unit) {   // 只跑一次（换主题/重画都不会重跑）
             withFrameNanos { }   // 等第一帧过去：让框架先设好 maximizedBounds（Windows 的任务栏修复）
-            // 【顶部菜单栏】把"保存/导入/导出"这些工程动作做专业（用户 2026-10-05 的要求）：
-            //   macOS → 融进**系统菜单栏**（屏幕顶部，原生 UI，mac 独一份）；
-            //   Windows/Linux → 窗口内的 JMenuBar。
-            // 必须等首帧：Windows/Linux 那条路要"从窗口列表里找 Compose 窗口"，窗口没建好就找不到。
+            // 顶部菜单栏必须等首帧：Windows/Linux 那条路要"从窗口列表里找 Compose 窗口"，窗口没建好就找不到。
             tuner.app.NativeMenuBar.install(state)
             if (!controller.maximize) controller.toggleMaximize()   // 没最大化就最大化（框架自带的切换）
             setDockIconOnMac()   // macOS：Dock 图标要单独设一次（见下面的说明）
-            // 启动日志打一行：跟 GESTURE_BUILD 同样的用途 —— 确认跑的确实是新代码（窗口行为肉眼容易看错）
             println(
                 "[启动] 平台 = $platform · 窗口默认最大化（屏幕工作区 ${workArea?.width ?: 0}x${workArea?.height ?: 0}，" +
                     "还原尺寸 ${initSize.width.value.toInt()}x${initSize.height.value.toInt()}）"
@@ -163,23 +98,13 @@ class TunerApplication(private val startupArgs: Array<String> = emptyArray()) : 
         }
     }
 
-    // ============================================
-    // 【macOS 的 Dock 图标】为什么不能只靠 override val icon：
-    //   icon 交给 Compose 的 Window(icon=) 之后，落到 AWT 的是"窗口图标"；
-    //   而 macOS 的 **Dock 图标是"应用程序图标"**，两者不是一个东西（各平台行为也不统一）。
-    //   所以这里按 macOS 的官方途径（java.awt.Taskbar）再显式设一次 —— 用户明确要看 Dock 上的图标。
-    // 三个细节：
-    //   · 读的是同一份资源（Res.readBytes），不再往仓库里塞第二张图；
-    //   · Taskbar 在没这个能力的环境（headless、部分 Linux）会抛异常 → runCatching 兜住，
-    //     图标设不上只是不好看，绝不能让程序起不来；
-    //   · LaunchedEffect 跑在 Compose 的主调度器上，桌面端就是 AWT 的 EDT，所以这里的
-    //     Taskbar 调用天然在 EDT 上（AWT 的规矩：这类调用要走 EDT）。
-    // ============================================
+    // 光靠 override val icon 不够：那落到 AWT 的是"窗口图标"，而 macOS 的 **Dock 图标是"应用程序图标"**。
+    // 所以按官方途径（java.awt.Taskbar）再设一次。Taskbar 在 headless/部分 Linux 会抛异常 → runCatching 兜住
+    //（图标设不上只是不好看，不能让程序起不来）；LaunchedEffect 的调度器在桌面端就是 AWT 的 EDT。
     private suspend fun setDockIconOnMac() {
         if (!Platform.contains(Platform.MacOS)) return   // 只有 macOS 需要（也是唯一有 Dock 的平台）
         runCatching {
-            // macOS 用 squircle（圆角方形透明边）那一版 —— 和上面 override val icon 的选择保持一致
-            val bytes = Res.readBytes("drawable/app_icon_mac.png")   // macOS 的图标资源
+            val bytes = Res.readBytes("drawable/app_icon_mac.png")   // 与上面 override val icon 的选择保持一致
             val image = ImageIO.read(ByteArrayInputStream(bytes))
             // isSupported 是【实例方法】（不是静态方法）：先拿到 Taskbar 再问它支不支持设图标
             val taskbar = Taskbar.getTaskbar()
@@ -189,53 +114,31 @@ class TunerApplication(private val startupArgs: Array<String> = emptyArray()) : 
         }.onFailure { println("[启动] Dock 图标设置失败（不影响使用）：${it.message}") }
     }
 
-    // ============================================
-    // 【状态放在应用级】整个工程唯一的一份 TunerState：放这里（应用级单例），
-    // 让"关闭提示"（TopBar 的关闭动作）与"界面"（Content）都能拿到它 ——
-    // 原来它建在 TunerScreen 的 remember 里，TopBar 那边根本够不着，关闭提示就没法拦。
-    // ============================================
+    // 状态放应用级：关闭提示（TopBar 的关闭动作）与界面（Content）都要拿到它。
+    // 原来它建在 TunerScreen 的 remember 里，TopBar 那边够不着，关闭提示就没法拦。
     val state = tuner.app.TunerState()
 
-    // 【界面插槽】框架画界面时会调用这个函数 —— 你唯一需要"填空"的地方
-    // 真正的界面在 TunerScreen() 里（ui/TunerScreen.kt），这里只负责"接上去"
     @Composable
     override fun Content() {   // 框架画界面时调这里——你唯一要"填空"的地方
         tuner.ui.TunerScreen(state)   // 真正的界面（ui/TunerScreen.kt）；状态注入（应用级那一份）
     }
 
-    // ============================================
-    // 【关闭前的保存提示】用户 2026-10-05："最重要的应该是关闭软件要有保存提示。"
-    // 框架的关闭只有一条路（标题栏关闭按钮 → onExit = destroyPoolBefore + exitApplication），
-    // 所以在这里把 onExit 包一层：有未保存的改动就先问（保存并退出 / 不保存退出 / 取消）。
-    // ★ 样式与行为都还是框架默认栏（DefaultTopBar 原样），一个像素都没改。
-    // ============================================
+    // 关闭只有框架这一条路（标题栏关闭按钮 → onExit），所以把 onExit 包一层：
+    // 有未保存的改动就先问（保存并退出 / 不保存退出 / 取消）。样式与行为都还是框架默认栏，一个像素没改。
     @Composable
     override fun TopBar(controller: WindowController, onExit: () -> Unit) {
         DefaultTopBar(controller, onExit = { tuner.ui.CloseGuard.confirmBeforeExit(state, onExit) })
     }
 }
 
-// ============================================
-// 【入口】程序从这行开始执行
-// fun main() = ... 是"表达式函数体"：函数体只有一行时省略花括号
-// TunerApplication(args).run() 里是框架的一百多行启动代码（窗口创建/渲染循环/
-// 事件分发/主题），你永远不用写 —— 这就是"框架"
-// ============================================
-// 【签名带上 args】支持 `--open <文件>`（创新清单 4.2：双击 .rachel 就打开）。
-// 原来是无参 main()；`main(args: Array<String>)` 是 JVM 标准入口签名，启动方式不变。
+// main 带 args 是为了支持 `--open <文件>`（双击 .rachel 就打开），仍是 JVM 标准入口签名。
 fun main(args: Array<String>) {
-    // 【三桌面自检】一行说清这个平台上哪些能力成立（用户报障时先看这行）
-    println("[启动] " + tuner.app.PlatformAudit.describe())
-    // 【第一件事】装崩溃兜底：任何线程的未捕获异常都写进 crash.log
-    // （必须在建窗口之前装，否则启动阶段的异常照样没记录）
+    println("[启动] " + tuner.app.PlatformAudit.describe())   // 一行说清这个平台上哪些能力成立（用户报障时先看这行）
+    // 装崩溃兜底必须在建窗口之前，否则启动阶段的异常照样没记录。
     tuner.app.CrashGuard.install()
-    // 【--open 参数】存起来给界面层用（界面拿不到 main 的参数，见 StartupArgsHolder）
-    tuner.app.StartupArgsHolder.set(args)
-    // 【版本标记】这个项目最大的坑之一是"改了手势却以为没生效"：Compose Hot Reload
-    // **不会**替换 pointerInput 里正在跑的手势协程，用户看到的还是旧行为（为这件事报障过三次）。
-    // 所以启动时打一行带版本号的日志：确认自己跑的是不是新代码，看这一行最快。
-    // 【主修饰键按平台写】macOS 上是 ⌘（用户 2026-10-05 指出 mac 的修饰键语义不同）——
-    // 这行是排查"跑的是不是新代码"时第一眼看的日志，写错会把人带偏，所以走 Shortcuts。
+    tuner.app.StartupArgsHolder.set(args)   // 界面层拿不到 main 的参数，所以存起来给它用
+    // ★ 这行是为了"改了手势却以为没生效"：Compose Hot Reload 不会替换 pointerInput 里正在跑的手势协程，
+    // 看版本号最快确认跑的是不是新代码（为这件事报障过三次）。修饰键走 Shortcuts 保证 mac 显示 ⌘。
     println(
         "[启动] 手势版本 = ${tuner.Constants.GESTURE_BUILD}" +
             "（单击=定位播放条；${tuner.app.Shortcuts.selectOnlyHint}=只选中）"

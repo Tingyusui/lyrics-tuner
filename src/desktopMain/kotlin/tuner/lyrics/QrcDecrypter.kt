@@ -1,20 +1,10 @@
-// ============================================
-// 【QrcDecrypter.kt】QRC 歌词解密器（移植自茶舍 ylcs-kmp，MIT 协议）
+// QRC 歌词解密器：移植自茶舍 ylcs-app（MIT）·
+// rachel-ylcs/ylcs-kmp · ylcs-app/mod-manager/src/desktopMain/kotlin/love/yinlin/util/QrcDecrypter.kt
 //
-// 【来源】rachel-ylcs/ylcs-kmp · ylcs-app/mod-manager/src/desktopMain/kotlin/love/yinlin/util/QrcDecrypter.kt
-//   本文件是**逐位移植**：DES 的 S 盒、置换表、密钥编排必须与原实现完全一致 ——
-//   错一个 bit 就解不出任何东西，而且不会报错（只会解出乱码）。所以算法部分一字未改，
-//   只做了三件事：换包名、去掉对 Rachel 的依赖（catchingNull）、补中文注释。
-//
-// 【QRC 是什么】QQ 音乐客户端的加密歌词格式（文件扩展名 .qrc）：
-//   · 磁盘上是【二进制密文】（不是文本！所以入口收 ByteArray，先转成十六进制字符串）；
-//   · 解密链路（顺序不能变）：十六进制 → XOR 密钥流 → 3 重 DES（EDE：解-加-解）→ zlib 解压 → UTF-8 的 XML
-//   · 解出来的 XML 里是一行行 `[行起点ms,行时长ms]字(字起点ms,字时长ms)…` 的【逐字】时间轴 ——
-//     这正好就是本工程要的"字帧"，所以打开 .qrc 可以一步把歌词和字帧都载进来（见 QrcLyricsParser）！
-//
-// 【为什么要自己移植而不是引依赖】QRC 是 QQ 音乐的私有格式，没有公开库；
-//   茶舍的实现（MIT）是现成的、经过实际使用的，逐位搬过来风险最低。
-// ============================================
+// 逐位移植：DES 的 S 盒、置换表、密钥编排必须与原实现完全一致 —— 错一个 bit 就解不出任何东西，
+// 而且不会报错（只会解出乱码）。所以算法一字未改，只换了包名、去掉对 Rachel 的依赖（catchingNull）、补注释。
+// 解密链路顺序不能变：十六进制 → XOR 密钥流 → 3 重 DES（EDE：解-加-解）→ zlib 解压 → UTF-8 的 XML。
+// 解出的 XML 是 `[行起点ms,行时长ms]字(字起点ms,字时长ms)…` 的逐字时间轴，正好就是本工程要的字帧。
 package tuner.lyrics
 
 import java.nio.charset.StandardCharsets
@@ -22,9 +12,7 @@ import java.util.HexFormat
 import java.util.Locale.getDefault
 import java.util.zip.Inflater
 
-// ============================================
-// 【QrcDecrypter】无状态单例：把 .qrc 密文解成 XML 文本
-// ============================================
+// 无状态单例：把 .qrc 密文解成 XML 文本。
 object QrcDecrypter {
 
     private const val XOR_KEY = "629F5B0900C35E95239F13117ED8923FBC90BB740EC347743D90AA3F51D8F411849FDE951DC3C609D59FFA66F9D8F0F7A090A1D6F3C3F3D6A190A0F7F0D8F966FA9FD509C6C31D95DE9F8411F4D8513FAA903D7447C30E74BB90BC3F92D87E11139F23955EC300095B9F6266A1D852F76790CAD64AC34AD6CA9067F752D8A166"
@@ -84,31 +72,28 @@ object QrcDecrypter {
         )
     )
 
-    // 【位提取之一】从字节数组里按【DES 的位序】取一位（DES 的位编号很反直觉：
-    // 它是"按 32 位一组、组内从高位往低位"编的，所以 byteIndex 要这么绕）
+    // DES 的位编号很反直觉：按 32 位一组、组内从高位往低位编，所以 byteIndex 要这么绕。
     private fun extractBitFromBytes(dataBytes: ByteArray, bitPosition: Int, shiftAmount: Int): Int {
         val byteIndex = (bitPosition / 32) * 4 + 3 - (bitPosition % 32) / 8
         val bitInByte = 7 - (bitPosition % 8)
         return ((dataBytes[byteIndex].toInt() shr bitInByte) and 0x01) shl shiftAmount
     }
 
-    // 【位提取之二】从一个 32 位整数里取第 bitPosition 位（左起），结果左移 shiftAmount
     private fun extractBitFromInt(dataInt: Int, bitPosition: Int, shiftAmount: Int): Int {
         return ((dataInt shr (31 - bitPosition)) and 0x00000001) shl shiftAmount
     }
 
-    // 【位提取之三】取一位后左移（保持高位），供 Feistel 里的 E 扩展置换用
+    // 取一位后左移（保持高位），供 Feistel 里的 E 扩展置换用。
     private fun extractBitLeftShift(dataInt: Int, bitPosition: Int, shiftAmount: Int): Int {
         return ((dataInt shl bitPosition) and -0x80000000) ushr shiftAmount
     }
 
-    // 【S 盒下标换算】6 bit 输入的中间两位当行、首尾两位当列（DES 规范的做法），
-    // 这里把它压成一个 0..63 的下标，S 盒表就是一维 64 项了
+    // 6 bit 输入的中间两位当行、首尾两位当列（DES 规范），压成一个 0..63 下标，S 盒表就是一维 64 项。
     private fun prepareSboxIndex(inputByte: Int): Int {
         return (inputByte and 0x20) or ((inputByte and 0x1f) shr 1) or ((inputByte and 0x01) shl 4)
     }
 
-    // 【初始置换 IP】按 DES 规范把 64 bit 输入重排成两个 32 位半块（state[0]/state[1]）
+    // 初始置换 IP：按 DES 规范把 64 bit 输入重排成两个 32 位半块（state[0]/state[1]）。
     private fun initialPermutation(state: IntArray, inputData: ByteArray) {
         state[0] = (extractBitFromBytes(inputData, 57, 31) or
                 extractBitFromBytes(inputData, 49, 30) or
@@ -178,7 +163,7 @@ object QrcDecrypter {
                 )
     }
 
-    // 【逆初始置换 IP-1】把两个 32 位半块拼回 8 字节输出
+    // 逆初始置换 IP-1：把两个 32 位半块拼回 8 字节输出。
     private fun inversePermutation(state: IntArray, output: ByteArray) {
         output[3] = (extractBitFromInt(state[1], 7, 7) or
                 extractBitFromInt(state[0], 7, 6) or
@@ -261,7 +246,7 @@ object QrcDecrypter {
                 ).toByte()
     }
 
-    // 【Feistel 轮函数 F】E 扩展(32→48) → 与轮密钥异或 → 8 个 S 盒(48→32) → P 置换
+    // Feistel 轮函数 F：E 扩展(32→48) → 与轮密钥异或 → 8 个 S 盒(48→32) → P 置换。
     private fun feistelFunction(state: Int, roundKey: ByteArray): Int {
         val expanded = IntArray(6)
         val t1 = (extractBitLeftShift(state, 31, 0) or
@@ -352,8 +337,8 @@ object QrcDecrypter {
                 )
     }
 
-    // 【密钥编排】PC-1 选出 56 bit → 每轮循环左移 → PC-2 压缩出 48 bit 轮密钥；
-    // mode = DECRYPT_MODE 时轮密钥倒序使用（DES 解密 = 轮密钥逆序加密）
+    // 密钥编排：PC-1 选出 56 bit → 每轮循环左移 → PC-2 压缩出 48 bit 轮密钥；
+    // mode = DECRYPT_MODE 时轮密钥倒序使用（DES 解密 = 轮密钥逆序加密）。
     private fun generateKeySchedule(masterKey: ByteArray, keySchedule: Array<ByteArray>, mode: Int) {
         val keyRotation: IntArray = intArrayOf(1, 1, 2, 2, 2, 2, 2, 2, 1, 2, 2, 2, 2, 2, 2, 1)
         val keyPermC: IntArray = intArrayOf(
@@ -402,7 +387,7 @@ object QrcDecrypter {
         }
     }
 
-    // 【16 轮 Feistel】最后一轮不交换左右半块（DES 的标准收尾）
+    // 16 轮 Feistel；最后一轮不交换左右半块（DES 的标准收尾）。
     private fun processDesBlock(inputBlock: ByteArray, keySchedule: Array<ByteArray>): ByteArray {
         val state = IntArray(2)
         initialPermutation(state, inputBlock)
@@ -417,21 +402,20 @@ object QrcDecrypter {
         return outputBlock
     }
 
-    // 【DES 加密】固定用 KEY2（QRC 的"中间那一步"就是加密，别改成解密 —— 那样整个格式就解不开了）
+    // 固定用 KEY2：QRC 的"中间那一步"就是加密，别改成解密 —— 那样整个格式就解不开了。
     private fun desEncrypt(data: ByteArray): ByteArray {
         val keySchedule = Array(16) { ByteArray(6) }
         generateKeySchedule(KEY2, keySchedule, ENCRYPT_MODE)
         return processInBlocks(data, keySchedule)
     }
 
-    // 【DES 解密】用给定的密钥
     private fun desDecrypt(data: ByteArray, key: ByteArray): ByteArray {
         val keySchedule = Array(16) { ByteArray(6) }
         generateKeySchedule(key, keySchedule, DECRYPT_MODE)
         return processInBlocks(data, keySchedule)
     }
 
-    // 【分块处理】按 8 字节一块跑 DES；最后不足 8 字节的块补零（与原实现一致）
+    // 按 8 字节一块跑 DES；最后不足 8 字节的块补零（与原实现一致）。
     private fun processInBlocks(data: ByteArray, keySchedule: Array<ByteArray>): ByteArray {
         val length = data.size
         val result = ByteArray(length)
@@ -447,19 +431,19 @@ object QrcDecrypter {
         return result
     }
 
-    // 【十六进制 → 字节】奇数长度时前面补一个 0（与原实现一致）
+    // 十六进制 → 字节：奇数长度时前面补一个 0（与原实现一致）。
     private fun hexToBytes(hexString: String): ByteArray {
         var hexString = hexString
         if (hexString.length % 2 != 0) hexString = "0$hexString"
         return HexFormat.of().parseHex(hexString)
     }
 
-    // 【字节 → 十六进制】大写（XOR 密钥是十六进制字符串，大小写要统一）
+    // 大写：XOR 密钥是十六进制字符串，大小写要统一。
     private fun bytesToHex(byteData: ByteArray): String {
         return HexFormat.of().formatHex(byteData).uppercase(getDefault())
     }
 
-    // 【XOR 密钥流】拿密文和固定密钥逐字节异或（密钥循环使用）—— 解密第一步
+    // XOR 密钥流：拿密文和固定密钥逐字节异或（密钥循环使用）—— 解密第一步。
     private fun xorHexStrings(hexStr1: String): String {
         val bytes1 = hexToBytes(hexStr1)
         val bytes2 = hexToBytes(XOR_KEY)
@@ -471,8 +455,8 @@ object QrcDecrypter {
         return bytesToHex(result)
     }
 
-    // 【3 重 DES（EDE）】顺序：用 KEY1 解 → 用 KEY2 加 → 用 KEY3 解，然后 zlib 解压成 UTF-8 文本。
-    // ⚠️ 中间那步是【加密】而不是解密，这是 QRC 的实际用法（不是笔误）
+    // 3 重 DES（EDE）：KEY1 解 → KEY2 加 → KEY3 解，然后 zlib 解压成 UTF-8 文本。
+    // ⚠️ 中间那步是【加密】不是解密，这是 QRC 的实际用法（不是笔误）。
     private fun decryptQrc(hexString: String): String {
         val encryptedData: ByteArray = hexToBytes(hexString)
         val step1 = desDecrypt(encryptedData, KEY1)
@@ -486,8 +470,8 @@ object QrcDecrypter {
         return String(decompressed, 0, decompressedLength, StandardCharsets.UTF_8)
     }
 
-    // 【整体流程】有些文件的十六进制串前面带 22 个字符的标记（解密平台标识），要先摘掉；
-    // 另外 QQ 音乐偶尔产出"截断的 XML"（缺尾部闭合标签），这里补上让解析器不炸
+    // 有些文件的十六进制串前面带 22 个字符的平台标记，要先摘掉；
+    // QQ 音乐偶尔产出"截断的 XML"（缺尾部闭合标签），这里补上让解析器不炸。
     private fun decryptByQrcHexContent(hexContent: String): String {
         val processedHex = if (hexContent.startsWith("9825B0ACE3028368E8FC6C")) hexContent.substring(22) else hexContent
         var decryptQrc = decryptQrc(xorHexStrings(processedHex))
@@ -497,7 +481,7 @@ object QrcDecrypter {
         return decryptQrc
     }
 
-    // 【对外唯一入口】密文进、XML 文本出；任何一步失败都返回 null（调用方给中文提示）
+    /** 对外唯一入口：密文进、XML 文本出；任何一步失败都返回 null（调用方给中文提示） */
     fun decrypt(data: ByteArray): String? =
         runCatching { decryptByQrcHexContent(bytesToHex(data)) }.getOrNull()   // 解密失败 = null，绝不抛给调用方
 }

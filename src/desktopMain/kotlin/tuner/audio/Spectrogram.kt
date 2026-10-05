@@ -1,34 +1,6 @@
-// ============================================
-// 【Spectrogram.kt】音频"旋律可视化"谱图（给钢琴窗当半透明衬底）
-//
-// 【用户要求（最新一版）】"mel 谱图帧率要高、分辨率要高、要清晰，这个很重要；
-//   实在不行用小波变换；还有阈值设高一点，或者创建一个能调阈值的滑块。"
-//
-// 【为什么用 STFT 而不是小波 / CQT】这决定是权衡过的，不是偷懒：
-//   · 小波（CQT）的好处是"低频长窗、高频短窗"的时频自适应；但它要做数十个不同长度的
-//     滤波器卷积，纯 Kotlin 实现 3 分钟音频要几十秒，或者得引入 FFT 重采样那套复杂算法。
-//   · 而钢琴窗只看 100~2000Hz 的旋律线：4096 点窗（9.77Hz 分辨率）已经能分开 G3 以上的半音
-//     （G3=196Hz，半音间隔 11.6Hz > 9.77Hz），低频那点差别本来也不是旋律要看的东西。
-//   · 真正决定"看起来清不清晰"的是【时间列有多密】和【画的时候有没有做插值】——
-//     这两项做好了，观感提升比换小波大得多。所以本版把力气花在这两处。
-//
-// 【本版为了"更清晰"做的四件事】
-//   ① 时间列加密 4 倍：hop 1024 → 256（25.6ms → 6.4ms 一列，39 → 156 帧/秒）。
-//      STFT 的窗长没变（频率分辨率不变），但重叠窗让能量的"起音斜坡"被描得更细，
-//      看上去音符边界更利落 —— 对打轴来说正好是"这一声从哪一帧开始"更容易看准。
-//   ② 频率格加密 2 倍：48 → 96 格（每半音约 1.85 格），并且用【线性插值】取该格的幅度
-//      （不再取最近的一个 FFT 频点），画面不会有"台阶格子"。
-//   ③ 并行计算：列之间互不依赖，按 CPU 核数分块并行（每块用自己的 FFT 缓冲，无锁）。
-//      列数翻了 4 倍，靠并行把总时间压回 1~3 秒（后台一次，不打扰界面）。
-//   ④ 绘制时线性插值放大（见 SpectrogramLayer.kt 的 filterQuality）——
-//      这一条对"清不清晰"影响最大：48 格放大到 367 像素高，不插值就是一片横条纹。
-//
-// 【参数】（40kHz 素材）
-//   fftSize = 4096 → 频率分辨率 40000/4096 ≈ 9.8Hz
-//   hop     = 256  → 每列 6.4ms（156 列/秒）
-//   频段    = 100Hz ~ 2000Hz（人声/钢琴旋律的主要能量）
-//   分箱    = 96 个对数等宽格（100→2000Hz 跨 4.32 个八度 ≈ 每格 0.045 八度 ≈ 半个半音）
-// ============================================
+// 旋律谱图（给钢琴窗当半透明衬底）。用 STFT 而不是小波/CQT：小波要做数十个不同长度的滤波器卷积，
+// 纯 Kotlin 对 3 分钟音频要几十秒；而钢琴窗只看 100~2000Hz，4096 点窗（9.77Hz）已能分开 G3 以上的半音。
+// 真正决定"清不清晰"的是时间列有多密、画的时候有没有插值：hop=256（6.4ms 一列）、96 个对数等宽格（约每格半音）。
 package tuner.audio
 
 import java.util.concurrent.Executors
@@ -42,10 +14,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-// ============================================
-// 【Spectrogram】一张算好的谱图（不可变；能量已归一化到 0..1）
-// data 的排列：[时间帧][频率格] 行优先（frame * binCount + bin）
-// ============================================
+// 一张算好的谱图（不可变；能量已归一化到 0..1）。data 排列：[时间帧][频率格] 行优先（frame * binCount + bin）。
 class Spectrogram internal constructor(
     val frameCount: Int,        // 时间列数（每 hopFrames 个源采样一列）
     val binCount: Int,          // 频率格数（对数等宽）
@@ -68,26 +37,15 @@ class Spectrogram internal constructor(
         return minFreqHz * (maxFreqHz / minFreqHz).pow(t)   // 对数等宽
     }
 
-    // ============================================
-    // 【谱图覆盖的音高范围】—— 钢琴窗"只显示这一段"的依据
-    // 用户要求："钢琴窗直接不要 mel 谱图之外的部分"：谱图只分析 100~2000Hz，
-    // 那钢琴窗的可滚动音域就夹在这段对应的音高里（约 43~96，即 G2~C7），
-    // 于是画面上不会出现"一大片没有谱图的空白音区"，谱图也永远铺满钢琴窗。
-    // ============================================
+    // 钢琴窗"只显示谱图覆盖的那段音高"（用户要求不要 mel 谱图之外的部分）：画面上不会出现没有谱图的空白音区。
     val minPitch: Int get() = floor(pitchOfFrequency(minFreqHz)).toInt()    // 100Hz ≈ 43.3 → 43
     val maxPitch: Int get() = ceil(pitchOfFrequency(maxFreqHz)).toInt()     // 2000Hz ≈ 95.2 → 96
 
     /** 谱图覆盖的音高范围（闭区间） */
     val pitchRange: IntRange get() = minPitch..maxPitch
 
-    // ============================================
-    // 【源帧 → 谱图列】把工程的采样帧（Long）换成谱图列号（供绘制层用）
-    // ⚠️ STFT 的第 k 列覆盖的是 [k*hop, k*hop + fftSize) 这段声音，它的"中心"在
-    //    k*hop + fftSize/2。所以画图时的对应关系是：
-    //      源帧 f ↔ 列 (f - fftSize/2) / hop
-    //    不做这个补偿的话整张谱图会整体偏右半个窗长（约 51ms），
-    //    看起来"谱图比唱的声音晚一点" —— 打轴时这就是明显的错位。
-    // ============================================
+    // ★ 源帧 ↔ 谱图列必须补半个窗长：第 k 列覆盖 [k*hop, k*hop + fftSize)，中心在 k*hop + fftSize/2。
+    // 不补偿整张谱图会整体偏右约 51ms，看起来"谱图比唱的声音晚一点"，打轴时就是明显错位。
     fun frameToColumn(sourceFrame: Long): Double =
         (sourceFrame - fftSize / 2.0) / hopFrames
 
@@ -95,7 +53,6 @@ class Spectrogram internal constructor(
     fun columnToFrame(column: Double): Long = (column * hopFrames + fftSize / 2.0).toLong()
 
     companion object {
-        // 【参数】见文件头"参数"
         const val FFT_SIZE = 4096
         const val HOP_FRAMES = 256        // 6.4ms 一列（156 列/秒）——用户要求"帧率要高"
         const val BIN_COUNT = 96          // 96 格（每半音约 1.85 格）——用户要求"分辨率要高"
@@ -103,37 +60,24 @@ class Spectrogram internal constructor(
         const val MAX_FREQ_HZ = 2000.0
         private const val DB_FLOOR = -75.0        // 归一化下限（比这更轻的都算静音）
 
-        // 【显示阈值默认值】"功率太低不显示"的那条线（0.80 ≈ 比峰值低 2dB，只留最响的部分）。
-        // ★ 放在 audio 层而不是 ui 层：app（TunerState）也要用它，而依赖方向是 ui → app → audio，
-        //   app 反向 import ui 的常量就乱套了。用户在控制条上的滑块调的就是这个值。
-        // 【阈值范围】用户要求（2026-09-25）："把阈值改成 0% 到 100%" —— 全范围开放：
-        //   有了纯人声谱（原曲 − 伴奏，伴奏消掉）之后 0% 也能看清旋律（底噪都消掉了），
-        //   100% 只留最强格。默认仍是 80%（原曲模式下它才是"看得清"的值）。
+        // 显示阈值："功率太低不显示"的那条线（0.80 ≈ 比峰值低 2dB）。范围 0%~100% 全开放：有纯人声谱后
+        // 0% 也能看清旋律、100% 只留最强格；★ 放 audio 层是因为 app（TunerState）也要用它（依赖方向 ui → app → audio）。
         const val MIN_DISPLAY_THRESHOLD = 0.0f
         const val DEFAULT_DISPLAY_THRESHOLD = 0.80f
         const val MAX_DISPLAY_THRESHOLD = 1.0f
 
-        // ============================================
-        // 【频率 ↔ 连续音高】440Hz = A4 = MIDI 69（十二平均律的两个方向）
-        // 放在 audio 层：app（八度点校验）与 ui（谱图贴图）都要用，
-        // 而依赖方向是 ui → app → audio，所以只能放在这里最底层。
-        // ============================================
+        // 频率 ↔ 连续音高（440Hz = A4 = MIDI 69）。app（八度点校验）与 ui（谱图贴图）都要用，只能放最底层。
         fun pitchOfFrequency(freq: Double): Double = 69.0 + 12.0 * ln(freq / 440.0) / ln(2.0)
         fun frequencyOfPitch(pitch: Double): Double = 440.0 * 2.0.pow((pitch - 69.0) / 12.0)
 
-        // ============================================
-        // 【build】从整曲 PCM 算一张谱图（后台线程调用；太短的音频返回 null）
-        //
-        // 【并行】列与列之间完全独立（每列只读自己那一段 PCM），所以按 CPU 核数分块并行，
-        // 每块自己 new 一份 FFT 缓冲 —— 无共享写入、无需加锁，是最省事的并行方式。
-        // 这也是"帧率提高 4 倍"还能保持在 1~3 秒内算完的原因。
-        // ============================================
+        // 从整曲 PCM 算一张谱图（后台线程调用；太短的音频返回 null）。列与列完全独立，所以按 CPU 核数分块并行、
+        // 每块自己 new 一份 FFT 缓冲（无共享写入、无需加锁）—— 这是"帧率提高 4 倍"还能 1~3 秒算完的原因。
         fun build(pcm: ShortArray, channels: Int, sampleRate: Int): Spectrogram? {
             if (channels <= 0 || sampleRate <= 0) return null
             val totalFrames = pcm.size / channels
             if (totalFrames < FFT_SIZE) return null                  // 太短，做不了 STFT
 
-            // ① 【降混成单声道】谱图只看旋律，不需要立体声（省一半计算）
+            // 降混成单声道：谱图只看旋律，不需要立体声（省一半计算）。
             val mono = FloatArray(totalFrames)
             for (i in 0 until totalFrames) {
                 var sum = 0f
@@ -141,7 +85,7 @@ class Spectrogram internal constructor(
                 mono[i] = sum / channels
             }
 
-            // ② 【Hann 窗】两端渐弱，减少"截断"造成的频谱泄漏（不然每个音都会拖出假的旁瓣）
+            // Hann 窗：两端渐弱，减少截断造成的频谱泄漏（不然每个音都会拖出假的旁瓣）。
             val window = FloatArray(FFT_SIZE) { i ->
                 (0.5 - 0.5 * cos(2.0 * PI * i / (FFT_SIZE - 1))).toFloat()
             }
@@ -149,7 +93,6 @@ class Spectrogram internal constructor(
             val columns = ((totalFrames - FFT_SIZE) / HOP_FRAMES) + 1
             val dbs = FloatArray(columns * BIN_COUNT)                // 先存 dB，最后原地归一化成 0..1
 
-            // ③ 【每个频率格的中心频率】对数等宽（见文件头）
             val freqStep = sampleRate.toDouble() / FFT_SIZE          // 每个 FFT 频点多少 Hz
             val binFreqs = DoubleArray(BIN_COUNT) { k ->
                 MIN_FREQ_HZ * (MAX_FREQ_HZ / MIN_FREQ_HZ).pow(k.toDouble() / (BIN_COUNT - 1))
@@ -157,7 +100,6 @@ class Spectrogram internal constructor(
             // 预先算好每格对应的 FFT 频点位置（浮点）与插值权重，省掉内层循环里的除法
             val binPos = FloatArray(BIN_COUNT) { k -> (binFreqs[k] / freqStep).toFloat() }
 
-            // ④ 【并行算所有列】
             val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 16)
                 .coerceAtMost(columns)
             val localMax = FloatArray(threads) { -200f }
@@ -180,7 +122,7 @@ class Spectrogram internal constructor(
             }
             val maxDb = localMax.max()
 
-            // ⑤ 【归一化】以全局最大值为 0dB 参考，往下 DB_FLOOR dB 映射到 0..1（原地改，省一份内存）
+            // 以全局最大值为 0dB 参考，往下 DB_FLOOR dB 映射到 0..1（原地改，省一份内存）
             if (maxDb > DB_FLOOR) {
                 val span = -DB_FLOOR                                 // 例如 75dB 动态范围
                 for (i in dbs.indices) {
@@ -191,10 +133,7 @@ class Spectrogram internal constructor(
             return Spectrogram(columns, BIN_COUNT, HOP_FRAMES, FFT_SIZE, MIN_FREQ_HZ, MAX_FREQ_HZ, dbs)
         }
 
-        // ============================================
-        // 【算一段列】[from, to) —— 每个线程调一次，用自己独立的 FFT 缓冲（无锁）
-        // slot 是这块结果在 localMax 里的下标（用来汇总全局最大值）
-        // ============================================
+        // 算一段列 [from, to)：每个线程调一次；slot 是这块结果在 localMax 里的下标（汇总全局最大值用）。
         private fun computeRange(
             from: Int,
             to: Int,
@@ -219,8 +158,7 @@ class Spectrogram internal constructor(
                 fft(re, im)
                 val base = col * BIN_COUNT
                 for (k in 0 until BIN_COUNT) {
-                    // 【线性插值】格中心落在两个 FFT 频点之间时按距离加权 ——
-                    // 直接取最近频点会让画面出现"台阶格子"（同一格的相邻列忽明忽暗）。
+                    // 线性插值取格幅度：直接取最近频点会让画面出现"台阶格子"（同一格的相邻列忽明忽暗）。
                     val pos = binPos[k]
                     val i0 = pos.toInt()
                     val frac = pos - i0
@@ -241,15 +179,13 @@ class Spectrogram internal constructor(
             return sqrt(re[idx] * re[idx] + im[idx] * im[idx]) / half
         }
 
-        // ============================================
-        // 【FFT】原地 radix-2 Cooley-Tukey（迭代版，长度必须是 2 的幂）
-        // 输入：re 实数、im 全 0；输出：re/im 是频域复数（共轭对称，前半段有效）
-        // ============================================
+        // 原地 radix-2 Cooley-Tukey（迭代版，长度必须是 2 的幂）。
+        // 输入 re 实数、im 全 0；输出 re/im 是频域复数（共轭对称，前半段有效）。
         internal fun fft(re: FloatArray, im: FloatArray) {
             val n = re.size
             require(n > 0 && (n and (n - 1)) == 0) { "FFT 长度必须是 2 的幂：$n" }
 
-            // ① 【位反转置换】把输入按二进制下标倒序重排（迭代版 FFT 的前提）
+            // 位反转置换：把输入按二进制下标倒序重排（迭代版 FFT 的前提）
             var j = 0
             for (i in 1 until n) {
                 var bit = n shr 1
@@ -261,7 +197,7 @@ class Spectrogram internal constructor(
                 }
             }
 
-            // ② 【蝶形运算】逐级合并：len = 2,4,8…n
+            // 蝶形运算：逐级合并 len = 2,4,8…n
             var len = 2
             while (len <= n) {
                 val ang = -2.0 * PI / len
