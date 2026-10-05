@@ -530,9 +530,9 @@ class UiRenderTest {
         assertTrue(hintPx > 50, "空态波形正中应该有「先点左上『打开音频』…」的引导文字（实际 $hintPx 个像素）")
 
         // 【歌词框必须够长】用户要求"歌词框要够长"。
-        // 【2026-10-05 改口径】输入框改成**深色底板**（0xFF1F232B，与深色玻璃界面一体，修"白板太扎眼"）
-        // —— 量**输入框底色**的连续行数 = 歌词框高度。面板底是半透明玻璃（叠在透明画布上更暗），
-        // 与输入框底(31,35,43)可分（容差 5）。
+        // 【2026-10-05 改口径】输入框改自绘、**颜色按平台分**（mac 深色底 0xFF1F232B /
+        // Win-Linux 浅色底）—— 量**输入框底色**的连续行数 = 歌词框高度：
+        // 底色像素 = "深色底(31,35,43)±5 或 浅色(>200)"，两种平台的底都认（测试在哪个平台就量哪个）。
         val panelW = tuner.ui.Font.scaled(280).value.toInt()          // 左栏像素宽（密度 1 时 dp = px）
         var run = 0
         var best = 0
@@ -541,12 +541,14 @@ class UiRenderTest {
             for (x in 12 until panelW - 12) {
                 val p = img.getRGB(x, y)
                 val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
-                // 输入框深色底 0xFF1F232B = (31,35,43)
-                if (kotlin.math.abs(r - 31) <= 5 && kotlin.math.abs(g - 35) <= 5 && kotlin.math.abs(b - 43) <= 5) n++
+                // mac 的深色底 0xFF1F232B = (31,35,43)；Win/Linux 的浅色底（框架 backgroundVariant）
+                val isPlate = (kotlin.math.abs(r - 31) <= 5 && kotlin.math.abs(g - 35) <= 5 && kotlin.math.abs(b - 43) <= 5) ||
+                    (r > 200 && g > 200 && b > 200)
+                if (isPlate) n++
             }
             if (n > (panelW - 24) * 2 / 5) { run++; if (run > best) best = run } else run = 0
         }
-        println("[UI] 歌词输入框高度 ≈ $best px（${W}x$H 窗口，按输入框深色底量）")
+        println("[UI] 歌词输入框高度 ≈ $best px（${W}x$H 窗口，按输入框底色量）")
         assertTrue(best > 200, "歌词框太短了（只有 $best px）—— 用户要求「歌词框要够长」，应该吃满剩余高度")
     }
 

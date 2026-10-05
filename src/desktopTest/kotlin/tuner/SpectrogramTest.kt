@@ -7,6 +7,7 @@ package tuner
 
 import tuner.audio.Spectrogram
 import tuner.ui.pitchToBinFloat
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import kotlin.math.PI
@@ -179,7 +180,19 @@ class SpectrogramTest {
         val scene = ImageComposeScene(width = W, height = H, density = Density(1f)) {
             tuner.ui.TunerScreen(state = s)
         }
-        val withSpec = renderFrame(scene)          // 开着谱图
+        // ============================================
+        // 【★ 先空转几帧等谱图位图就绪】谱图矩阵（FFT）到位 ≠ 位图到位：
+        //   位图是 PianoRollView 的 LaunchedEffect 在后台生成的（几十~两百毫秒）——
+        //   基准帧若拍在位图就绪之前，withSpec 里就没有谱图 → 开/关差异只剩零头
+        //   （全量跑实测 1612、单独跑 27633 —— 时序不同结果不同，测试就在这抖）。
+        //   这里空转 10 帧 × 100ms（约 1 秒，远大于位图生成时间）再拍基准帧。
+        // ============================================
+        repeat(10) {
+            Snapshot.sendApplyNotifications()
+            scene.render()
+            Thread.sleep(100)
+        }
+        val withSpec = renderFrame(scene)          // 开着谱图（位图已就绪）
         s.toggleSpectrogram()                      // 关掉谱图
         val without = renderFrame(scene)           // 干净的钢琴窗
 

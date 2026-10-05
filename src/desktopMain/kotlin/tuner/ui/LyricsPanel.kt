@@ -165,19 +165,34 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
         //              ② hint 不再交给框架，自己画（见下面），颜色可控。
         // ============================================
         // ============================================
-        // 【★ 输入框本体：BasicTextField + 深色底板（修"白板太扎眼"）】
-        // 底板/文字/光标/提示的颜色全部自己定 —— 深色底(0xFF1F232B) + 浅色字，和深色玻璃界面一体；
-        // BasicTextField 没有"最小宽度"（框架 Input 的溢出小白块问题也随之消失，不再需要裁剪）。
+        // 【★ 输入框本体：BasicTextField 自绘，颜色按平台分（用户："先只修 mac 分支的 UI"）】
+        //   · **macOS**：深色底(0xFF1F232B) + 浅色字 —— 和液态玻璃界面一体（修"白板太扎眼"）；
+        //   · **Win/Linux**：维持原来的观感（框架 Theme 的浅色底板 + 深色字）—— 那两个平台的
+        //     扁平 DAW 风格不动，"mac 独一份"的玻璃观感**不带过去**。
+        // 共同的好处：BasicTextField 没有"最小宽度"（框架 Input 的溢出小白块问题随之消失）。
+        // 【为什么自己画而不用框架 Input】框架的底板颜色画在框架内部（不让外面换色主题），
+        // 且底板是圆角小卡片 —— 与本面板的停靠风格对不齐；BasicTextField 没有装饰层，
+        // 底/字/光标/提示全部可控。
         // ============================================
+        val onMac = MacMaterials.onMac
+        // 【底板】mac = 深色（比 GlassSurface 面板底略亮一点，输入区看得出来、无卡片感）；
+        //          其他平台 = 框架给输入框画底的同款色（老观感，一像素没动）
+        val inputPlate = if (onMac) Color(0xFF1F232B) else love.yinlin.compose.Theme.color.backgroundVariant
+        // 【文字/光标】深底上浅字（iconFg）/ 浅底上深字（老写法 0xFF1B1D22）
+        val inputInk = if (onMac) Palette.iconFg else Color(0xFF1B1D22)
+        // 【提示文案】mac = 浅灰（深底上清楚）；其他平台 = 深灰（浅底上清楚，老写法）
+        val inputHintInk = if (onMac) Palette.iconFg.copy(alpha = 0.45f) else Color(0xFF5A5F6A)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1.4f)
-                // 【深色直角通栏底】比面板底(GlassSurface 的 0xFF16181D 玻璃)略亮一点：
-                // 输入区照样看得出来（不是彻底融进面板），又是"贴满面板宽度的一条"（直角，无卡片感）
-                .background(Color(0xFF1F232B), androidx.compose.ui.graphics.RectangleShape)
-                // 一圈发丝线：输入区与面板的界限（结构靠线不靠色差，macOS 工具栏的做法）
-                .border(1.dp, Palette.laneBorder, androidx.compose.ui.graphics.RectangleShape)
+                // 【直角通栏底】平台分色见上面 inputPlate 的说明
+                .background(inputPlate, androidx.compose.ui.graphics.RectangleShape)
+                // 【发丝线只在 mac】输入区与玻璃面板的界限（结构靠线不靠色差，macOS 工具栏的做法）
+                .then(
+                    if (onMac) Modifier.border(1.dp, Palette.laneBorder, androidx.compose.ui.graphics.RectangleShape)
+                    else Modifier
+                )
         ) {
         androidx.compose.foundation.text.BasicTextField(
             value = fieldValue,
@@ -185,12 +200,11 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
                 fieldValue = v
                 state.applyLyrics(v.text)     // 【实时】边打字边解析：字帧上的文字按下标取，波形上的字立刻跟着变
             },
-            // 【浅色字】深底上必须浅字（Palette.iconFg）；光标同色（深底上深光标看不见）
             textStyle = androidx.compose.ui.text.TextStyle(
-                color = Palette.iconFg,
+                color = inputInk,            // 平台分色（见上面 inputInk 的说明）
                 fontSize = Font.body,
             ),
-            cursorBrush = androidx.compose.ui.graphics.SolidColor(Palette.iconFg),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(inputInk),   // 光标与文字同色（深底上深光标看不见）
             maxLines = 200,                      // 行数上限给大：高度由 weight 决定，长歌词自己滚
             modifier = Modifier
                 .fillMaxWidth()
@@ -200,11 +214,11 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
                 // 这个 onFocusChanged 报的就是"光标在不在歌词框里"（打字时全局快捷键要让位）
                 .onFocusChanged { onFocusChanged(it.isFocused) }
         )
-        // 【提示文案】只在内容为空时显示（行为与 hint 一致）；浅灰在深底上看得清又不抢眼
+        // 【提示文案】只在内容为空时显示（行为与 hint 一致）；颜色按平台分（见上面 inputHintInk）
         if (fieldValue.text.isEmpty()) {
             Text(
                 text = "还没有歌词：把歌词粘进来（一行一句），点「生成字帧」",
-                color = Palette.iconFg.copy(alpha = 0.45f),      // 浅灰：深底上清楚，又不抢眼
+                color = inputHintInk,
                 fontSize = Font.body,
                 modifier = Modifier
                     .align(androidx.compose.ui.Alignment.TopStart)
