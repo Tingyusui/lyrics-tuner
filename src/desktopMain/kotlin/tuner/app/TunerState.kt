@@ -124,8 +124,11 @@ class TunerState {
     //   · currentArchive= 当前的 .rachel（**保存目标**；null = 还没导出过，"保存"要提示先导出）。
     // 打包/解包本体是纯函数（lyrics/RachelPackager.kt、model/TunerFile.kt），这里只做"应用动作"。
     // ============================================
+    // 【为什么 setter 是 internal 而不是 private】自动保存**必须有保存目标才会动作**
+    // （MOD 是只读来源，没有 .rachel 时按设计什么也不做）。所以"2 秒定时器到底会不会触发"
+    // 这条测试必须先给出一个保存目标；Kotlin 的 internal 正好让同模块的测试能设、外部不能乱设。
     var currentArchive by mutableStateOf<File?>(null)   // 当前 .rachel（保存目标）
-        private set
+        internal set
 
     // ============================================
     // 【自动保存】用户 2026-10-05："暂时不要自动保存，或者你可以设计，但是默认关闭。"
@@ -140,7 +143,14 @@ class TunerState {
     fun setAutoSave(v: Boolean) {   // 界面开关调这里
         autoSave = v
         if (!v) autoSaveTimer?.cancel()
-        statusMessage = if (v) "自动保存：开（最后一次编辑 2 秒后自动 ⌘S）" else "自动保存：关"
+        // 【就地把话说清楚】用户 2026-10-05 追问"你自己能看到自动保存吗"——查下来一个真问题：
+        // 打开开关但**还没有工程文件**时（没导出过 .rachel），自动保存按设计什么也不做，
+        // 界面上却只写"2 秒后自动 ⌘S"，用户会以为它坏了 ✗ → 这里在打开的那一刻就说清前提。
+        statusMessage = when {
+            !v -> "自动保存：关"
+            currentArchive == null -> "自动保存：开 —— 但还没有工程文件：先在左栏点「导出为 .rachel…」，之后编辑才会自动保存"
+            else -> "自动保存：开（最后一次编辑 2 秒后自动 ⌘S）"
+        }
     }
 
     /** 编辑后调度一次自动保存（markEdited 里调；只在有工程文件时） */
@@ -1933,6 +1943,42 @@ class TunerState {
     // 【撤回 / 重做】返回 true = 真的撤了（界面/测试据此给反馈）
     // ============================================
     // ============================================
+    // 【自动找重复段（创新清单 1.2 后半）的接线】内核在 audio/RepeatFinder.kt（纯函数、已测）。
+    // 这里只做三件事：拿当前音频的 PCM → 算能量包络（带缓存）→ 在状态栏给一条**建议**。
+    // 【为什么按需算、不在载入时算】算一遍要扫全曲 PCM（3 分钟约 30ms）；只有用户点了才需要，
+    // 没必要让每次打开音频都付这个成本。缓存以 LoadedAudio 实例为键（换音频自然失效）。
+    // 【结果只是建议】采纳与否仍是"选中第一个字帧 + 播放条到位 + ⇧⌘D"那条人工路径。
+    // ============================================
+    private var repeatCache: Pair<LoadedAudio, DoubleArray>? = null
+
+    fun suggestRepeat(): tuner.audio.RepeatFinder.Suggestion? {
+        val a = audio
+        if (a == null) {
+            statusMessage = "自动检测重复段：先打开音频"
+            return null
+        }
+        val env = repeatCache?.takeIf { it.first === a }?.second ?: run {
+            val sr = a.format.sampleRate.toInt()
+            val built = tuner.audio.RepeatFinder.envelopeOf(a.pcm, a.format.channels, sr)
+            repeatCache = a to built
+            built
+        }
+        val sr = a.format.sampleRate.toInt()
+        // 位移下限给 8 秒：太近的位移只说明"相邻句子节奏像"，不是"副歌又唱了一遍"
+        val minCells = tuner.audio.RepeatFinder.framesToCells(8L * sr, sr)
+        val sug = tuner.audio.RepeatFinder.find(env, minLagCells = minCells)
+        statusMessage = if (sug != null && sug.isWorthShowing) {
+            val fromSec = sug.lagSeconds(sr)                   // 位移 = 重复段相对前面的偏移（按采样率换算）
+            "自动检测：内容像是每 ${"%.1f".format(fromSec)} 秒重复一次（置信度 ${"%.2f".format(sug.confidence)}）" +
+                "　→ 选中第一遍的第一个字帧、把播放条放到 ${"%.1f".format(fromSec)} 秒处，按 ⇧⌘D 复制"
+        } else {
+            "自动检测：没找到明显的重复段（置信度不足）—— 副歌复制仍可手动用 ⇧⌘D"
+        }
+        println("[找重复] ${statusMessage}")
+        return sug
+    }
+
+    // ============================================
     // 【谱面可玩性检查（创新清单 2.2）】把"导出→拿去游戏试→被拒→回来猜"变成"先离线查一遍"。
     // 规则与阈值都在 app/ChartCheck.kt（纯函数，可穷举测试）；这里只负责"跑一遍 + 说结果"。
     // 【重要】检查**只提示、绝不自动改工程** —— 打轴是人的判断。
@@ -1944,8 +1990,6 @@ class TunerState {
         val issues = ChartCheck.check(project.chars, project.keyframes, project.totalFrames, project.key)
         chartIssues = issues
         statusMessage = ChartCheck.summary(issues)
-        // 【详细列表先打到日志】界面上给一个可滚动的清单是下一步（避免这一轮把界面又塞乱）；
-        // 现在至少让"哪儿有问题、什么问题"能查得到。
         issues.take(50).forEach { println("[谱面检查] ${if (it.fatal) "必改" else "建议"} · ${it.message}") }
         return issues
     }
