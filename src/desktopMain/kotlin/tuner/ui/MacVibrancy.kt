@@ -315,12 +315,24 @@ object MacVibrancy {
         //   （加到最上面）＋ 紧接着用 1 参数的 `sendSubviewToBack:` 压到最底层 —— 两个都是 1 参数 ✓
         val addSel = sel("addSubview:") ?: return fail("no sel")
         val backSel = sel("sendSubviewToBack:") ?: return fail("no sel")
+        val hideSel = sel("setHidden:") ?: return fail("no sel")
         val performSel = sel("performSelectorOnMainThread:withObject:waitUntilDone:") ?: return fail("no sel")
         val waitNo = 0L   // BOOL NO = 不阻塞等待（EDT 不能等主线程，否则死锁）
-        // 先在主线程 addSubview:，然后【也在主线程】压到底层（顺序必须保证：用一个组合的跳板不行，
-        // 所以分两次投递 —— 主线程按 FIFO 顺序执行，先加后压 ✓）
-        send(contentView, performSel, addSel, view, waitNo)
-        send(contentView, performSel, backSel, view, waitNo)
+        // ============================================
+        // 【★ 先隐藏再挂载（用户 2026-10-05："玻璃背板加载的时候显示在最上层很丑"）】
+        // addSubview: 会把背板加到【最上层】（糊住整个界面），然后 sendSubviewToBack: 才压到底层 ——
+        // 两个投递之间的间隙（几十~几百毫秒）里，用户看到的就是"玻璃糊在界面上"的丑帧（实测截图）。
+        // 修法：四步全用 1 参 selector 在主线程按 FIFO 顺序投递：
+        //   setHidden(true) → addSubview: → sendSubviewToBack: → setHidden(false)
+        // —— 背板在"未排好序"期间不可见，从加进来到排到底层之间没有一帧是"糊在界面上"的。
+        // （setHidden: 的 BOOL 也按 64 位传 1/0 —— 见文件头"取舍③"）
+        // ============================================
+        send(contentView, performSel, hideSel, view, waitNo)  // ① 主线程：隐藏（背板还没挂载，隐藏它无害）
+        send(contentView, performSel, addSel, view, waitNo)   // ② 主线程：加进去（在最上层，但已隐藏）
+        send(contentView, performSel, backSel, view, waitNo)  // ③ 主线程：压到最底层
+        send(contentView, performSel, hideSel, view, waitNo)  // ④ 主线程：显示（已到底层 —— 直接出现在正确位置）
+        // ★ 全部走主线程（setHidden 也是 AppKit 视图操作，与 addSubview 同一规矩）；FIFO 顺序保证
+        //   "隐藏 → 加载 → 压底 → 显示"，中间没有一帧是"玻璃糊在界面上"。
 
         // ⑦ 【自查】投递是异步的（waitUntilDone=NO），所以延迟一点点再回读 subviews 确认真的挂上了 ——
         //    这样日志里那条"装好了"是有证据的，而不是"我投递了所以我以为成功了"。
@@ -416,6 +428,45 @@ object MacVibrancy {
                 "[$i]${if (mine) "★背板" else nsString(send(l!!, sel("description") ?: return@Thread))?.take(28) ?: "?"}"
             }
             println("[玻璃] 图层树（$layerCount 层，下标 0 = 最底层）：${order.joinToString(" → ")}")
+        
+            // ============================================
+            // 【★ 常驻轮询：背板跟随窗口尺寸（用户实测：窗口高度超过启动时，上面的背板不变长）】
+            // 病根：背板 frame 只在【启动时】用 KVC 搬一次 contentView 的 frame；
+            // `setAutoresizingMask(宽+高可伸缩)` 在这个混合层级里【没有生效】（实测截图：
+            // 窗口最大化后背板还停在启动时的高度 —— 上面半截有玻璃、下面半截是灰底）。
+            // 修法：这条线程从"一次性自查"改成【常驻轮询】（守护线程，2 秒一次，开销 ≈ 0）：
+            //   回读 contentView 的 frame（KVC 的 NSValue 里读出 width/height），
+            //   与背板当前 frame 不一致 → 直接设置背板 layer 的 frame。
+            // 【为什么直接改 CALayer】CALayer 的修改是线程安全的（苹果文档明说，本文件上面
+            //   insertSublayer 已实测）—— 不用转主线程；而 NSView 的 frame（setFrame:）
+            //   是结构体参数、且必须主线程 —— 走不通。
+            // 【为什么 AppKit 不会覆盖】setWantsLayer 的 view：AppKit 只在【view.frame 变化】时
+            //   同步 layer.frame；AWT 的布局不管理纯 AppKit 子视图（背板不是 Component）→
+            //   view.frame 不变 → 我们的 layer.frame 就是唯一真相。
+            // ============================================
+            var lastW = -1.0; var lastH = -1.0
+            // 读 NSRect 的宽高：KVC 拿到的 NSValue 包的就是 NSRect —— 它有 widthValue/heightValue
+            fun frameSizeOf(v: Pointer): Pair<Double, Double>? {
+                val w = msgSend?.invoke(java.lang.Double::class.java, arrayOf(v, sel("widthValue") ?: return null)) as? Double
+                val h = msgSend?.invoke(java.lang.Double::class.java, arrayOf(v, sel("heightValue") ?: return null)) as? Double
+                return if (w != null && h != null) w to h else null
+            }
+            while (true) {
+                Thread.sleep(2000)
+                if (!installed) continue
+                // ① 读 contentView 当前的 frame（KVC 的 NSValue）
+                val cvFrameValue = send(contentView, sel("valueForKey:") ?: continue, nsObject("frame")) ?: continue
+                val size = frameSizeOf(cvFrameValue) ?: continue
+                val (w, h) = size
+                // ② 与上次一致 → 不动（背板跟着 contentView 走）
+                if (w == lastW && h == lastH) continue
+                val first = lastW < 0
+                lastW = w; lastH = h
+                // ③ 同步给背板：直接设背板 layer 的 frame（KVC 包 NSValue —— 结构体不跨语言传，见文件头取舍②）
+                val backLayer = send(view, sel("layer") ?: continue) ?: continue
+                send(backLayer, sel("setValue:forKey:") ?: continue, cvFrameValue, nsObject("frame"))
+                if (!first) println("[玻璃] 背板跟随窗口尺寸：${w.toInt()}×${h.toInt()}（layer frame 已同步）")
+            }
         }.apply { isDaemon = true }.start()
 
         glassView = view
