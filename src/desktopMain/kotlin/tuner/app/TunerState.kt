@@ -1933,6 +1933,24 @@ class TunerState {
     // 【撤回 / 重做】返回 true = 真的撤了（界面/测试据此给反馈）
     // ============================================
     // ============================================
+    // 【谱面可玩性检查（创新清单 2.2）】把"导出→拿去游戏试→被拒→回来猜"变成"先离线查一遍"。
+    // 规则与阈值都在 app/ChartCheck.kt（纯函数，可穷举测试）；这里只负责"跑一遍 + 说结果"。
+    // 【重要】检查**只提示、绝不自动改工程** —— 打轴是人的判断。
+    // ============================================
+    var chartIssues by mutableStateOf<List<ChartIssue>>(emptyList())   // 最近一次检查结果（界面用）
+        private set
+
+    fun checkChart(): List<ChartIssue> {
+        val issues = ChartCheck.check(project.chars, project.keyframes, project.totalFrames, project.key)
+        chartIssues = issues
+        statusMessage = ChartCheck.summary(issues)
+        // 【详细列表先打到日志】界面上给一个可滚动的清单是下一步（避免这一轮把界面又塞乱）；
+        // 现在至少让"哪儿有问题、什么问题"能查得到。
+        issues.take(50).forEach { println("[谱面检查] ${if (it.fatal) "必改" else "建议"} · ${it.message}") }
+        return issues
+    }
+
+    // ============================================
     // 【副歌复制（创新清单 1.2 的第一半）】用户痛点：副歌重复两三遍，每遍时间几乎一样，却只能重打一遍。
     // 【用法】选中第一遍副歌的**第一个字帧** → 把播放条放到第二遍的起点 → ⇧⌘D。
     // 【规则（好解释、也好测）】把"从选中字帧起、到播放条之前的**这一段已打轴字帧**"整体平移：

@@ -8,10 +8,10 @@
 ```bash
 cd lyrics-tuner
 ./run.sh              # 启动窗口程序（默认自动载入四万秋中古汉语-f.flac）
-./run.sh desktopTest  # 只跑测试，不开窗口（276 个用例，含 77 条冒烟清单）./run.sh clean        # 清理构建产物
-./run.sh desktopTest  # 只跑测试，不开窗口（276 个用例，含 77 条冒烟清单）
+./run.sh desktopTest  # 只跑测试，不开窗口（283 个用例，含 78 条冒烟清单）./run.sh clean        # 清理构建产物
+./run.sh desktopTest  # 只跑测试，不开窗口（283 个用例，含 78 条冒烟清单）
 ./run.sh clean        # 清理构建产物```
-./run.sh desktopTest  # 只跑测试，不开窗口（276 个用例，含 77 条冒烟清单）
+./run.sh desktopTest  # 只跑测试，不开窗口（283 个用例，含 78 条冒烟清单）
 ./run.sh clean        # 清理构建产物
 ```
 
@@ -121,9 +121,9 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 [冒烟] ✔ S05 单击空白=定位，播放条与音频都到 800909 附近
 [冒烟] ✔ S06 手抖 1~4px 落点全部等于干净单击（481818 帧）
 ...
-[冒烟] ✔ 清单一致性：77 条冒烟项都能在测试源码里找到对应用例```
-[冒烟] ✔ 清单一致性：77 条冒烟项都能在测试源码里找到对应用例
-[冒烟] ✔ 清单一致性：77 条冒烟项都能在测试源码里找到对应用例
+[冒烟] ✔ 清单一致性：78 条冒烟项都能在测试源码里找到对应用例```
+[冒烟] ✔ 清单一致性：78 条冒烟项都能在测试源码里找到对应用例
+[冒烟] ✔ 清单一致性：78 条冒烟项都能在测试源码里找到对应用例
 ```
 > ⚠️ **改了鼠标交互后必须重启 app 再验**：Compose Hot Reload **不会**可靠替换
 > `pointerInput` 里正在跑的手势协程（它挂在 `Unit` key 上，热重载时协程不会重建），
@@ -304,6 +304,26 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 > ③ 光加子视图不够：图层树会是 `[0] AWTMetalLayer(画布) → [1] 背板`，**玻璃盖在界面上**。
 >    必须用 `insertSublayer:below:` 把它排到画布层下面（CALayer 修改是线程安全的）；
 >    启动日志会打印最终图层树自查：`[0]★背板 → [1]AWTMetalLayer` 才对。
+## 谱面检查（可玩性）——「工程 → 谱面检查」
+
+打轴结果最终要变成游戏能吃的谱面。以前只有"导出 → 拿去游戏里试 → 被拒 → 回来猜"这一条路；
+现在可以先离线查一遍硬毛病。**只提示，绝不自动改工程**（打轴是人的判断）。
+
+| 检查项 | 代号 | 严重度 |
+|---|---|---|
+| 还有字没打轴 | `UNPLACED` | 建议 |
+| 时间重叠/逆序 | `OVERLAP` | **必改** |
+| 一个字时长过短（<30ms，游戏里按不出来） | `TOO_SHORT` | 建议 |
+| 已打轴但没填简谱 | `NO_JIANPU` | 建议 |
+| 简谱越界（只允许 0 与 1-7） | `BAD_JIANPU` | **必改** |
+| 相邻字音程跨度过大（>12 半音，多半填错音区） | `BIG_LEAP` | 建议 |
+| 变调关键帧超出曲长 / 同一位置重复 | `KF_OUT_OF_RANGE` / `KF_DUPLICATE` | 必改 / 建议 |
+| 字帧起点超出曲长 | `OUT_OF_RANGE` | **必改** |
+
+> ★ **诚实说明**：这些是**我们定的"常见可玩性规则"**，不是官方规则书（游戏侧完整规则不在本工程里、
+> 也不该猜）。规则与阈值全部集中在 `ChartCheck.Rules`，以后拿到官方规则只改那一处，界面与测试都不用动。
+> 详细的逐条列表目前打到启动日志（`[谱面检查] …`）并留在状态里；界面上给一个可滚动清单是下一步。
+
 ## 副歌复制（⇧⌘D / ⇧Ctrl+D）
 
 副歌往往重复两三遍，每一遍的逐字时间**几乎一样**，却只能重打一遍 —— 这个功能把第一遍的轴整体平移过去。
@@ -1147,10 +1167,10 @@ src/desktopMain/composeResources/drawable/
 
 AGENT.md                      开发工作指南（铁律/文件地图/SOP/坑速查 —— 给接手的 AI 或新成员）
 
-src/desktopTest/kotlin/tuner/          （共 276 个用例，= 各文件 @Test 之和）├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
-src/desktopTest/kotlin/tuner/          （共 276 个用例，= 各文件 @Test 之和）
+src/desktopTest/kotlin/tuner/          （共 283 个用例，= 各文件 @Test 之和）├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
+src/desktopTest/kotlin/tuner/          （共 283 个用例，= 各文件 @Test 之和）
 ├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）├── AudioIntegrationTest.kt     5 个音频链路用例（真解码真 FLAC / 合成器可用）
-src/desktopTest/kotlin/tuner/          （共 276 个用例，= 各文件 @Test 之和）
+src/desktopTest/kotlin/tuner/          （共 283 个用例，= 各文件 @Test 之和）
 ├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
 ├── AudioIntegrationTest.kt     5 个音频链路用例（真解码真 FLAC / 合成器可用）
 ├── AudioWriteContinuityTest.kt 3 个播放写入用例（内容连续 / 跳转 / 字节级一致）
@@ -1180,7 +1200,7 @@ src/desktopTest/kotlin/tuner/          （共 276 个用例，= 各文件 @Test 
 
 ## 测试
 
-`276 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
+`283 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
 
 ⚠️ **前提：测试素材不在仓库里**。180 秒的 `四万秋中古汉语-f.flac` 是大文件，已从 git 索引移除，
 所以新机器上先把它放到工程目录、上一级目录或 `~/音乐`（查找逻辑见 `Constants.DEFAULT_AUDIO`），
