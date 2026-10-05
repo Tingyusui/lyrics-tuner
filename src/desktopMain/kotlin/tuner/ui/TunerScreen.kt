@@ -91,7 +91,8 @@ fun TunerScreen(state: TunerState = remember { TunerState() }) {   // 主界面�
     // 【★ 圆角只有一处真相】背板（原生）与内容（Compose）**必须用同一个圆角值**，
     // 否则就是用户看到的"两层圆角不匹配"（背板 20dp、内容方角 → 角上露出背板的一道边）✗
     // 全屏时两者一起变 0（macOS 全屏窗口是直角）——见 MacMaterials.cornerDpFor。
-    androidx.compose.runtime.LaunchedEffect(densityNow) {
+    // 【依赖里带上 currentCornerDp】最大化/还原时圆角会变（MacTopBar 同步），变了要重新通知一次
+    androidx.compose.runtime.LaunchedEffect(densityNow, MacMaterials.currentCornerDp) {
         MacVibrancy.updateCornerRadius(with(densityNow) { MacMaterials.currentCornerDp.dp.toPx() })
     }
 

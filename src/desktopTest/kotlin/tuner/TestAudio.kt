@@ -1,55 +1,39 @@
 // ============================================
 // 【TestAudio.kt】测试共用的"只解码一次"的音频
 //
-// 为什么要共用：180 秒的 FLAC 解一次约 300ms + 建峰值金字塔，
-// 有十来个测试都要"一份载好音频的状态"。每个测试各解一遍不但慢
-// （整套测试从 4 分 25 秒降到 26 秒就是靠这个），
-// 还在长命 JVM 里踩到过 jflac 偶发卡住（整套跑必现、单跑全绿）。
+// 【2026-10-05 用户决定："不要那个老测试了"】真实素材 四万秋中古汉语-f.flac 已从机器移走，
+// 依赖它的 86 个用例全红（"找不到测试素材"）。从这一轮起**全套测试不再依赖任何真实素材**：
+//   · 行为测试（点击/拖动/工程/导入/渲染/写入连续性）跟"音频里是什么歌"无关 ——
+//     用【临时生成的合成音频】就能跑，到处可复现，任何机器 clone 下来全量可跑；
+//   · "要真实音乐结构"的分段/铺稿/起音逻辑，由 AutoTuneTest 用**手工构造的起音序列**守着
+//     （纯合成、零素材依赖），覆盖没有丢；
+//   · 真 FLAC 解码链路由 ModLoadTest 继续覆盖（用户 Mods 目录里的 MOD 自带 FLAC，按需存在）。
 //
-// 解码是"读文件得到 PCM"，和界面逻辑无关 —— 解一次，之后每个测试只调
-// TunerState.installAudio() 装状态。
-// 真正端到端的异步载入路径（openAudio）由 StateIntegrationTest 与
-// AudioIntegrationTest 守着，覆盖没丢。
+// 为什么要共用一份：解码 + 建峰值金字塔是有成本的，几十个测试各来一遍又慢又容易在
+// 长命 JVM 里互相卡（jflac 偶发卡住的历史坑）—— 解一次，之后每个测试只 installAudio 装状态。
 // ============================================
 package tuner
 
 import java.io.File
-import tuner.audio.WavWriter
 import tuner.app.TunerState
 import tuner.audio.LoadedAudio
 import tuner.audio.WaveformPeaks
+import tuner.audio.WavWriter
 import tuner.audio.loadAudio
 
 object TestAudio {
 
     // ============================================
-    // 【测试素材的路径】必须和程序运行时用【同一套】相对查找逻辑（Constants.DEFAULT_AUDIO）。
-    //
-    // 这里以前写的是 "/home/atlantis/ylcsworkplace/四万秋中古汉语-f.flac" —— 开发机上的绝对路径。
-    // 后果：把工程拷到 Windows/macOS 或者换个用户名，整套测试第一步就报"文件不存在"，
-    // 而"全平台适配"这件事恰恰要求"任何一台机器 clone 下来都能跑测试"。
-    // 现在交给 Constants：工作目录往上找 3 层 + 用户主目录的 音乐/Music/Downloads，
-    // 三平台通用（File 自动处理路径分隔符）。
+    // 【合成音频的长度】180 秒：与真实素材同长 —— 既有的时间假设（100 秒定位、
+    // 500 个轴铺到 164.7 秒、60 秒跳转）全部继续成立，谁都不用改。
+    // 40kHz 立体声 16bit ≈ 29MB —— WAV 直读（不用解码）与建峰值金字塔都很快。
     // ============================================
-    val file: File = tuner.Constants.DEFAULT_AUDIO   // 和程序运行时同一套相对查找
+    private const val SYNTH_SECONDS = 180
 
-    // 【为什么"找不到素材"不再放在 init 里】原来这里一进类就 require 素材存在，
-    // 结果是：只要碰一下 TestAudio（哪怕只是用 syntheticState() 这种不需要真素材的帮手），
-    // 整个类都初始化失败（ExceptionInInitializerError）→ 那些"本来能在任何机器上跑"的用例
-    // 也被一起拖红。现在把检查挪到**真正要用真素材**的那一刻（loaded 懒加载里）。
-    private fun requireRealAsset() {
-        require(file.isFile) {
-            "找不到测试素材：${file.absolutePath}\n" +
-                "把它放在工程目录、上一级目录，或者 用户主目录/音乐 下；" +
-                "文件名必须是 ${file.name}\n" +
-                "（不依赖真素材的用例请用 TestAudio.syntheticState()）"
-        }
-    }
+    // 全曲 PCM（懒加载：整个测试进程只生成/解码一次，所有用例共用同一份）
+    val loaded: LoadedAudio by lazy { loadAudio(syntheticWav(SYNTH_SECONDS)) }
 
-    // 全曲 PCM（懒加载：只有真的用到才解码，也才检查素材在不在）
-    val loaded: LoadedAudio by lazy { requireRealAsset(); loadAudio(file) }
-
-    // 峰值金字塔（画波形用）
+    // 峰值金字塔（画波形用）—— 同样只建一次
     val peaks: WaveformPeaks by lazy { WaveformPeaks.build(loaded.pcm, loaded.format.channels) }
 
     // 造一个"音频已就位"的状态（等价于 openAudio 跑完之后的样子的状态部分）
@@ -58,11 +42,9 @@ object TestAudio {
     // ============================================================
     // 【syntheticState】造一个"音频已就位"的状态，但**不依赖任何外部素材**
     //
-    // 【为什么要它】钢琴轨的几条端到端用例（烘轨 → 播放流里真的听到 → 导出 WAV → 改音高后失效重渲）
-    // 需要的只是"一个有音频的工程"，并不关心音频里是什么（它们都会把伴奏静音，只听钢琴）。
-    // 以前它们跟着 TestAudio.state() 一起依赖那个 400MB 的真实素材，于是在任何没放该素材的
-    // 机器上**整条端到端链路都没人验**（实测 macOS 上就是 79 条失败里的一片）。
-    // 现在改成"临时生成一段 3 秒的轻正弦 WAV"：跑得快（3 秒 vs 整首歌）、到处都能跑。
+    // 【为什么要它】有些用例只需要"一个有音频的工程"且要短音频（快）：
+    // 钢琴轨端到端（烘轨 → 播放 → 导出）、玻璃审计（渲染两次比像素）等 ——
+    // 临时生成一段 3 秒的轻正弦 WAV，跑得快、到处都能跑。
     // ============================================================
     fun syntheticState(seconds: Int = 3, sampleRate: Int = tuner.Constants.DEFAULT_SAMPLE_RATE): TunerState {
         val tmp = syntheticWav(seconds, sampleRate)
@@ -75,14 +57,32 @@ object TestAudio {
     // ============================================================
     // 【syntheticWav】临时生成一段轻正弦 WAV，返回文件本身。
     // 【为什么要单拎出来】有些用例要走**真实路径**：`TunerState.openAudio(路径)` → 解码 → 装状态
-    // （比如 .rachel 导出/打开那几条 —— 状态必须知道"音频来源在哪"，才能把音频打进工程文件）。
+    // （比如 .rachel 导出/打开、openAudio 异步链路那几条 —— 状态必须知道"音频来源在哪"）。
     // 直接 installAudio 造出来的状态没有媒体来源，导出的 .rachel 会缺音频槽位。
     // ============================================================
     fun syntheticWav(seconds: Int = 3, sampleRate: Int = tuner.Constants.DEFAULT_SAMPLE_RATE): File {
         val frames = seconds * sampleRate
+        var sweepPhase = 0.0                                // 扫频的相位（逐样本累加，见下面的说明）
         val pcm = ShortArray(frames * 2)                    // 立体声 16bit
-        for (i in 0 until frames) {                         // 220Hz 轻正弦（内容无所谓，只是"有声音"）
-            val v = (kotlin.math.sin(2.0 * Math.PI * 220.0 * i / sampleRate) * 3000).toInt().toShort()
+        for (i in 0 until frames) {
+            // ============================================
+            // 【谐波 + 扫频的合成音】220Hz 基频 + 440/880/1760 泛音 + 180~1800Hz 慢扫频：
+            //   · 波形带要够高（概览条/细节波的青色带 > 10px，版式测试量得出）；
+            //   · 谱面要**扫过整个音域**（纯正弦只有几条固定频率线，谱图只画几行细线，
+            //     "画进了钢琴窗"那条审计量不出大片差异）—— 扫频让谱面随时间铺满钢琴窗；
+            //   · 全部用 sin 叠加 + 相位累加（确定性：同参数两次生成的 PCM 逐采样一致）。
+            // ============================================
+            val t = i.toDouble() / sampleRate
+            val envelope = 0.6 + 0.4 * kotlin.math.sin(2.0 * Math.PI * t / 8.0)   // 慢起伏（0.2~1.0，不静音）
+            // 扫频：f(t) = 990 + 810·sin(2πt/30)（30 秒一个来回，180~1800Hz 盖住钢琴窗的音域）
+            val sweepHz = 990.0 + 810.0 * kotlin.math.sin(2.0 * Math.PI * t / 30.0)
+            sweepPhase += 2.0 * Math.PI * sweepHz / sampleRate
+            val v0 = (kotlin.math.sin(2.0 * Math.PI * 220.0 * t) * 8000.0 +
+                kotlin.math.sin(2.0 * Math.PI * 440.0 * t) * 4000.0 +
+                kotlin.math.sin(2.0 * Math.PI * 880.0 * t) * 2000.0 +
+                kotlin.math.sin(2.0 * Math.PI * 1760.0 * t) * 1000.0 +
+                kotlin.math.sin(sweepPhase) * 5000.0) * envelope
+            val v = (v0 * 1.2).toInt().coerceIn(-32000, 32000).toShort()   // 峰值约 ±27k（不削顶，coerceIn 兜底）
             pcm[i * 2] = v
             pcm[i * 2 + 1] = v
         }

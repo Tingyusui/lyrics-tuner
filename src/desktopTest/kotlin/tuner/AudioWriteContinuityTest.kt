@@ -19,7 +19,9 @@ import tuner.audio.loadAudio
 
 class AudioWriteContinuityTest {
 
-    private val flac = Constants.DEFAULT_AUDIO   // 相对查找（别写死机器路径，见 Constants.DEFAULT_AUDIO）
+    // 【合成音频（2026-10-05 用户决定："不要那个老测试了"）】不再依赖真实素材 四万秋（已从机器移走）：
+    // 写入连续性跟"音频里是什么"无关 —— 用 60 秒合成 WAV（盖过 30 秒的跳转目标再留余量）。
+    private val flac by lazy { TestAudio.syntheticWav(60) }
 
     // ============================================
     // 【测试 1】从 0 播放：写出去的每一块必须从上一块的结尾接着写

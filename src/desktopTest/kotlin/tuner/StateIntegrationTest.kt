@@ -21,7 +21,9 @@ import tuner.app.TunerState
 import tuner.model.orderViolation
 class StateIntegrationTest {
 
-    private val audioPath = Constants.DEFAULT_AUDIO.absolutePath   // 相对查找，别写死机器路径
+    // 【合成音频（2026-10-05 用户决定："不要那个老测试了"）】不再依赖真实素材（已从机器移走）：
+    // openAudio 的异步载入链路（对话框回调那条路）用 60 秒合成 WAV 验证，行为与真 FLAC 一致。
+    private val audioPath = TestAudio.syntheticWav(60).absolutePath
 
     // 等某个条件成立（异步载入要等；超时直接失败，不要假通过）
     // 【默认 120 秒】整套测试串行跑时，有好几个测试都要解码同一个 180 秒的 FLAC，
@@ -655,33 +657,11 @@ class StateIntegrationTest {
     }
 
     // ============================================
-    // 【真实音频·整曲覆盖】★ 回归：铺稿必须铺到整首歌，不能只铺前半段
-    //
-    // 用真实素材实测：80% 阈值下这首歌的起音是"22.3~100.6s(311 个) · 113.9~172.8s(257 个)"
-    // 两段（中间有 13 秒间奏）。老版"取最长且最早的一段"把 113.9 秒之后的 257 个起音
-    // 全丢了，字帧只铺到 100.6 秒 —— 用户报障"起音是对了，但是整首歌你只覆盖了前半段"。
+    // 【已删：真实素材的"整曲覆盖"用例（2026-10-05 用户决定："不要那个老测试了"）】
+    // 那条依赖 四万秋中古汉语-f.flac（已从机器移走）。铺稿"铺满整首/分段/间奏不占名额"的
+    // 逻辑由 AutoTuneTest 的纯合成用例继续守着：autoCaptureCoversWholeSongAcrossInterlude、
+    // autoCaptureFirstFrameLandsOnVerseStart、autoCaptureSkipsIntro —— 覆盖没有丢。
     // ============================================
-    @Test
-    fun autoCaptureCoversSecondHalfOfRealSong() {
-        val state = loadAudioState()
-        try {
-            waitUntil(what = "谱图算完") { state.spectrogram != null }
-            state.applyLyrics("一二三四五六七八九十".repeat(20))   // 200 个字
-            state.autoCaptureCharStarts()
-            val sr = state.project.sampleRate
-            val starts = state.project.chars.map { it.startFrame * 1.0 / sr }
-            println("[整曲覆盖] ${state.statusMessage}")
-            println(
-                "[整曲覆盖] 字帧 ${starts.size} 个：首 ${"%.1f".format(starts.first())}s" +
-                    " 末 ${"%.1f".format(starts.last())}s；100s 之后 ${starts.count { it > 100.0 }} 个"
-            )
-            assertTrue(starts.first() in 20.0..25.0, "第一句应在 22 秒附近（实际 ${starts.first()}s）")
-            assertTrue(starts.count { it > 105.0 } > 0, "★ 间奏之后的后半段必须有字帧")
-            assertTrue(starts.last() > 140.0, "★ 最后一个字帧要铺到歌曲后段（实际 ${starts.last()}s）")
-        } finally {
-            state.player?.close()
-        }
-    }
 
     // ============================================
     // 【测试】←/→ 微调不许顶穿邻居（顶住了就停住并提示）

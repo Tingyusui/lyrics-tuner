@@ -129,6 +129,24 @@ object MacMaterials {
      */
     fun cornerDpFor(fullscreen: Boolean): Int = if (fullscreen) 0 else windowCornerDp
 
+    /**
+     * 【★ 最大化 → 内容圆角同步归零（修"最大化/还原后圆角不跟着变"）】
+     * 框架在最大化时会**实时**关掉它自己的圆角裁剪（`useRoundedCorner = !controller.maximize`），
+     * 窗口本身随之变直角；我们内容的圆角（currentCornerDp）也必须同步归零 ——
+     * 否则四个角上会露出"圆角缺口"（用户报障的"直角突出"家族，只是发生在最大化时）。
+     * 为什么由 MacTopBar 调：它始终被组合（它就是顶栏）、且拿得到 controller；
+     * TunerScreen 只有 state，够不着窗口状态。读 controller.maximize 就订阅了它的变化。
+     * 纯函数式写法（可测）：改共享状态并返回同步后的值。
+     */
+    fun syncCornerForMaximize(maximize: Boolean): Int {
+        val want = cornerDpFor(maximize)   // 最大化/全屏 = 0（直角）；普通窗口 = 20dp
+        if (currentCornerDp != want) {
+            currentCornerDp = want         // ★ 圆角只有一处真相：内容与背板都读它
+            println("[圆角] 窗口最大化=$maximize → 内容圆角 ${want}dp")
+        }
+        return want
+    }
+
     /** 当前窗口圆角（dp）——界面层读它来裁内容；原生背板由 MacVibrancy 同步同一个值 */
     var currentCornerDp by androidx.compose.runtime.mutableStateOf(windowCornerDp)
     val cornerBar = 0                    // 贴边的工具条不需要圆角（窗口自身是方的）

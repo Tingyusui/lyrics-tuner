@@ -43,6 +43,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 
 // 借状态与重组
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -123,6 +124,18 @@ fun MacTopBar(controller: WindowController, onExit: () -> Unit) {
     }
     // 【窗口是否在前台】失焦时三个点变灰 —— 这条让"这个窗口能不能接收操作"一眼可见
     val focused = LocalWindowInfo.current.isWindowFocused
+
+    // ============================================
+    // 【★ 最大化 → 内容圆角归零（修"最大化/还原后圆角不跟着变"）】
+    // 框架在最大化时会关掉它自己的圆角裁剪（窗口本身变直角），我们内容的圆角也必须同步归零，
+    // 否则四个角上露出"圆角缺口"。为什么挂在这里：MacTopBar 始终被组合（它就是顶栏）、
+    // 且拿得到 controller —— TunerScreen 只有 state，够不着窗口状态；
+    // 读 controller.maximize 就订阅了它的变化（最大化/还原都会走到这里）。
+    // ============================================
+    val maximized = controller.maximize
+    LaunchedEffect(maximized) {
+        MacMaterials.syncCornerForMaximize(maximized)
+    }
 
     ThemeContainer {
         Column {   // 顶栏本体 + 底部分隔线（Column 是为了分隔线在阴影之外）

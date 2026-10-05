@@ -530,9 +530,9 @@ class UiRenderTest {
         assertTrue(hintPx > 50, "空态波形正中应该有「先点左上『打开音频』…」的引导文字（实际 $hintPx 个像素）")
 
         // 【歌词框必须够长】用户要求"歌词框要够长"。
-        // 【2026-10-05 改口径】mac 观感玻璃化之后，左栏的底是半透明玻璃 ——
-        // "采一个底色再数连续行"的旧口径会数到玻璃/按钮的边界上（实测数出 9px）。
-        // 现在改量**浅色像素**（输入框是浅底，玻璃化不影响它）：左栏里浅色像素连续铺了多少行 = 歌词框高度。
+        // 【2026-10-05 改口径】输入框改成**深色底板**（0xFF1F232B，与深色玻璃界面一体，修"白板太扎眼"）
+        // —— 量**输入框底色**的连续行数 = 歌词框高度。面板底是半透明玻璃（叠在透明画布上更暗），
+        // 与输入框底(31,35,43)可分（容差 5）。
         val panelW = tuner.ui.Font.scaled(280).value.toInt()          // 左栏像素宽（密度 1 时 dp = px）
         var run = 0
         var best = 0
@@ -541,11 +541,12 @@ class UiRenderTest {
             for (x in 12 until panelW - 12) {
                 val p = img.getRGB(x, y)
                 val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
-                if (r > 200 && g > 200 && b > 200) n++               // 浅色（输入框的浅底）
+                // 输入框深色底 0xFF1F232B = (31,35,43)
+                if (kotlin.math.abs(r - 31) <= 5 && kotlin.math.abs(g - 35) <= 5 && kotlin.math.abs(b - 43) <= 5) n++
             }
             if (n > (panelW - 24) * 2 / 5) { run++; if (run > best) best = run } else run = 0
         }
-        println("[UI] 歌词输入框高度 ≈ $best px（${W}x$H 窗口，按浅色像素量）")
+        println("[UI] 歌词输入框高度 ≈ $best px（${W}x$H 窗口，按输入框深色底量）")
         assertTrue(best > 200, "歌词框太短了（只有 $best px）—— 用户要求「歌词框要够长」，应该吃满剩余高度")
     }
 
@@ -665,39 +666,29 @@ class UiRenderTest {
             TunerScreen(state = state)
         }
         val img = renderFrame(scene)
-        // 找出所有 laneBg 的横行（传输条/调性行/工具行/轨道区都是 laneBg 背景），
-        // 工具行 = 第三条 laneBg 横带（传输条、调性行之后）
-        val bg = argb(Palette.laneBg) and 0xFFFFFF
-        fun isBg(x: Int, y: Int): Boolean = (img.getRGB(x, y) and 0xFFFFFF) == bg
-        // 数 laneBg 横带：每行统计该行 laneBg 像素占比
-        val laneRows = ArrayList<Int>()
-        for (y in 0 until H) {
-            var n = 0
-            for (x in 0 until W step 8) if (isBg(x, y)) n++
-            if (n > (W / 8) * 9 / 10) laneRows.add(y)     // 90% 以上都是背景 = 一条 lane 带
+        // ============================================
+        // 【工具行的 y 范围按布局常量算】传输条 44dp + 混音行 40dp → 工具行到 (44+40+40)dp。
+        // ★ 老口径"逐行精确比对 laneBg"在 mac 观感玻璃化后失效：红框底是**半透明 chrome**，
+        //   离屏渲染叠在透明画布上合成色不再是精确 laneBg —— 数出 0 行（2026-10-05 实测）。
+        //   布局常量与 TunerScreen 用同一张 Font.scaled 表，版式改了这里跟着走。
+        // ============================================
+        val toolY0 = tuner.ui.Font.scaled(44 + 40).value.toInt() + 2
+        val toolY1 = tuner.ui.Font.scaled(44 + 40 + 40).value.toInt() - 2
+        // 内容 = 亮像素（文字/选中的芯片/滑块）：玻璃底与发丝线（半透明白压深底 ≈ 40）都低于 60 亮度
+        fun isContent(x: Int, y: Int): Boolean {
+            val p = img.getRGB(x, y)
+            val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
+            return (r * 299 + g * 587 + b * 114) / 1000 > 60
         }
-        assertTrue(laneRows.size > 100, "应能找到 lane 带（现在 ${laneRows.size} 行）")
-        // 分组连续行 → 每条带
-        val bands = ArrayList<IntRange>()
-        var from = laneRows.first(); var prev = laneRows.first()
-        for (y in laneRows.drop(1)) {
-            if (y != prev + 1) { bands.add(from..prev); from = y }
-            prev = y
-        }
-        bands.add(from..prev)
-        println("[工具行] lane 带数 = ${bands.size}，各带高度 = ${bands.map { it.last - it.first + 1 }}")
-        assertTrue(bands.size >= 3, "应有至少 3 条横带（传输条/调性行/工具行），实际 ${bands.size}")
-        // 工具行 = 第三条带；量它内容的最右像素（非背景）
-        val tool = bands[2]
         var rightmost = -1
         for (x in W - 1 downTo 0) {
             var hasContent = false
-            for (y in tool) {
-                if (!isBg(x, y)) { hasContent = true; break }
+            for (y in toolY0 until toolY1) {
+                if (isContent(x, y)) { hasContent = true; break }
             }
             if (hasContent) { rightmost = x; break }
         }
-        println("[工具行] 带内 y=${tool.first}..${tool.last}，内容最右像素 x=$rightmost（窗口 $W，padding 10dp）")
+        println("[工具行] 带内 y=$toolY0..$toolY1，内容最右像素 x=$rightmost（窗口 $W，padding 10dp）")
         assertTrue(rightmost in 1 until W - 8, "★ 工具行的内容必须完整可见（不被 Row 裁掉）：最右 x=$rightmost，窗口 $W")
         scene.close()
     }
@@ -1540,10 +1531,15 @@ class UiRenderTest {
         assertEquals(3, state.project.selectedChar, "应该选中第 4 个字帧（下标 3）")
 
         // ③ 右键删字帧仍然宽松命中（点波形区中部也能删）—— 两种口径各管各的意图
+        // ★ 必须发完整的 Press + Release：误删防护（CleanClickGuard）之后删除挂在
+        //   【抬起时】确认"干净的右键"才执行（按下只记候选）—— 老写法只发 Press 是删不掉的。
         val countBefore = state.project.frameCount
         scene.sendPointerEvent(
             PointerEventType.Press, Offset(midX, waveY),
             buttons = PointerButtons(isSecondaryPressed = true),
+        )
+        scene.sendPointerEvent(
+            PointerEventType.Release, Offset(midX, waveY),
         )
         renderFrame(scene)
         println("[密集字帧] 右键点波形区中部：字帧数 $countBefore → ${state.project.frameCount}")

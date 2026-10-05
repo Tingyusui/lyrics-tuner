@@ -190,8 +190,11 @@ class KeyInputTest {
         assertFalse(s.isPlaying, "打字时空格不该把播放打开")
 
         // 【保险丝】就算焦点状态没同步（lyricsFocused = false），主修饰键+字母也不许抢
-        // （macOS 上是 ⌘A/C/V/X/Z，Win/Linux 上是 Ctrl+A/C/V/X/Z —— 见 TestModifiers）
-        for (k in listOf(Key.A, Key.C, Key.V, Key.X, Key.Z, Key.S, Key.F)) {
+        // （macOS 上是 ⌘A/C/V/X，Win/Linux 上是 Ctrl+A/C/V/X —— 见 TestModifiers）
+        // ★ Key.Z 不在清单里：⌘/Ctrl+Z 是我们自己的【撤回】快捷键（第五十一轮，用户要求"用 Z 撤回"）；
+        // ★ Key.S 也不在：⌘/Ctrl+S 是我们自己的【保存】快捷键（第四十五轮，⌘S = 保存到当前 .rachel）。
+        //   这两个都是"不在打字状态时该被我们消费"的功能键 —— 老断言"永远让位"写于它们之前，已过期。
+        for (k in listOf(Key.A, Key.C, Key.V, Key.X, Key.F)) {
             assertFalse(
                 handleKeyEvent(s, lyricsFocused = false, event = primaryKey(k)),
                 "${TestModifiers.primaryName}+$k 属于文本编辑/系统，任何时候都不该被我们消费",
@@ -207,6 +210,13 @@ class KeyInputTest {
         s.selectChar(0)   // 简谱是写给"选中的字帧"的，先选一个
         assertTrue(handleKeyEvent(s, lyricsFocused = false, event = keyDown(Key.One)), "没在打字时数字键要能输简谱")
         assertEquals(1, s.project.chars[0].jianpu, "数字键应该写进简谱")
+
+        // 【⌘/Ctrl+Z = 撤回 / ⌘/Ctrl+S = 保存】（放在最后：它们会真的改工程状态）
+        // 不在打字状态时这两个是我们的快捷键，必须消费（前面 applyLyrics 推过撤回栈，撤回必成功）
+        val revBefore = s.editRevision
+        assertTrue(handleKeyEvent(s, lyricsFocused = false, event = primaryKey(Key.Z)), "⌘/Ctrl+Z 是撤回快捷键，不在打字状态时要消费")
+        assertTrue(s.editRevision != revBefore || s.project.lyricCount != 3, "⌘/Ctrl+Z 应该真的撤回了一次（改歌词入栈过）")
+        assertTrue(handleKeyEvent(s, lyricsFocused = false, event = primaryKey(Key.S)), "⌘/Ctrl+S 是保存快捷键，不在打字状态时要消费")
         s.player?.close()
     }
 

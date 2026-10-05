@@ -18,6 +18,7 @@ package tuner.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -144,7 +146,13 @@ fun HelpOverlay(onClose: () -> Unit) {
                 .clip(RoundedCornerShape(12.dp))
                 .background(Palette.rulerBg)
                 .border(1.dp, Palette.laneBorder, RoundedCornerShape(12.dp))
-                .clickable(enabled = false) { }                   // 吃掉点击：点面板内部不该关闭
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,                // 无涟漪：面板不是按钮
+                    onClick = { },                    // ★ 真正消费掉点击：点面板内部不该把整页帮助关掉
+                    //（旧写法 enabled=false 的 clickable 不消费事件 —— 点面板文字会穿透到
+                    //  下面那层"点空白关闭"的遮罩上，帮助页整个被误关；这里改成真消费）
+                )
                 .padding(16.dp),
         ) {
             // 【标题行】标题 + 右上角关闭

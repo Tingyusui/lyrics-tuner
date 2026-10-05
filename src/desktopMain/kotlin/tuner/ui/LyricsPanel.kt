@@ -25,6 +25,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -35,8 +37,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.onFocusChanged   // 监听歌词输入框焦点（打字时全局快捷键让位）
 import androidx.compose.ui.unit.dp
 // 字号统一走 Font 表（见 Typography.kt），这里不再直接用 .sp
-import love.yinlin.compose.ui.text.Input
-import love.yinlin.compose.ui.text.InputState
 import love.yinlin.compose.ui.icon.Icons
 import love.yinlin.compose.ui.input.CheckBox
 import love.yinlin.compose.ui.text.Text
@@ -76,28 +76,31 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
     // 注意别用 Rachel 的 rememberInputState(text)：它是 remember(text) { ... }，
     // text 一变就会重建，同样会丢（我们这里的 text 只由"生成字帧"按钮更新，但没必要冒险）。
     // ============================================
-    val inputState = remember { InputState(state.lyricsText) }   // 只建一次（重组不重建）
-
-    // 【边打字边存回 state】这样别处读 state.lyricsText 永远是最新的，
-    // 界面万一被销毁重建（换主题/换布局）也能把用户打的字接回来。
-    // 读 inputState.text 本身就会订阅它的变化（Rachel 内部是 Compose 状态）。
-    val typed = inputState.text
-    LaunchedEffect(typed) {
-        // 【实时】一边打字一边重新解析歌词：字帧上的文字是按下标实时取的，
-        // 所以这里改完，波形上的字立刻跟着变（时间槽一个都不动）
-        state.applyLyrics(typed)
+    // ============================================
+    // 【★ 输入状态改用 TextFieldValue（用户实测界面要优化：白板太扎眼 → 输入框整体自绘）】
+    // ⚠️ 必须用 remember 包住！每次重组都新建的话，"生成字帧"等操作触发的重组会把
+    // 用户刚打的字冲掉（用户报过"打好歌词后创建一个字帧，textbox 里的东西全消失"）。
+    // 【为什么换掉 Rachel 的 Input】它的底板颜色画在框架内部（Theme.color.backgroundVariant，
+    // 亮色），而颜色主题不让外面换（LocalColorTheme 是 internal）—— 在我们的深色玻璃界面里
+    // 就是一块扎眼的白板（离屏渲染实测采样 242,242,242）。BasicTextField（Compose 基础件）
+    // 没有装饰层：底板/文字/光标颜色全部自己定 —— 深色底 + 浅色字，和界面一体。
+    // ============================================
+    var fieldValue by remember {
+        mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(state.lyricsText))
     }
 
     // ============================================
     // 【外部改了歌词 → 同步回输入框】（导入 QRC / LRC / 音游谱面时走这条）
-    // 为什么要这一段：inputState 是 remember 只建一次的（见上面的坑），
+    // 为什么要这一段：fieldValue 是 remember 只建一次的（见上面的坑），
     // 所以 TunerState.applyImportedLyrics 把导入的歌词写进 state.lyricsText 之后，
     // 输入框里还是旧内容 —— 用户会以为"导入没成功"（其实字帧和文字都已经载好了）。
-    // 【为什么不会和打字打架】打字时 state.lyricsText 与 inputState.text 始终相等
-    // （applyLyrics 刚刚同步过），条件不成立就不动它。
+    // 【为什么不会和打字打架】打字时 state.lyricsText 与 fieldValue.text 始终相等
+    // （onValueChange 里刚同步过），条件不成立就不动它。
     // ============================================
     LaunchedEffect(state.lyricsText) {
-        if (inputState.text != state.lyricsText) inputState.text = state.lyricsText
+        if (fieldValue.text != state.lyricsText) {
+            fieldValue = fieldValue.copy(text = state.lyricsText)
+        }
     }
 
     // ============================================
@@ -161,58 +164,54 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
         // 现在两条都做：① 用 colorProvider 把底板改成**深色**（文字按主题的浅色 → 正常可读）；
         //              ② hint 不再交给框架，自己画（见下面），颜色可控。
         // ============================================
-        // 【底板为什么还用框架的色】框架给输入框画的底改不了（自定义 colorProvider 会和它的接口实现
-        // 撞 Conflicting overloads，先绕开）——所以外面那块同色直角底**必须**跟它一致，否则圆角会露出来。
-        // 真正要修的是**可读性**：把框架的 hint 关掉、自己画深色提示（见下），输入文字也给深色 style。
-        val inputPlate = love.yinlin.compose.Theme.color.backgroundVariant
+        // ============================================
+        // 【★ 输入框本体：BasicTextField + 深色底板（修"白板太扎眼"）】
+        // 底板/文字/光标/提示的颜色全部自己定 —— 深色底(0xFF1F232B) + 浅色字，和深色玻璃界面一体；
+        // BasicTextField 没有"最小宽度"（框架 Input 的溢出小白块问题也随之消失，不再需要裁剪）。
+        // ============================================
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1.4f)
-                .background(inputPlate, androidx.compose.ui.graphics.RectangleShape)   // ★ 直角通栏底
-                // 【★ 裁掉溢出（用户圈出的"白色小方块"）】框架的 Input 底板有 **最小宽度**（Theme.size.input3），
-                // 窄面板里它会比可用宽度更宽、往右溢出几个像素 → 看着就是角上冒出的小白块 ✗。
-                // 裁住即可（内容不会被切掉：文字本来就按可用宽度排版）。
-                .clipToBounds()
+                // 【深色直角通栏底】比面板底(GlassSurface 的 0xFF16181D 玻璃)略亮一点：
+                // 输入区照样看得出来（不是彻底融进面板），又是"贴满面板宽度的一条"（直角，无卡片感）
+                .background(Color(0xFF1F232B), androidx.compose.ui.graphics.RectangleShape)
+                // 一圈发丝线：输入区与面板的界限（结构靠线不靠色差，macOS 工具栏的做法）
+                .border(1.dp, Palette.laneBorder, androidx.compose.ui.graphics.RectangleShape)
         ) {
-        Input(   // Rachel 的多行输入框
-            state = inputState,                  // 输入内容存在这个 state 里（外面读它解析歌词）
-            hint = null,                          // ★ 不用框架的 hint（颜色不可控）—— 下面自己画
-            // 【输入文字也显式给深色】框架默认用 Theme.color.onBackground（浅色）→ 在浅色底板上看不清
-            // （Input 源码：style.color 不是 Unspecified 就用传入的）
-            style = androidx.compose.ui.text.TextStyle(color = Color(0xFF1B1D22), fontSize = Font.body),
+        androidx.compose.foundation.text.BasicTextField(
+            value = fieldValue,
+            onValueChange = { v ->
+                fieldValue = v
+                state.applyLyrics(v.text)     // 【实时】边打字边解析：字帧上的文字按下标取，波形上的字立刻跟着变
+            },
+            // 【浅色字】深底上必须浅字（Palette.iconFg）；光标同色（深底上深光标看不见）
+            textStyle = androidx.compose.ui.text.TextStyle(
+                color = Palette.iconFg,
+                fontSize = Font.body,
+            ),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(Palette.iconFg),
             maxLines = 200,                      // 行数上限给大：高度由 weight 决定，长歌词自己滚
-            minLines = 8,                        // 最少 8 行高（空着也有一块像样的输入区）
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight()                 // 高度由外层 Box（weight）决定
-                // ============================================
-                // 【歌词框也玻璃化】用户实测（2026-10-05）："并没有透明，你似乎保留了所有不透明元素"。
-                // 自动审计（同一界面换背景渲染两次、看哪些像素不变）指认出的最后一块 0% 就在这儿：
-                // 框架的 Input 用 `Theme.color.backgroundVariant` 画底（不透明浅色），在暗色玻璃上
-                // 就是一块扎眼的白板。框架不让外面换颜色主题（LocalColorTheme 是 internal），
-                // 所以这里用 Modifier.alpha 把**整个输入框**（底 + 字）一起调半透明 ——
-                // 白底透出后面的暗玻璃 = 磨砂玻璃质感，字仍然清楚（0.9 只压掉一成）。
-                // ============================================
-
-                // 【焦点监听】Rachel 的 Input 会把 modifier 直接交给 BasicTextField，
-                // 所以这个 onFocusChanged 报的就是"光标在不在歌词框里"
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+                // 【焦点监听】BasicTextField 的 modifier 就是它自己的 ——
+                // 这个 onFocusChanged 报的就是"光标在不在歌词框里"（打字时全局快捷键要让位）
                 .onFocusChanged { onFocusChanged(it.isFocused) }
         )
-        // 【★ 自己画提示文案（修"黑字看不清"）】框架的 hint 用 `LocalColorVariant`（为深色界面准备的
-        // 浅灰）画在**浅色底板**上 → 几乎看不见 ✗。这里关掉框架 hint、自己画一行深灰提示：
-        // 颜色可控、随时能改，而且只在**内容为空**时显示（有字就消失，行为与 hint 一致）。
-        if (typed.isEmpty()) {
+        // 【提示文案】只在内容为空时显示（行为与 hint 一致）；浅灰在深底上看得清又不抢眼
+        if (fieldValue.text.isEmpty()) {
             Text(
                 text = "还没有歌词：把歌词粘进来（一行一句），点「生成字帧」",
-                color = Color(0xFF5A5F6A),                       // 深灰：浅底上清楚，又不抢眼
+                color = Palette.iconFg.copy(alpha = 0.45f),      // 浅灰：深底上清楚，又不抢眼
                 fontSize = Font.body,
                 modifier = Modifier
                     .align(androidx.compose.ui.Alignment.TopStart)
                     .padding(start = 12.dp, top = 10.dp),
             )
         }
-        }   // Box（输入区的直角通栏底 —— 见上面的说明）
+        }   // Box（输入区 —— 见上面的说明）
 
         // ============================================
         // 【工具栏：图标按钮】用户 2026-10-04 报障："歌词框下面的一堆按钮是不是整体看起来很臃肿？

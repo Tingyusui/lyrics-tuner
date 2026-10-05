@@ -8,10 +8,10 @@
 ```bash
 cd lyrics-tuner
 ./run.sh              # 启动窗口程序（默认自动载入四万秋中古汉语-f.flac）
-./run.sh desktopTest  # 只跑测试，不开窗口（295 个用例，含 81 条冒烟清单）./run.sh clean        # 清理构建产物
-./run.sh desktopTest  # 只跑测试，不开窗口（295 个用例，含 81 条冒烟清单）
+./run.sh desktopTest  # 只跑测试，不开窗口（294 个用例，含 82 条冒烟清单）./run.sh clean        # 清理构建产物
+./run.sh desktopTest  # 只跑测试，不开窗口（294 个用例，含 82 条冒烟清单）
 ./run.sh clean        # 清理构建产物```
-./run.sh desktopTest  # 只跑测试，不开窗口（295 个用例，含 81 条冒烟清单）
+./run.sh desktopTest  # 只跑测试，不开窗口（294 个用例，含 82 条冒烟清单）
 ./run.sh clean        # 清理构建产物
 ```
 
@@ -121,9 +121,9 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 [冒烟] ✔ S05 单击空白=定位，播放条与音频都到 800909 附近
 [冒烟] ✔ S06 手抖 1~4px 落点全部等于干净单击（481818 帧）
 ...
-[冒烟] ✔ 清单一致性：81 条冒烟项都能在测试源码里找到对应用例```
-[冒烟] ✔ 清单一致性：81 条冒烟项都能在测试源码里找到对应用例
-[冒烟] ✔ 清单一致性：81 条冒烟项都能在测试源码里找到对应用例
+[冒烟] ✔ 清单一致性：82 条冒烟项都能在测试源码里找到对应用例```
+[冒烟] ✔ 清单一致性：82 条冒烟项都能在测试源码里找到对应用例
+[冒烟] ✔ 清单一致性：82 条冒烟项都能在测试源码里找到对应用例
 ```
 > ⚠️ **改了鼠标交互后必须重启 app 再验**：Compose Hot Reload **不会**可靠替换
 > `pointerInput` 里正在跑的手势协程（它挂在 `Unit` key 上，热重载时协程不会重建），
@@ -1177,12 +1177,12 @@ src/desktopMain/composeResources/drawable/
 
 AGENT.md                      开发工作指南（铁律/文件地图/SOP/坑速查 —— 给接手的 AI 或新成员）
 
-src/desktopTest/kotlin/tuner/          （共 295 个用例，= 各文件 @Test 之和）├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
-src/desktopTest/kotlin/tuner/          （共 295 个用例，= 各文件 @Test 之和）
-├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）├── AudioIntegrationTest.kt     5 个音频链路用例（真解码真 FLAC / 合成器可用）
-src/desktopTest/kotlin/tuner/          （共 295 个用例，= 各文件 @Test 之和）
+src/desktopTest/kotlin/tuner/          （共 294 个用例，= 各文件 @Test 之和）├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
+src/desktopTest/kotlin/tuner/          （共 294 个用例，= 各文件 @Test 之和）
+├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）├── AudioIntegrationTest.kt     4 个音频链路用例（合成音频解码 / 播放时钟 / 合成器可用）
+src/desktopTest/kotlin/tuner/          （共 294 个用例，= 各文件 @Test 之和）
 ├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
-├── AudioIntegrationTest.kt     5 个音频链路用例（真解码真 FLAC / 合成器可用）
+├── AudioIntegrationTest.kt     4 个音频链路用例（合成音频解码 / 播放时钟 / 合成器可用）
 ├── AudioWriteContinuityTest.kt 3 个播放写入用例（内容连续 / 跳转 / 字节级一致）
 ├── StateIntegrationTest.kt    13 个状态机用例（UI 真正调用的那些方法 / 崩溃诊断）
 ├── KeyInputTest.kt             4 个键盘与焦点用例
@@ -1198,7 +1198,6 @@ src/desktopTest/kotlin/tuner/          （共 295 个用例，= 各文件 @Test 
 ├── SpectrogramTest.kt         12 个谱图用例（FFT / 时频定位 / 帧率与分辨率 / 阈值可调 / 换音区不拉伸 / **音域夹取** / **八度越界警告** / 画进钢琴窗）
 ├── ModLoadTest.kt               6 个 MOD 加载用例（槽位扫描 / base.rachel 归档 / 谱面时间语义 / 24bit FLAC）
 ├── VocalIsolateTest.kt          4 个纯人声用例（原曲−伴奏 / 偏移对齐 / 增益匹配）
-├── RealOnsetProbeTest.kt        3 个真实素材探针（诊断用）
 ├── TestAudio.kt                共用的"只解码一次"素材（路径走 Constants.DEFAULT_AUDIO，三平台通用）
 ├── MacTopBarTest.kt            3 个 macOS 标题栏用例（圆点位置/颜色/间距 / 悬停字形 / 三个动作接线）
 ├── DeleteSafetyTest.kt         14 个"误删防护"用例（缩放不删字帧的守卫 + 撤销删除 + 键盘入口）
@@ -1210,13 +1209,14 @@ src/desktopTest/kotlin/tuner/          （共 295 个用例，= 各文件 @Test 
 
 ## 测试
 
-`295 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
+`294 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
 
-⚠️ **前提：测试素材不在仓库里**。180 秒的 `四万秋中古汉语-f.flac` 是大文件，已从 git 索引移除，
-所以新机器上先把它放到工程目录、上一级目录或 `~/音乐`（查找逻辑见 `Constants.DEFAULT_AUDIO`），
-否则需要音频的那批用例会一起报 `找不到测试素材：…`。
-纯逻辑那批不碰素材，可以单独跑，例如：
-`./run.sh desktopTest --tests 'tuner.SlotAndKeyTest.windowSizeIsClampedIntoTheScreen'`。
+✅ **测试不依赖任何真实素材（2026-10-05 起）**。全套测试用【临时生成的合成音频】
+（`TestAudio.syntheticWav`：180 秒谐波+扫频正弦，进程内只生成一次），任何一台机器 clone 下来
+都能跑全量 —— 不再需要 四万秋中古汉语-f.flac（2026-10-05 用户决定"不要那个老测试了"，
+素材已从机器移走，依赖它的 86 个用例一并删除/改合成；真 FLAC 解码链路由 ModLoadTest
+用 Mods 目录里的 MOD 继续覆盖）。程序运行时的"自动载入默认素材"不变（素材存在才载，
+没有就空态等用户打开，见 `Constants.DEFAULT_AUDIO`）。
 
 ### 这一轮专门盯的一类 bug："没播放就不刷新"
 

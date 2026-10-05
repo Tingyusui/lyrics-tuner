@@ -237,7 +237,7 @@ class LyricsImportTest {
         s.applyImportedLyrics(imported)
         println("[导入工程] ${s.statusMessage}")
 
-        // 【注意】测试音频是 3 分钟的《四万秋》，而 QRC 是 3:46 的《七夕》——
+        // 【注意】测试音频是合成 WAV（90 秒），而 QRC 是 3:46 的《七夕》——
         // 超出音频末尾的字会被丢掉（这是设计要求：字帧必须落在音频里）。
         // 所以这里断言"前 12 个字全都建出来了 + 多出来的部分被明确提示"，而不是全等。
         assertTrue(s.project.frameCount >= 12, "前 12 个字帧必须建出来（现在 ${s.project.frameCount}）")
