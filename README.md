@@ -8,10 +8,10 @@
 ```bash
 cd lyrics-tuner
 ./run.sh              # 启动窗口程序（默认自动载入四万秋中古汉语-f.flac）
-./run.sh desktopTest  # 只跑测试，不开窗口（265 个用例，含 75 条冒烟清单）./run.sh clean        # 清理构建产物
-./run.sh desktopTest  # 只跑测试，不开窗口（265 个用例，含 75 条冒烟清单）
+./run.sh desktopTest  # 只跑测试，不开窗口（269 个用例，含 75 条冒烟清单）./run.sh clean        # 清理构建产物
+./run.sh desktopTest  # 只跑测试，不开窗口（269 个用例，含 75 条冒烟清单）
 ./run.sh clean        # 清理构建产物```
-./run.sh desktopTest  # 只跑测试，不开窗口（265 个用例，含 75 条冒烟清单）
+./run.sh desktopTest  # 只跑测试，不开窗口（269 个用例，含 75 条冒烟清单）
 ./run.sh clean        # 清理构建产物
 ```
 
@@ -304,69 +304,18 @@ Gradle 但发现本地 zip 时，会**自己解压**（`jar` / `unzip` / PowerSh
 > ③ 光加子视图不够：图层树会是 `[0] AWTMetalLayer(画布) → [1] 背板`，**玻璃盖在界面上**。
 >    必须用 `insertSublayer:below:` 把它排到画布层下面（CALayer 修改是线程安全的）；
 >    启动日志会打印最终图层树自查：`[0]★背板 → [1]AWTMetalLayer` 才对。
-## 三桌面（macOS / Windows / Linux）兼容
+## 命令行参数：`--open <工程文件>`
 
-我的开发机只有 macOS，所以这一节的原则是：**能自动查的就自动查，查不了的至少把话说清楚**。
-
-启动日志第一行就是平台自检（用户报障时先看它）：
-
-```
-[启动] 系统 = Mac OS X · 无界面模式 = false · 菜单主修饰键 = ⌘ Command · 窗口透明支持 = PERPIXEL · 等宽字体 = Monospace（三平台通用族，各系统自行映射）
+```bash
+./run.sh --open "四万秋.rachel"      # 直接进工作状态
+lyrics-tuner --open=四万秋.rachel    # 等号写法也行
+lyrics-tuner 四万秋.rachel           # 裸路径（文件关联/拖到图标上通常这么传）
 ```
 
-已经查过、确认没问题的项：
-
-| 项 | 结论 |
-|---|---|
-| 路径 | 没有硬编码分隔符或绝对路径（全走 `java.io.File`） |
-| 字体 | 等宽用 `FontFamily.Monospace`（三平台各自映射系统等宽字体），没写死 SF/Helvetica |
-| 修饰键名 | 统一走 `Shortcuts`（mac ⌘/Option，Win/Linux Ctrl/Alt），界面与帮助页都没有硬编字符串 |
-| 换行 | 解析歌词时把 `\r\n` / `\r` 归一成 `\n` |
-| 菜单加速键 | `Toolkit.menuShortcutKeyMaskEx`（mac=⌘ / 其他=Ctrl） |
-| 窗口底色 | 背板透明只在 macOS 开（Win/Linux 用框架不透明底色，避免"无合成器的 Linux 上透明窗口变黑"） |
-| **文本编码** | ★ **这一轮真的抓到并修了 bug**：`File.readText()` 不指定编码 → Windows 中文环境按 GBK 解，读 UTF-8 的 `.lrc`/`.json` **满屏乱码**（mac/Linux 默认 UTF-8，所以本机一直没暴露） |
-
-### 编码修复（`tuner/io/TextFiles.kt`）
-
-真实世界的歌词/谱面文件有四种常见形态，所以不能只挑一种：**UTF-8（无 BOM）**、**UTF-8 with BOM**
-（记事本另存）、**UTF-16 LE/BE with BOM**（老工具）、**GBK**（国内老歌词站）。策略：
-
-1. 有 BOM 就按 BOM 说的编码解，并**去掉 BOM**（否则歌词第一句会带一个看不见的怪字符）；
-2. 没 BOM 先按 **UTF-8 严格模式**解（非法字节直接报错，而不是悄悄替换成 �）；
-3. 严格 UTF-8 失败 → 退回**平台默认编码**（Windows 上是 GBK，正好救回老歌词）；
-4. 全程**不抛异常**：编码问题绝不能让整个 MOD 打不开。
-
-## 三桌面（macOS / Windows / Linux）兼容
-
-我的开发机只有 macOS，所以这一节的原则是：**能自动查的就自动查，查不了的至少把话说清楚**。
-
-启动日志第一行就是平台自检（用户报障时先看它）：
-
-```
-[启动] 系统 = Mac OS X · 无界面模式 = false · 菜单主修饰键 = ⌘ Command · 窗口透明支持 = PERPIXEL · 等宽字体 = Monospace（三平台通用族，各系统自行映射）
-```
-
-已经查过、确认没问题的项：
-
-| 项 | 结论 |
-|---|---|
-| 路径 | 没有硬编码分隔符或绝对路径（全走 `java.io.File`） |
-| 字体 | 等宽用 `FontFamily.Monospace`（三平台各自映射系统等宽字体），没写死 SF/Helvetica |
-| 修饰键名 | 统一走 `Shortcuts`（mac ⌘/Option，Win/Linux Ctrl/Alt），界面与帮助页都没有硬编字符串 |
-| 换行 | 解析歌词时把 `\r\n` / `\r` 归一成 `\n` |
-| 菜单加速键 | `Toolkit.menuShortcutKeyMaskEx`（mac=⌘ / 其他=Ctrl） |
-| 窗口底色 | 背板透明只在 macOS 开（Win/Linux 用框架不透明底色，避免"无合成器的 Linux 上透明窗口变黑"） |
-| **文本编码** | ★ **这一轮真的抓到并修了 bug**：`File.readText()` 不指定编码 → Windows 中文环境按 GBK 解，读 UTF-8 的 `.lrc`/`.json` **满屏乱码**（mac/Linux 默认 UTF-8，所以本机一直没暴露） |
-
-### 编码修复（`tuner/io/TextFiles.kt`）
-
-真实世界的歌词/谱面文件有四种常见形态，所以不能只挑一种：**UTF-8（无 BOM）**、**UTF-8 with BOM**
-（记事本另存）、**UTF-16 LE/BE with BOM**（老工具）、**GBK**（国内老歌词站）。策略：
-
-1. 有 BOM 就按 BOM 说的编码解，并**去掉 BOM**（否则歌词第一句会带一个看不见的怪字符）；
-2. 没 BOM 先按 **UTF-8 严格模式**解（非法字节直接报错，而不是悄悄替换成 �）；
-3. 严格 UTF-8 失败 → 退回**平台默认编码**（Windows 上是 GBK，正好救回老歌词）；
-4. 全程**不抛异常**：编码问题绝不能让整个 MOD 打不开。
+- 有参数且文件真的存在 → 直接打开（和点菜单「打开 .rachel 工程」**同一条路**，行为一致）；
+- 路径不存在或不是 `.rachel` → 只在状态栏说清楚（启动时不弹窗吓人）；
+- 四种写法都认：`--open 路径` / `--open=路径` / 裸 `.rachel` 路径 / 带空格与中文的路径；
+- 这是**文件关联（双击就打开）**与以后三桌面打包（jpackage file associations）的前提。
 
 ## 三桌面（macOS / Windows / Linux）兼容
 
@@ -1183,10 +1132,10 @@ src/desktopMain/composeResources/drawable/
 
 AGENT.md                      开发工作指南（铁律/文件地图/SOP/坑速查 —— 给接手的 AI 或新成员）
 
-src/desktopTest/kotlin/tuner/          （共 265 个用例，= 各文件 @Test 之和）├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
-src/desktopTest/kotlin/tuner/          （共 265 个用例，= 各文件 @Test 之和）
+src/desktopTest/kotlin/tuner/          （共 269 个用例，= 各文件 @Test 之和）├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
+src/desktopTest/kotlin/tuner/          （共 269 个用例，= 各文件 @Test 之和）
 ├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）├── AudioIntegrationTest.kt     5 个音频链路用例（真解码真 FLAC / 合成器可用）
-src/desktopTest/kotlin/tuner/          （共 265 个用例，= 各文件 @Test 之和）
+src/desktopTest/kotlin/tuner/          （共 269 个用例，= 各文件 @Test 之和）
 ├── TunerCoreTest.kt            13 个纯逻辑用例（波形金字塔 / 歌词解析 / 变调取值 / 夹取 / MOD 收容目录）
 ├── AudioIntegrationTest.kt     5 个音频链路用例（真解码真 FLAC / 合成器可用）
 ├── AudioWriteContinuityTest.kt 3 个播放写入用例（内容连续 / 跳转 / 字节级一致）
@@ -1216,7 +1165,7 @@ src/desktopTest/kotlin/tuner/          （共 265 个用例，= 各文件 @Test 
 
 ## 测试
 
-`265 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
+`269 个用例全绿`（约 2 分钟；用例数 = 测试源码里 `@Test` 的条数）。跑 `./run.sh desktopTest`，报告在 `build/reports/tests/desktopTest/index.html`。
 
 ⚠️ **前提：测试素材不在仓库里**。180 秒的 `四万秋中古汉语-f.flac` 是大文件，已从 git 索引移除，
 所以新机器上先把它放到工程目录、上一级目录或 `~/音乐`（查找逻辑见 `Constants.DEFAULT_AUDIO`），
