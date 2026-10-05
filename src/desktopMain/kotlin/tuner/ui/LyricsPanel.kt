@@ -151,6 +151,18 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
         // ============================================
         // 【同色直角底】直接复用框架给输入框画底的那个颜色（Theme.color.backgroundVariant）——
         // 外面铺一块同色的直角底，圆角就被同色吃掉了 ✓（不自己调色，免得和框架的悬停/聚焦色对不上）
+        // ============================================
+        // 【★ 输入区改深色底板（用户实测截图："黑字看不清"）】
+        // 框架给输入框画的底是 `Theme.color.backgroundVariant` —— 在**深色**界面里它居然是**浅色**板 ✗
+        // 而文字颜色来自 `Theme.color.onBackground`（为深色界面准备的**浅色**字）→ 浅字浅底，看不清。
+        // 上一轮我只把"输入文字"的 style 改成深色 —— **没用**：你看到的那行是**hint（提示文案）**，
+        // 它由框架内部用自己的颜色画，不吃 style ✗（我的错：没先渲染看一眼就报"改好了"）。
+        // 现在两条都做：① 用 colorProvider 把底板改成**深色**（文字按主题的浅色 → 正常可读）；
+        //              ② hint 不再交给框架，自己画（见下面），颜色可控。
+        // ============================================
+        // 【底板为什么还用框架的色】框架给输入框画的底改不了（自定义 colorProvider 会和它的接口实现
+        // 撞 Conflicting overloads，先绕开）——所以外面那块同色直角底**必须**跟它一致，否则圆角会露出来。
+        // 真正要修的是**可读性**：把框架的 hint 关掉、自己画深色提示（见下），输入文字也给深色 style。
         val inputPlate = love.yinlin.compose.Theme.color.backgroundVariant
         Box(
             modifier = Modifier
@@ -160,14 +172,10 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
         ) {
         Input(   // Rachel 的多行输入框
             state = inputState,                  // 输入内容存在这个 state 里（外面读它解析歌词）
-            hint = "还没有歌词：把歌词粘进来（一行一句），点「生成字帧」",
-            // 【★ 文字对比度（用户实测："黑字看不清"）】框架用 Theme.color.onBackground（为**深色**界面
-            // 准备的浅色文字）画在它自己的**浅色底板**上 → 浅字浅底 ✗。
-            // Input 源码里 `style.color != Color.Unspecified` 时就**用传入的**颜色，所以这里显式给深色。
-            style = androidx.compose.ui.text.TextStyle(
-                color = Color(0xFF1B1D22),        // 深墨色（配浅色底板）
-                fontSize = Font.body,
-            ),
+            hint = null,                          // ★ 不用框架的 hint（颜色不可控）—— 下面自己画
+            // 【输入文字也显式给深色】框架默认用 Theme.color.onBackground（浅色）→ 在浅色底板上看不清
+            // （Input 源码：style.color 不是 Unspecified 就用传入的）
+            style = androidx.compose.ui.text.TextStyle(color = Color(0xFF1B1D22), fontSize = Font.body),
             maxLines = 200,                      // 行数上限给大：高度由 weight 决定，长歌词自己滚
             minLines = 8,                        // 最少 8 行高（空着也有一块像样的输入区）
             modifier = Modifier
@@ -186,6 +194,19 @@ fun LyricsPanel(   // 左栏：歌词输入 + 导入 + 逐字 chip
                 // 所以这个 onFocusChanged 报的就是"光标在不在歌词框里"
                 .onFocusChanged { onFocusChanged(it.isFocused) }
         )
+        // 【★ 自己画提示文案（修"黑字看不清"）】框架的 hint 用 `LocalColorVariant`（为深色界面准备的
+        // 浅灰）画在**浅色底板**上 → 几乎看不见 ✗。这里关掉框架 hint、自己画一行深灰提示：
+        // 颜色可控、随时能改，而且只在**内容为空**时显示（有字就消失，行为与 hint 一致）。
+        if (typed.isEmpty()) {
+            Text(
+                text = "还没有歌词：把歌词粘进来（一行一句），点「生成字帧」",
+                color = Color(0xFF5A5F6A),                       // 深灰：浅底上清楚，又不抢眼
+                fontSize = Font.body,
+                modifier = Modifier
+                    .align(androidx.compose.ui.Alignment.TopStart)
+                    .padding(start = 12.dp, top = 10.dp),
+            )
+        }
         }   // Box（输入区的直角通栏底 —— 见上面的说明）
 
         // ============================================
