@@ -232,8 +232,6 @@ class TunerState {
         @JvmName("audioModeProperty") private set
     var vocalAudio by mutableStateOf<LoadedAudio?>(null)
         private set
-    var vocalExtracting by mutableStateOf(false)
-        private set
 
     // 各模式各存一份波形峰值：以前切到人声/伴奏时播放器与谱图换轨了、波形还是原曲（耳朵听人声、
     // 眼睛看原曲，精校对不上）。峰值本来都建好了，只是没存进状态；现在播放、谱图、波形永远同一条轨。
@@ -292,7 +290,6 @@ class TunerState {
             statusMessage = "原曲与伴奏的采样率不一致（${song.format.sampleRate.toInt()} vs ${accomp.format.sampleRate.toInt()} Hz），做不了纯人声"
             return
         }
-        vocalExtracting = true
         statusMessage = "正在提取纯人声（原曲 − 伴奏，采样对齐中）…"
         CoroutineScope(EmptyCoroutineContext).launch {
             Coroutines.io {
@@ -323,13 +320,9 @@ class TunerState {
                         }.onFailure { e ->
                             statusMessage = "人声已提取，但切换/重算谱图失败：${e.message}"
                         }
-                        // ★ 完成信号放最后：vocalExtracting=false 是外部（状态栏/测试）判断"提取完成"的
-                        // 唯一信号；放早了观察者会看到"已完成"但波形还没换（实测抓住过这个竞态）。
-                        vocalExtracting = false
                     }
                 } catch (e: Exception) {
                     Coroutines.main {
-                        vocalExtracting = false
                         statusMessage = "纯人声提取失败：${e.message}"
                     }
                 }
