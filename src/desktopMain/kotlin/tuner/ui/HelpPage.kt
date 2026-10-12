@@ -45,7 +45,8 @@ object HelpContent {
             HelpSection(
                 "播放与定位", listOf(
                     HelpEntry("空格", "播放 / 暂停"),
-                    HelpEntry("← / →", "上一个 / 下一个字帧（环形，到底回到开头）"),
+                    HelpEntry("← / →", "上一个 / 下一个字帧（只选中 + 视图滚过去，不动播放条；环形）"),
+                    HelpEntry("Tab / ⇧Tab", "下一个 / 上一个字帧（选中并把播放条也带过去；环形）"),
                     HelpEntry("Home / End", "跳到开头 / 结尾"),
                     HelpEntry("$primary+← / $primary+→", "微调选中字帧的时间 0.5ms（按住 Shift 是 10ms）"),
                     HelpEntry("单击空白", "把播放条定位到那里"),
@@ -61,6 +62,8 @@ object HelpContent {
                     HelpEntry("数字键 1~7", "给选中的字帧填简谱（0 = 休止符）"),
                     HelpEntry("↑ / ↓", "简谱升 / 降八度（加点）"),
                     HelpEntry("Shift+0", "清空选中字帧的简谱"),
+                    HelpEntry("Delete / Backspace", "删除选中的字帧（或变调关键帧）"),
+                    HelpEntry("+ / −", "选中变调关键帧时，升降 1 个半音"),
                     HelpEntry("$primary+Z", "撤回上一步编辑（⇧$primary+Z 重做）"),
                     HelpEntry("打轴菜单", "捕捉字头 / 自动填谱 / 结尾吸附 / 整体八度 / 找重复段 / 谱面检查"),
                 )
