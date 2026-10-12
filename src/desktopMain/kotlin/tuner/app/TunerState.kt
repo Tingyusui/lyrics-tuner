@@ -1509,14 +1509,19 @@ class TunerState {
     // 先离线查一遍。【重要】只提示、绝不自动改工程 —— 打轴是人的判断。
     var chartIssues by mutableStateOf<List<ChartIssue>>(emptyList())
         private set
+    // 明细面板开关：statusMessage 一行放不下几十条，检查完把列表摊在面板里（Esc / 点空白关闭）
+    var showChartIssues by mutableStateOf(false)
+        private set
 
     fun checkChart(): List<ChartIssue> {
         val issues = ChartCheck.check(project.chars, project.keyframes, project.totalFrames, project.key, project.sampleRate)
         chartIssues = issues
+        showChartIssues = true
         statusMessage = ChartCheck.summary(issues)
-        issues.take(50).forEach { println("[谱面检查] ${if (it.fatal) "必改" else "建议"} · ${it.message}") }
         return issues
     }
+
+    fun closeChartIssues() { showChartIssues = false }
 
     // 副歌复制（内核见 app/ChorusCopy.kt）：选中第一遍副歌的第一个字帧 → 播放条放到第二遍起点 → ⇧⌘D。
     // 规则：把"从选中处到播放条之前的这一段已打轴字帧"整体平移（平移量 = 播放条 − 这段第一个字帧起点），

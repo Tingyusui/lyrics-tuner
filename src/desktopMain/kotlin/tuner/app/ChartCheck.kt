@@ -151,7 +151,7 @@ object ChartCheck {
             if (fatal > 0) append("$fatal 个必须先改")
             if (fatal > 0 && soft > 0) append("，")
             if (soft > 0) append("$soft 个建议确认")
-            append("（详见列表）")
+            append("（明细见检查面板，Esc 关闭）")
         }
     }
 }

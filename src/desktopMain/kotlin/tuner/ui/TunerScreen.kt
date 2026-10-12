@@ -197,6 +197,7 @@ fun TunerScreen(state: TunerState = remember { TunerState() }) {
         }
 
         if (state.showHelp) HelpOverlay(onClose = { state.toggleHelp() })
+        if (state.showChartIssues) ChartReportOverlay(state.chartIssues, onClose = { state.closeChartIssues() })
     }
 
     LaunchedEffect(Unit) { focusRequester.requestFocus() }

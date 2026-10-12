@@ -58,6 +58,7 @@ fun handleKeyEvent(state: TunerState, lyricsFocused: Boolean, event: KeyEvent): 
     }
     if (key == Key.F1) { state.toggleHelp(); return true }
     if (state.showHelp && key == Key.Escape) { state.toggleHelp(); return true }
+    if (state.showChartIssues && key == Key.Escape) { state.closeChartIssues(); return true }
 
 // 保险丝：让位判定收在 Shortcuts.shouldYieldToSystem（纯函数、可单测）—— 就算上面那道焦点判断失效，也绝不能把 ⌘V / Ctrl+V 吃掉（用户报的"复制粘贴用不了"）。
     if (Shortcuts.shouldYieldToSystem(

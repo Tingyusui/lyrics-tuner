@@ -35,4 +35,8 @@ object Palette {
     val pianoWhiteRow = Color(0xFF20242C)
 
     val iconFg = Color(0xFFCFD8DC)
+
+    // 谱面检查面板：必改（红）/ 建议（琥珀）—— 与选中高亮的橙色区分开，免得"警告"看着像"选中"
+    val issueFatal = Color(0xFFFF5252)
+    val issueSoft = Color(0xFFFFB74D)
 }
