@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>歌词打轴器 · 功能大全看板</title>
+<style>
+  :root{
+    --bg:#0f1420; --panel:#161d2c; --panel2:#1c2436; --line:#26314a;
+    --fg:#e8edf7; --muted:#8b9ab5; --dim:#5f6d88;
+    --c1:#4fd1c5; --c2:#7c9cff; --c3:#f6c860; --c4:#f078b6; --c5:#a78bfa; --c6:#7dd3a0;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:radial-gradient(1200px 600px at 15% -10%, #1b2740 0%, var(--bg) 55%);
+    color:var(--fg); font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    padding:40px 28px 64px;
+  }
+  .wrap{max-width:1180px;margin:0 auto}
+  header h1{font-size:30px;margin:0 0 6px;letter-spacing:.5px}
+  header h1 .en{color:var(--c1);font-size:15px;font-weight:400;margin-left:8px}
+  header p.sub{margin:0;color:var(--muted);font-size:15px}
+  .chips{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px}
+  .chip{border:1px solid var(--line);background:var(--panel);color:#c7d3ea;border-radius:999px;padding:4px 12px;font-size:12.5px}
+  .chip b{color:var(--c1)}
+
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:26px}
+  .kpi{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+  .kpi .n{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}
+  .kpi .l{color:var(--muted);font-size:12.5px;margin-top:2px}
+  .kpi.a .n{color:var(--c1)} .kpi.b .n{color:var(--c2)} .kpi.c .n{color:var(--c3)} .kpi.d .n{color:var(--c4)}
+
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin-top:30px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 20px 16px;position:relative;overflow:hidden}
+  .card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--ac)}
+  .card .hd{display:flex;align-items:baseline;gap:10px;margin-bottom:12px}
+  .card .hd .t{font-size:15.5px;font-weight:600}
+  .card .hd .ic{width:22px;height:22px;border-radius:7px;background:color-mix(in srgb,var(--ac) 22%,transparent);
+    border:1px solid color-mix(in srgb,var(--ac) 55%,transparent);display:inline-flex;align-items:center;justify-content:center;font-size:12px;color:var(--ac)}
+  .card .hd .cnt{margin-left:auto;color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
+  ul.feats{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+  ul.feats li{display:grid;grid-template-columns:180px 1fr;gap:10px;align-items:baseline;
+    padding:5px 0;border-top:1px dashed #1e2739}
+  ul.feats li:first-child{border-top:none}
+  .fn{color:#e6edfb;font-size:13px;font-weight:500}
+  .fn code{background:#0e1523;border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--ac);font-size:11.5px}
+  .fd{color:var(--muted);font-size:12.5px}
+  .fd .k{color:#cbd6ee;background:#0e1523;border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:11px}
+
+  .note{margin-top:28px;color:var(--dim);font-size:12.5px;line-height:1.7}
+  .note b{color:var(--muted)}
+  footer{margin-top:26px;color:var(--dim);font-size:12px;border-top:1px solid var(--line);padding-top:14px}
+  @media (max-width:820px){
+    .grid{grid-template-columns:1fr}
+    .kpis{grid-template-columns:repeat(2,1fr)}
+    ul.feats li{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>歌词打轴器 <span class="en">功能大全</span></h1>
+    <p class="sub">给中文歌词逐字钉时间轴 · 填简谱 · 按调性换算绝对音高 · 钢琴窗显示与发声 · 导出混音 WAV 与生态 <code>.rachel</code> 工程</p>
+    <div class="chips">
+      <span class="chip">共 <b>12</b> 类 · <b>75</b> 项用户可见功能</span>
+      <span class="chip">顶部菜单栏 7 组</span>
+      <span class="chip">导入格式 4 种 + MOD / 工程</span>
+      <span class="chip">macOS · Windows · Linux 三平台一致</span>
+    </div>
+  </header>
+
+  <section class="kpis">
+    <div class="kpi a"><div class="n">75</div><div class="l">用户可见功能项</div></div>
+    <div class="kpi b"><div class="n">12</div><div class="l">功能大类</div></div>
+    <div class="kpi c"><div class="n">4</div><div class="l">歌词/谱面导入格式</div></div>
+    <div class="kpi d"><div class="n">7</div><div class="l">菜单组（文件/编辑/播放/调性/打轴/视图/帮助）</div></div>
+  </section>
+
+  <div class="grid">
+
+    <!-- 1 -->
+    <div class="card" style="--ac:var(--c1)">
+      <div class="hd"><span class="ic">▶</span><span class="t">音频与播放</span><span class="cnt">8 项</span></div>
+      <ul class="feats">
+        <li><span class="fn">打开音频</span><span class="fd">FLAC / WAV；ffmpeg → afconvert → jflac 子进程三级解码兜底</span></li>
+        <li><span class="fn">播放 / 暂停</span><span class="fd">快捷键 <span class="k">空格</span></span></li>
+        <li><span class="fn">倍速</span><span class="fd">0.5× / 0.75× / 1.0×，照着唱时用</span></li>
+        <li><span class="fn">音轨切换</span><span class="fd">原曲 / 纯人声 / 纯伴奏 —— 播放、波形、谱图永远同一条轨</span></li>
+        <li><span class="fn">纯人声分离</span><span class="fd">原曲 − 伴奏（采样对齐 + 增益匹配），谱图跟着重算</span></li>
+        <li><span class="fn">波形峰值金字塔</span><span class="fd">动态分块加载；深缩放时逐采样精度（看字头瞬态）</span></li>
+        <li><span class="fn">概览条</span><span class="fd">全曲缩略 + 视窗框，一眼看全曲进度</span></li>
+        <li><span class="fn">音频参数</span><span class="fd">采样率 / 声道 / 时长（帧为准，换算集中走 <code>Constants</code>）</span></li>
+      </ul>
+    </div>
+
+    <!-- 2 -->
+    <div class="card" style="--ac:var(--c2)">
+      <div class="hd"><span class="ic">✎</span><span class="t">打轴核心</span><span class="cnt">10 项</span></div>
+      <ul class="feats">
+        <li><span class="fn">建字帧</span><span class="fd"><span class="k">Alt</span>+左键点波形 —— 一个字帧 = 一个音符槽</span></li>
+        <li><span class="fn">单击定位并选中</span><span class="fd">点字帧的房子 = 播放条跳过去 + 选中</span></li>
+        <li><span class="fn">只选中</span><span class="fd">主修饰键+单击 = 不动播放条（mac 上避开 Control）</span></li>
+        <li><span class="fn">拖动边界</span><span class="fd">改这个槽的起止时间（左右边缘 6px）</span></li>
+        <li><span class="fn">整体移动</span><span class="fd">拖房子上/下沿，时值不变地平移</span></li>
+        <li><span class="fn">删除字帧</span><span class="fd">右键点（干净点击守卫，防触控板误触）</span></li>
+        <li><span class="fn">上一个 / 下一个</span><span class="fd"><span class="k">←</span>/<span class="k">→</span> 环形切换，视图自动滚动</span></li>
+        <li><span class="fn">首 / 尾</span><span class="fd"><span class="k">Home</span>/<span class="k">End</span></span></li>
+        <li><span class="fn">微调时间</span><span class="fd">主修饰键+方向键 <b>0.5ms</b>，加 <span class="k">Shift</span> 走 <b>10ms</b></span></li>
+        <li><span class="fn">顺序不变式</span><span class="fd">已打轴段必是时间递增的前缀，每次编辑后校验</span></li>
+      </ul>
+    </div>
+
+    <!-- 3 -->
+    <div class="card" style="--ac:var(--c3)">
+      <div class="hd"><span class="ic">♪</span><span class="t">简谱与调性</span><span class="cnt">8 项</span></div>
+      <ul class="feats">
+        <li><span class="fn">填简谱</span><span class="fd">数字键 <span class="k">1</span>–<span class="k">7</span>；<span class="k">0</span> = 休止符</span></li>
+        <li><span class="fn">加减八度点</span><span class="fd"><span class="k">↑</span>/<span class="k">↓</span></span></li>
+        <li><span class="fn">当场试听</span><span class="fd">填完响一声，音高 = 简谱 + 当前调性 + 八度点</span></li>
+        <li><span class="fn">定调性</span><span class="fd">12 个调（大/小调不区分）；简谱 1 = 主音</span></li>
+        <li><span class="fn">换调</span><span class="fd">全曲简谱同时移调（音程不变）</span></li>
+        <li><span class="fn">整体八度 ±1</span><span class="fd">数字不变、整体平移一个八度（到 ±2 上限的跳过并报数）</span></li>
+        <li><span class="fn">自动测调性</span><span class="fd">Krumhansl-Schmuckler，给出置信度</span></li>
+        <li><span class="fn">绝对音高显示</span><span class="fd">钢琴窗行名永远显示绝对音高（C4 / F#4…）</span></li>
+      </ul>
+    </div>
+
+    <!-- 4 -->
+    <div class="card" style="--ac:var(--c4)">
+      <div class="hd"><span class="ic">⚡</span><span class="t">自动功能</span><span class="cnt">6 项</span></div>
+      <ul class="feats">
+        <li><span class="fn">捕捉字头</span><span class="fd">按"间隔&gt;4s"分段、名额按起音数比例分配，段内吸附最近起音；自动跳过前奏</span></li>
+        <li><span class="fn">自动填谱</span><span class="fd">按旋律谱图填简谱；一字多音自动拆帧并补 <code>-</code></span></li>
+        <li><span class="fn">结尾吸附</span><span class="fd">非最后音符的结尾 = 下一个音符起点；主频提前断掉的按断点结束</span></li>
+        <li><span class="fn">找重复段</span><span class="fd">能量包络 + 归一化互相关，给位移与置信度 <span class="k">⌘R</span></span></li>
+        <li><span class="fn">谱面检查</span><span class="fd">八类可玩性规则，必改/建议分级 + 定位 <span class="k">⌘K</span></span></li>
+        <li><span class="fn">八度点疑似错误</span><span class="fd">孤立音比前后邻居同时高/低一个八度时提示核对</span></li>
+      </ul>
+    </div>
+
+    <!-- 5 -->
+    <div class="card" style="--ac:var(--c5)">
+      <div class="hd"><span class="ic">≋</span><span class="t">旋律谱图与视图</span><span class="cnt">6 项</span></div>
+      <ul class="feats">
+        <li><span class="fn">旋律谱图</span><span class="fd">自写 FFT 热力图，156 列/秒 · 96 频率格 · 对数等宽</span></li>
+        <li><span class="fn">谱图阈值滑块</span><span class="fd">0%~100% 单开，越高越干净（默认 80%）</span></li>
+        <li><span class="fn">钢琴窗</span><span class="fd">一屏两个八度（24 行），滚轮移半个八度</span></li>
+        <li><span class="fn">钢琴窗八度 ±1</span><span class="fd"><span class="k">PageUp</span>/<span class="k">PageDown</span></span></li>
+        <li><span class="fn">谱图贴音高范围</span><span class="fd">钢琴窗只显示谱图覆盖的音域（约 G2~C7），不出现空白音区</span></li>
+        <li><span class="fn">变调关键帧轨</span><span class="fd">时间轴上中途变调（半音移调）</span></li>
+      </ul>
+    </div>
+
+    <!-- 6 -->
+    <div class="card" style="--ac:var(--c6)">
+      <div class="hd"><span class="ic">⇄</span><span class="t">混音</span><span class="cnt">3 项</span></div>
+      <ul class="feats">
+        <li><span class="fn">钢琴音量</span><span class="fd">走 MIDI 音量（三平台一致）</span></li>
+        <li><span class="fn">伴奏音量</span><span class="fd">走采样缩放</span></li>
+        <li><span class="fn">M 静音 / S 独奏</span><span class="fd">各轨一个；M 与 S 同时按下以 M 为准</span></li>
+      </ul>
+    </div>
+
+    <!-- 7 -->
+    <div class="card" style="--ac:var(--c1)">
+      <div class="hd"><span class="ic">↺</span><span class="t">编辑与撤销</span><span class="cnt">4 项</span></div>
+      <ul class="feats">
+        <li><span class="fn">撤回 / 重做</span><span class="fd"><span class="k">⌘Z</span> / <span class="k">⇧⌘Z</span>，快照式，上限 100 步</span></li>
+        <li><span class="fn">副歌复制</span><span class="fd"><span class="k">⇧⌘D</span> —— 把选中处到播放条这段已打轴整段平移到第二遍，一步可撤销</span></li>
+        <li><span class="fn">删除选中项</span><span class="fd"><span class="k">Delete</span>（关键帧 &gt; 字帧）</span></li>
+        <li><span class="fn">歌词编辑</span><span class="fd">边打字边解析，<b>改歌词不动已打的时间</b></span></li>
+      </ul>
+    </div>
+
+    <!-- 8 -->
+    <div class="card" style="--ac:var(--c2)">
+      <div class="hd"><span class="ic">⤓</span><span class="t">导入</span><span class="cnt">6 项</span></div>
+      <ul class="feats">
+        <li><span class="fn">QRC</span><span class="fd">QQ 音乐加密歌词 → 逐字时间（逐位移植的解密器）</span></li>
+        <li><span class="fn">LRC</span><span class="fd">只有行级时间 → 当作逐句参考铺稿</span></li>
+        <li><span class="fn">茶舍音游谱面</span><span class="fd">rhyme .json → 时间 + 简谱 + 滑音/一字多音</span></li>
+        <li><span class="fn">纯文本歌词</span><span class="fd">只有歌词，自己打轴</span></li>
+        <li><span class="fn">MOD 文件夹</span><span class="fd">读 <code>.rachelres</code> 槽位：伴奏音频 + 谱面预加载成字帧</span></li>
+        <li><span class="fn">.rachel 工程</span><span class="fd">读回音频 / 时间 / 简谱 / 调性 / 变调</span></li>
+      </ul>
+    </div>
+
+    <!-- 9 -->
+    <div class="card" style="--ac:var(--c3)">
+      <div class="hd"><span class="ic">⤒</span><span class="t">工程文件与导出</span><span class="cnt">6 项</span></div>
+      <ul class="feats">
+        <li><span class="fn">保存</span><span class="fd"><span class="k">⌘S</span> 保存到当前 .rachel（没导出过会提示先导出）</span></li>
+        <li><span class="fn">导出为 .rachel</span><span class="fd"><span class="k">⇧⌘S</span> —— BASE 五项 + rhyme + 自开 tuner 槽位</span></li>
+        <li><span class="fn">导出 WAV</span><span class="fd">伴奏 + 钢琴混好的 <code>&lt;原名&gt;-混音.wav</code></span></li>
+        <li><span class="fn">自动保存</span><span class="fd">默认关；打开后"最后一次编辑 2 秒没再动"存一次</span></li>
+        <li><span class="fn">保存前备份</span><span class="fd">上一版留成 <code>.rachel.bak</code>（滚动两代）</span></li>
+        <li><span class="fn">关闭守卫</span><span class="fd">有改动先问：保存并退出 / 不保存退出 / 取消</span></li>
+      </ul>
+    </div>
+
+    <!-- 10 -->
+    <div class="card" style="--ac:var(--c4)">
+      <div class="hd"><span class="ic">🎹</span><span class="t">钢琴音轨</span><span class="cnt">5 项</span></div>
+      <ul class="feats">
+        <li><span class="fn">纯 Kotlin 合成器</span><span class="fd">非谐性 + 双段衰减 + 音区滚降；不依赖 Gervill</span></li>
+        <li><span class="fn">离线烘焙</span><span class="fd">钢琴混进与伴奏同一条音频流，采样级同步</span></li>
+        <li><span class="fn">实时试听</span><span class="fd">填简谱/改八度当场出声</span></li>
+        <li><span class="fn">重渲钢琴轨</span><span class="fd">手动触发重新烘焙</span></li>
+        <li><span class="fn">编辑自动暂停</span><span class="fd">播放中改字帧 → 立刻暂停并重渲（不回播放线）</span></li>
+      </ul>
+    </div>
+
+    <!-- 11 -->
+    <div class="card" style="--ac:var(--c5)">
+      <div class="hd"><span class="ic">◧</span><span class="t">界面与交互</span><span class="cnt">8 项</span></div>
+      <ul class="feats">
+        <li><span class="fn">顶部一行控件</span><span class="fd">⏮ ▶ ⏭ · 时间 · 混音 · 谱图阈值（行高 ≤60px）</span></li>
+        <li><span class="fn">悬停注释</span><span class="fd">鼠标停在控件上，用途写在窗口左下角</span></li>
+        <li><span class="fn">顶部菜单栏</span><span class="fd">其余全部功能：文件/编辑/播放/调性/打轴/视图/帮助</span></li>
+        <li><span class="fn">帮助整页</span><span class="fd"><span class="k">F1</span> 打开，所有操作都在里面</span></li>
+        <li><span class="fn">平台化修饰键</span><span class="fd">mac = ⌘/Option，Win-Linux = Ctrl/Alt；mac 上 Control 整路让位</span></li>
+        <li><span class="fn">状态栏</span><span class="fd">调性 · 钢琴窗八度 · 音轨 · 谱图 · 钢琴轨 · 文件名 · 输出线实况</span></li>
+        <li><span class="fn">窗口最大化</span><span class="fd">启动即填满屏幕工作区（不是独占全屏），尺寸夹进屏幕</span></li>
+        <li><span class="fn">应用图标</span><span class="fd">茶舍立绘 + 小房子角标；macOS Dock 图标单独设</span></li>
+      </ul>
+    </div>
+
+    <!-- 12 -->
+    <div class="card" style="--ac:var(--c6)">
+      <div class="hd"><span class="ic">⛨</span><span class="t">稳定性与诊断</span><span class="cnt">5 项</span></div>
+      <ul class="feats">
+        <li><span class="fn">崩溃日志</span><span class="fd"><code>crash.log</code> 追加不覆盖（按时间顺序保留多次）</span></li>
+        <li><span class="fn">人话诊断</span><span class="fd">运行期类文件被替换 → 提示"重启 app 即可，代码没坏"</span></li>
+        <li><span class="fn">启动自检</span><span class="fd">首行打平台自检：系统 / 无界面模式 / 菜单主修饰键 / 等宽字体</span></li>
+        <li><span class="fn">跨平台文本</span><span class="fd">BOM → 严格 UTF-8 → 平台默认（Windows GBK）；不硬编码路径</span></li>
+        <li><span class="fn">命令行打开</span><span class="fd"><code>--open &lt;.rachel&gt;</code>（双击工程文件的前提）</span></li>
+      </ul>
+    </div>
+
+  </div>
+
+  <div class="note">
+    <b>范围：</b>只列<b>用户可见</b>功能（菜单项、快捷键、界面行为、导入导出格式、稳定性保障）。内部实现（谱图 STFT、钢琴合成算法、MOD 打包细节）见代码与《工程大纲》。
+    <br>
+    <b>来源：</b>顶部菜单栏 <code>app/NativeMenuBar.kt</code> + 帮助页 <code>ui/HelpPage.kt</code> + <code>README.md</code> + <code>docs/冒烟测试清单.md</code>（S01~S79）。
+  </div>
+
+  <footer>
+    歌词打轴器 · lyrics-tuner — 功能大全看板 · 生成于 2026-10-12 · 与《工程概览看板》配套（一份讲功能，一份讲代码量）
+  </footer>
+
+</div>
+</body>
+</html>

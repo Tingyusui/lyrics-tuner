@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>歌词打轴器 · 工程概览看板</title>
+<style>
+  :root{
+    --bg:#0f1420; --panel:#161d2c; --panel2:#1c2436; --line:#26314a;
+    --fg:#e8edf7; --muted:#8b9ab5; --dim:#5f6d88;
+    --accent:#4fd1c5; --accent2:#7c9cff; --warn:#f6c860; --pink:#f078b6;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:radial-gradient(1200px 600px at 15% -10%, #1b2740 0%, var(--bg) 55%);
+    color:var(--fg); font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    padding:40px 28px 64px;
+  }
+  .wrap{max-width:1080px;margin:0 auto}
+  header h1{font-size:30px;margin:0 0 6px;letter-spacing:.5px}
+  header h1 .en{color:var(--accent);font-size:15px;font-weight:400;margin-left:8px;letter-spacing:0}
+  header p.sub{margin:0;color:var(--muted);font-size:15px}
+  .chips{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px}
+  .chip{border:1px solid var(--line);background:var(--panel);color:#c7d3ea;border-radius:999px;padding:4px 12px;font-size:12.5px}
+  h2{font-size:16px;margin:38px 0 14px;font-weight:600;letter-spacing:.3px}
+  h2 .tag{color:var(--dim);font-weight:400;font-size:13px;margin-left:8px}
+
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:26px}
+  .kpi{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+  .kpi .n{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}
+  .kpi .l{color:var(--muted);font-size:12.5px;margin-top:2px}
+  .kpi.a .n{color:var(--accent)} .kpi.b .n{color:var(--accent2)}
+  .kpi.c .n{color:var(--warn)} .kpi.d .n{color:var(--pink)}
+
+  .layers{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+  .layer{display:grid;grid-template-columns:132px 1fr 84px;align-items:center;gap:12px;padding:6px 0}
+  .layer .name{color:#cdd8ee;font-size:13.5px}
+  .layer .name small{display:block;color:var(--dim);font-size:11px;line-height:1.3}
+  .track{height:14px;background:#111828;border-radius:8px;overflow:hidden}
+  .fill{height:100%;border-radius:8px;background:linear-gradient(90deg,var(--accent2),var(--accent))}
+  .layer .val{text-align:right;color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}
+
+  table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  thead th{text-align:left;color:var(--dim);font-weight:600;font-size:12px;padding:11px 14px;background:#131a29;border-bottom:1px solid var(--line);white-space:nowrap}
+  td{padding:11px 14px;border-bottom:1px solid #1e2739;vertical-align:middle}
+  tbody tr:last-child td{border-bottom:none}
+  tbody tr:hover{background:#182136}
+  td.idx{color:var(--dim);font-size:12px;width:34px;text-align:right}
+  td.feat{color:var(--fg);font-size:13.5px}
+  td.feat small{display:block;color:var(--dim);font-size:11.5px;margin-top:1px}
+  td.bar{width:230px}
+  .bbar{height:9px;background:#111828;border-radius:6px;overflow:hidden}
+  .bfill{height:100%;border-radius:6px;background:linear-gradient(90deg,#3f7bd6,var(--accent))}
+  td.lines{width:96px;text-align:right;font-variant-numeric:tabular-nums;font-weight:600;font-size:13.5px;color:#dfe7f7}
+  td.files{width:210px;color:var(--muted);font-size:12px}
+  td.files code{background:#0e1523;border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:#a9b8d6;font-size:11.5px}
+
+  .note{margin-top:26px;color:var(--dim);font-size:12.5px;line-height:1.7}
+  .note b{color:var(--muted)}
+  footer{margin-top:30px;color:var(--dim);font-size:12px;border-top:1px solid var(--line);padding-top:14px}
+  @media (max-width:760px){
+    .kpis{grid-template-columns:repeat(2,1fr)}
+    td.bar,td.files{display:none}
+    th.bar,th.files{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>歌词打轴器 <span class="en">lyrics-tuner</span></h1>
+    <p class="sub">给中文歌词逐字钉时间轴 · 填简谱（1–7 + 八度点）· 按调性换算绝对音高 · 钢琴窗显示与发声 · 导出混音 WAV 与生态 <code>.rachel</code> 工程</p>
+    <div class="chips">
+      <span class="chip">Kotlin 2.4.0-Beta2</span>
+      <span class="chip">Compose Multiplatform 1.11.0-rc01</span>
+      <span class="chip">Rachel 3.6.1</span>
+      <span class="chip">JDK 21+ / JVM 25</span>
+      <span class="chip">单模块 KMP · 仅 desktopMain</span>
+      <span class="chip">macOS · Windows · Linux</span>
+    </div>
+  </header>
+
+  <section class="kpis">
+    <div class="kpi a"><div class="n">10,357</div><div class="l">Kotlin 代码行（含注释/空行）</div></div>
+    <div class="kpi b"><div class="n">60</div><div class="l">Kotlin 源文件</div></div>
+    <div class="kpi c"><div class="n">17</div><div class="l">功能域</div></div>
+    <div class="kpi d"><div class="n">1,934</div><div class="l">单文件最大（TunerState.kt）</div></div>
+  </section>
+
+  <h2>分层代码量 <span class="tag">依赖方向：ui → app → model；app → audio；ui/audio/model 互不依赖</span></h2>
+  <div class="layers">
+    <div class="layer"><div class="name">app <small>状态与命令层</small></div><div class="track"><div class="fill" style="width:100%"></div></div><div class="val">3,391</div></div>
+    <div class="layer"><div class="name">ui <small>纯展示</small></div><div class="track"><div class="fill" style="width:75.3%"></div></div><div class="val">2,552</div></div>
+    <div class="layer"><div class="name">audio <small>音频（不碰 Compose）</small></div><div class="track"><div class="fill" style="width:54.5%"></div></div><div class="val">1,848</div></div>
+    <div class="layer"><div class="name">lyrics <small>导入 / 打包</small></div><div class="track"><div class="fill" style="width:51.9%"></div></div><div class="val">1,761</div></div>
+    <div class="layer"><div class="name">model <small>纯逻辑</small></div><div class="track"><div class="fill" style="width:14.1%"></div></div><div class="val">478</div></div>
+    <div class="layer"><div class="name">root <small>入口 + 常量</small></div><div class="track"><div class="fill" style="width:7.9%"></div></div><div class="val">268</div></div>
+    <div class="layer"><div class="name">io <small>文本读写</small></div><div class="track"><div class="fill" style="width:1.7%"></div></div><div class="val">59</div></div>
+  </div>
+
+  <h2>功能代码量 <span class="tag">共 10,357 行 · 按代码量降序 · 每行含主要承载文件与行数</span></h2>
+  <table>
+    <thead>
+      <tr>
+        <th></th><th>功能</th><th class="bar">占比</th><th style="text-align:right">代码行</th><th class="files">主要文件</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="idx">1</td>
+        <td class="feat">状态与命令层<small>载入/播放/编辑/导入命令、单一数据源</small></td>
+        <td class="bar"><div class="bbar"><div class="bfill" style="width:100%"></div></div></td>
+        <td class="lines">1,934</td>
+        <td class="files"><code>TunerState.kt</code></td>
+      </tr>
+      <tr>
+        <td class="idx">2</td>
+        <td class="feat">界面骨架 · 菜单 · 帮助<small>四轨布局 + 状态栏、菜单栏、帮助整页、配色字号</small></td>
+        <td class="bar"><div class="bbar"><div class="bfill" style="width:97.8%"></div></div></td>
+        <td class="lines">1,891</td>
+        <td class="files"><code>TunerScreen</code> <code>PianoRollView</code> <code>HelpPage</code> <code>TransportBar</code> <code>PitchKeyframeTrack</code> <code>CharFrameOverlay</code> <code>LyricsPanel</code> …</td>
+      </tr>
+      <tr>
+        <td class="idx">3</td>
+        <td class="feat">导入：QRC / LRC / 琴韵谱面 / MOD / <code>.rachel</code> / 纯文本<small>按扩展名分派；QRC 逐位移植解密</small></td>
+        <td class="bar"><div class="bbar"><div class="bfill" style="width:69.3%"></div></div></td>
+        <td class="lines">1,341</td>
+        <td class="files"><code>QrcDecrypter</code> <code>RachelArchive</code> <code>RhymeLyricsParser</code> <code>LyricsImport</code> <code>QrcLyricsParser</code> <code>ModLoader</code> <code>LrcLyricsParser</code></td>
+      </tr>
+      <tr>
+        <td class="idx">4</td>
+        <td class="feat">起音检测 · 自动打轴 / 填谱<small>捕捉字头（分段名额）、自动填谱、自动测调性</small></td>
+        <td class="bar"><div class="bbar"><div class="bfill" style="width:30.7%"></div></div></td>
+        <td class="lines">594</td>
+        <td class="files"><code>AutoTune.kt</code> <code>OnsetDetector.kt</code></td>
+      </tr>
+      <tr>
+        <td class="idx">5</td>
+        <td class="feat">波形与概览<small>峰值金字塔（动态加载，深缩放逐采样）、概览条</small></td>
+        <td class="bar"><div class="bbar"><div class="bfill" style="width:29.9%"></div></div></td>
+        <td class="lines">579</td>
+        <td class="files"><code>WaveformView</code> <code>OverviewStrip</code> <code>WaveformPeaks</code></td>
+      </tr>
+      <tr>
+        <td class="idx">6</td>
+        <td class="feat">钢琴合成与渲染<small>纯 Kotlin 合成器 + 离线烘焙状态机 + 实时试听</small></td>
+        <td class="bar"><div class="bbar"><div class="bfill" style="width:29.2%"></div></div></td>
+        <td class="lines">565</td>
+        <td class="files"><code>NoteSynth</code> <code>PianoSynth</code> <code>PianoBaker</code> <code>PianoRenderer</code></td>
+      </tr>
+      <tr>
+        <td class="idx">7</td>
+        <td class="feat">导出与打包<small><code>.rachel</code> 写（BASE 五项 + rhyme + tuner）、占位资源、WAV 导出</small></td>
+        <td class="bar"><div class="bbar"><div class="bfill" style="width:27.2%"></div></div></td>
+        <td class="lines">526</td>
+        <td class="files"><code>RachelPackager</code> <code>RhymeLyricsWriter</code> <code>PlaceholderArt</code> <code>WavWriter</code></td>
+      </tr>
+      <tr>
+        <td class="idx">8</td>
+        <td class="feat">字帧 · 歌词 · 乐理模型<small>时间槽模型、顺序不变式、简谱→音高、tuner 槽位 JSON</small></td>
+        <td class="bar"><div class="bbar"><div class="bfill" style="width:24.7%"></div></div></td>
+        <td class="lines">478</td>
+        <td class="files"><code>Project.kt</code> <code>TunerFile.kt</code> <code>Timeline.kt</code></td>
+      </tr>
+      <tr>
+        <td class="idx">9</td>
+        <td class="feat">音频解码<small>FLAC/WAV，ffmpeg → afconvert → jflac 子进程三级兜底</small></td>
+        <td class="bar"><div class="bbar"><div class="bfill" style="width:20.8%"></div></div></td>
+        <td class="lines">403</td>
+        <td class="files"><code>FlacLoader.kt</code> <code>FlacDecodeCli.kt</code></td>
+      </tr>
+      <tr>
+        <td class="idx">10</td>
+        <td class="feat">快捷键与波形手势<small>平台化修饰键、命中分流、拖动/擦洗</small></td>
+        <td class="bar"><div class="bbar"><div class="bfill" style="width:20.2%"></div></div></td>
+        <td class="lines">390</td>
+        <td class="files"><code>WaveformGestures</code> <code>KeyBindings</code> <code>Shortcuts</code></td>
+      </tr>
+      <tr>
+        <td class="idx">11</td>
+        <td class="feat">旋律谱图<small>自写 FFT / STFT，156 列·秒、96 频率格、对数等宽</small></td>
+        <td class="bar"><div class="bbar"><div class="bfill" style="width:19.4%"></div></div></td>
+        <td class="lines">376</td>
+        <td class="files"><code>Spectrogram.kt</code> <code>SpectrogramLayer.kt</code></td>
+      </tr>
+      <tr>
+        <td class="idx">12</td>
+        <td class="feat">撤销 · 混音 · 备份 · 崩溃兜底 · 启动自检<small>快照式撤回栈、M/S 真值、.bak 轮转、人话诊断</small></td>
+        <td class="bar"><div class="bbar"><div class="bfill" style="width:15.8%"></div></div></td>
+        <td class="lines">306</td>
+        <td class="files"><code>CrashGuard</code> <code>EditHistory</code> <code>PlatformAudit</code> <code>ChorusCopy</code> <code>StartupArgs</code> <code>Backup</code> <code>Mixer</code></td>
+      </tr>
+      <tr>
+        <td class="idx">13</td>
+        <td class="feat">入口与常量<small>Rachel 入口 + 应用图标；全部魔法数与相对路径查找</small></td>
+        <td class="bar"><div class="bbar"><div class="bfill" style="width:13.9%"></div></div></td>
+        <td class="lines">268</td>
+        <td class="files"><code>Main.kt</code> <code>Constants.kt</code></td>
+      </tr>
+      <tr>
+        <td class="idx">14</td>
+        <td class="feat">播放引擎<small>写线程 + 内容游标，混入钢琴轨，采样级同步</small></td>
+        <td class="bar"><div class="bbar"><div class="bfill" style="width:13.1%"></div></div></td>
+        <td class="lines">254</td>
+        <td class="files"><code>AudioPlayer.kt</code></td>
+      </tr>
+      <tr>
+        <td class="idx">15</td>
+        <td class="feat">纯人声分离<small>原曲 − 伴奏：采样对齐 + 增益匹配</small></td>
+        <td class="bar"><div class="bbar"><div class="bfill" style="width:9.1%"></div></div></td>
+        <td class="lines">176</td>
+        <td class="files"><code>VocalIsolator.kt</code></td>
+      </tr>
+      <tr>
+        <td class="idx">16</td>
+        <td class="feat">谱面可玩性检查<small>八类规则、必改/建议分级、带定位</small></td>
+        <td class="bar"><div class="bbar"><div class="bfill" style="width:8.1%"></div></div></td>
+        <td class="lines">157</td>
+        <td class="files"><code>ChartCheck.kt</code></td>
+      </tr>
+      <tr>
+        <td class="idx">17</td>
+        <td class="feat">找重复段<small>能量包络 + 归一化互相关，给位移与置信度</small></td>
+        <td class="bar"><div class="bbar"><div class="bfill" style="width:6.2%"></div></div></td>
+        <td class="lines">119</td>
+        <td class="files"><code>RepeatFinder.kt</code></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="note">
+    <b>怎么读：</b>这是单一桌面端 KMP 模块（<code>src/desktopMain</code>）的全部业务代码。
+    app 层最重（3,391 行）—— 其中 <code>TunerState.kt</code> 一个文件就 1,934 行，承载了载入/播放/编辑/导入/撤销的全部命令；ui 层次之（2,552 行），是四轨绘制与手势。
+    <br>
+    <b>口径：</b>行数为 <code>wc -l</code>（含空行与注释；本工程注释偏重，注释只写非显然的 why 与坑）。不含已删除的测试代码（原 <code>src/desktopTest</code> 约 9,200 行）。
+  </div>
+
+  <footer>
+    歌词打轴器 · lyrics-tuner — 工程概览看板 · 生成于 2026-10-12 · 数据源：<code>src/desktopMain/**/*.kt</code>
+  </footer>
+
+</div>
+</body>
+</html>
