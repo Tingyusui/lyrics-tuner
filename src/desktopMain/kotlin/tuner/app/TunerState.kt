@@ -86,6 +86,10 @@ class TunerState {
 
     var isLoading by mutableStateOf(false)
 
+    // 载入代次：打开音频/工程都是"后台解码 → 回主线程装状态"，两次打开挨着发起时先回来的可能是旧那次
+    // （现象：明明选了 B，界面上是 A）。每次载入自增一次，回主线程时对不上就当过期结果丢掉。
+    private var loadToken = 0
+
     // 悬停注释：鼠标停在界面控件上时，状态栏左下角显示它是干什么的（移开即恢复状态消息）
     var hoverHint by mutableStateOf<String?>(null)
 
@@ -378,6 +382,7 @@ class TunerState {
     private val debugDump: Boolean = System.getenv("TUNER_DEBUG_DUMP") != null
 
     fun openAudio(path: String) {
+        val token = ++loadToken
         isLoading = true
         // 阶段日志：偶发卡住时（实测整套测试出现过）看控制台就知道卡在哪一步。
         println("[openAudio] ① 开始载入 ${File(path).name}")
@@ -393,6 +398,7 @@ class TunerState {
                 val loadedSampleRate = loaded.format.sampleRate.toInt()
                 // Compose 状态统一回主线程改（最稳）
                 Coroutines.main {
+                    if (token != loadToken) return@main   // 已被后一次载入顶掉：过期结果不许覆盖新状态
                     installAudio(loaded, peakPyramid)
                     // 把打开的音频记为媒体来源，否则从普通音频文件建的工程导出时不带音频槽位
                     // （实测撞到过：导出的 .rachel 再打开报"这里没有音频"）。记 File 引用，不读进内存。
@@ -404,11 +410,13 @@ class TunerState {
                 }
             } catch (e: AudioLoadException) {
                 Coroutines.main {
+                    if (token != loadToken) return@main
                     isLoading = false
                     statusMessage = "载入失败：${e.message}"
                 }
             } catch (e: Exception) {
                 Coroutines.main {
+                    if (token != loadToken) return@main
                     isLoading = false
                     statusMessage = "载入失败：${e.message}"
                 }
@@ -423,6 +431,7 @@ class TunerState {
     // 打开 .rachel：媒体从归档解出来走"打开音频"同一条路，再用文件里的工程数据替换那份空工程
     // （字帧/简谱/关键帧/调性/歌词全部还原）。
     fun openRachel(path: String) {
+        val token = ++loadToken
         val file = File(path)
         isLoading = true
         statusMessage = "正在打开 ${file.name}…"
@@ -437,6 +446,7 @@ class TunerState {
                     val loaded = tuner.audio.loadAudio(audioFile)
                     val pyramid = WaveformPeaks.build(loaded.pcm, loaded.format.channels)
                     Coroutines.main {
+                        if (token != loadToken) return@main
                         installAudio(loaded, pyramid)
                         // 再用文件里的工程数据替换（顺序不能反：installAudio 会重建一份空工程）
                         installProject(TunerFile.toProject(opened.tuner), opened.tuner)
@@ -453,6 +463,7 @@ class TunerState {
                     }
                 } catch (e: Exception) {
                     Coroutines.main {
+                        if (token != loadToken) return@main
                         isLoading = false
                         statusMessage = "打开 .rachel 失败：${e.message}"
                     }
@@ -522,6 +533,7 @@ class TunerState {
     }
 
     fun openMod(dirPath: String) {
+        val token = ++loadToken
         val dir = File(dirPath)
         isLoading = true
         statusMessage = "正在加载 MOD ${dir.name}…"
@@ -561,6 +573,7 @@ class TunerState {
                         runCatching { tuner.lyrics.RhymeLyricsParser.parse(tuner.io.TextFiles.readAuto(it)) }.getOrNull()
                     }
                     Coroutines.main {
+                        if (token != loadToken) return@main
                         installAudio(loaded, peakPyramid)
                         if (accompLoaded != null && accompPyramid != null) {
                             accompAudio = accompLoaded
@@ -603,6 +616,7 @@ class TunerState {
                     }
                 } catch (e: Exception) {
                     Coroutines.main {
+                        if (token != loadToken) return@main
                         isLoading = false
                         statusMessage = "MOD 加载失败：${e.message}"
                     }
@@ -675,7 +689,7 @@ class TunerState {
     fun toggleSpectrogram() {
         showSpectrogram = !showSpectrogram
         statusMessage = if (showSpectrogram) "已显示旋律谱图（钢琴窗衬底）" else "已隐藏旋律谱图"
-        markEdited()
+        bumpRender()   // 显示/隐藏只是视图开关：settings 里没有它、不进 .rachel → 不能标"未保存"、更不能触发自动保存
     }
 
     // 滑块拖动时高频调用 → 这里只夹取 + 赋值，不打印日志、不干重活；位图重建由 PianoRollView 的
@@ -1571,13 +1585,18 @@ class TunerState {
 
     // 微调字帧：开始 + 结束一起移、长度不变；步长由 KeyBindings 按 Constants（0.5ms 精调 / Shift 10ms 粗调）折算。
     fun nudgeChar(deltaFrames: Long) {
-        pushUndo(if (deltaFrames >= 0) "字帧右移" else "字帧左移")
-        val idx = project.selectedChar ?: return
+        // 守卫放在 pushUndo 之前：没选中/没打轴时不能压空历史，也不能一声不吭（以前这里静悄悄，用户以为 ⌘←/→ 坏了）
+        val idx = project.selectedChar
+        if (idx == null) {
+            statusMessage = "先选中一个字帧（Tab 切换 / 点波形），再用 ${Shortcuts.primaryName}+←/→ 微调时间"
+            return
+        }
         val ch = project.chars.getOrNull(idx) ?: return
         if (!ch.isPlaced) {
             statusMessage = "「${project.lyricTextAt(idx)}」还没打轴：先在波形上 Alt+左键点一下给它定位"
             return
         }
+        pushUndo(if (deltaFrames >= 0) "字帧右移" else "字帧左移")
         val len = ch.endFrame - ch.startFrame
         // 【按序夹取】左不越过前一个的终点、右不越过后一个的起点（顶住了就原地不动）
         val lo = project.prevEndBefore(idx)
@@ -1803,9 +1822,17 @@ class TunerState {
     }
 
     fun clearJianpu() {
-        pushUndo("清空简谱")
-        val idx = project.selectedChar ?: return
+        val idx = project.selectedChar
+        if (idx == null) {
+            statusMessage = "先选中一个字帧（Tab 切换 / 点波形），再用 Shift+0 清空简谱"
+            return
+        }
         val ch = project.chars.getOrNull(idx) ?: return
+        if (ch.jianpu == JIANPU_EMPTY) {
+            statusMessage = "「${project.lyricTextAt(idx)}」简谱本来就是空的"
+            return
+        }
+        pushUndo("清空简谱")
         ch.jianpu = JIANPU_EMPTY
         statusMessage = "「${project.lyricTextAt(idx)}」简谱已清空"
         markEdited()
@@ -1885,12 +1912,12 @@ class TunerState {
     // 定全曲调性（用户要求"能给整首歌曲定调性，比如 F 调，默认 C 调"）：简谱是首调，1 = 主音上的 do，
     // 改调性 → 简谱换算出的音高与钢琴窗显示立刻全变。key：0=C … 11=B。
     fun setKey(k: Int) {
-        pushUndo("改调性")
         val next = ((k % 12) + 12) % 12
         if (next == project.key) {
             statusMessage = "已经是 ${tuner.model.keyName(next)} 调"
             return
         }
+        pushUndo("改调性")
         project.key = next
         statusMessage = "调性 → ${tuner.model.keyName(next)} 调（简谱 1 = 主音上的 do）"
         markEdited()

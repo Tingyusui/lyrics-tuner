@@ -47,7 +47,7 @@ object HelpContent {
                     HelpEntry("空格", "播放 / 暂停"),
                     HelpEntry("← / →", "上一个 / 下一个字帧（环形，到底回到开头）"),
                     HelpEntry("Home / End", "跳到开头 / 结尾"),
-                    HelpEntry("$primary+← / $primary+→", "微调播放位置 0.5ms（按住 Shift 是 10ms）"),
+                    HelpEntry("$primary+← / $primary+→", "微调选中字帧的时间 0.5ms（按住 Shift 是 10ms）"),
                     HelpEntry("单击空白", "把播放条定位到那里"),
                 )
             ),
@@ -60,7 +60,8 @@ object HelpContent {
                     HelpEntry("右键点字帧", "删除它（要「干净地」点：按住别动、松开才算）"),
                     HelpEntry("数字键 1~7", "给选中的字帧填简谱（0 = 休止符）"),
                     HelpEntry("↑ / ↓", "简谱升 / 降八度（加点）"),
-                    HelpEntry("$primary+Z", "撤回上一次删除"),
+                    HelpEntry("Shift+0", "清空选中字帧的简谱"),
+                    HelpEntry("$primary+Z", "撤回上一步编辑（⇧$primary+Z 重做）"),
                     HelpEntry("打轴菜单", "捕捉字头 / 自动填谱 / 结尾吸附 / 整体八度 / 找重复段 / 谱面检查"),
                 )
             ),

@@ -41,11 +41,11 @@ fun TransportBar(state: TunerState, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TransportChip(state, "prev", "上一个字帧（←）") { state.cycleChar(-1) }
+        TransportChip(state, "prev", "上一个字帧（选中并定位播放条）") { state.cycleChar(-1) }
         TransportChip(state, if (state.isPlaying) "pause" else "play", "播放 / 暂停（空格）", accent = true) {
             state.playPause()
         }
-        TransportChip(state, "next", "下一个字帧（→）") { state.cycleChar(1) }
+        TransportChip(state, "next", "下一个字帧（选中并定位播放条）") { state.cycleChar(1) }
 
         // 时间必须等宽：比例字体下每帧宽度都在变，后面的内容会被推来推去
         Text(
