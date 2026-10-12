@@ -704,7 +704,6 @@ class TunerState {
     // 自动捕捉字头：已有字帧 → 吸附对齐（±250ms 内最近的起音）；字帧不够 → 按起音铺初稿。
     // 自动结果只是初稿，状态栏一律写明"请核对"。
     fun autoCaptureCharStarts() {
-        pushUndo("自动捕捉字头")
         val a = audio ?: run { statusMessage = "先打开音频，再自动捕捉字头"; return }
         val spec = spectrogram ?: run {
             statusMessage = if (spectrogramLoading) "谱图还在分析（几十~几百毫秒），稍等一下再点"
@@ -790,6 +789,7 @@ class TunerState {
                 return
             }
             if (linePath) {
+                pushUndo("自动捕捉字头")
                 project.chars.clear()
                 for (r in ranges) {
                     project.chars.add(CharFrame(r.first, r.last))
@@ -813,6 +813,7 @@ class TunerState {
                     "可以把谱图阈值调低一点再试，或手动补"
                 return
             }
+            pushUndo("自动捕捉字头")
             project.chars.clear()
             for (r in ranges) {
                 project.chars.add(CharFrame(r.first, r.last))
@@ -834,7 +835,9 @@ class TunerState {
         } else {
             // ---------- 模式 2：吸附对齐 ----------
             val window = Constants.msToFrames(250L, project.sampleRate)
-            var moved = 0
+            val msOf = { f: Long -> f * 1000 / project.sampleRate }
+            // 先收集"真会动的"，一个都没有就什么都不做（不占撤销格、不标脏）
+            val moves = ArrayList<Pair<Int, Long>>()
             var sumShift = 0L
             var maxShift = 0L
             for (i in project.chars.indices) {
@@ -843,19 +846,19 @@ class TunerState {
                 val target = onsets.nearest(ch.startFrame, window) ?: continue
                 val delta = target - ch.startFrame
                 if (delta != 0L) {
-                    moveChar(i, target)
-                    moved++
+                    moves.add(i to target)
                     val d = kotlin.math.abs(delta)
                     sumShift += d
                     if (d > maxShift) maxShift = d
                 }
             }
-            val msOf = { f: Long -> f * 1000 / project.sampleRate }
-            statusMessage = if (moved > 0) {
-                "已把 $moved 个字帧吸附到最近的起音（平均移动 ${msOf(sumShift / moved)}ms，最大 ${msOf(maxShift)}ms）· 请核对"
-            } else {
-                "所有字帧都已经在最近的起音上了（±250ms 内没有更合适的），共检出 ${onsets.size} 个起音"
+            if (moves.isEmpty()) {
+                statusMessage = "所有字帧都已经在最近的起音上了（±250ms 内没有更合适的），共检出 ${onsets.size} 个起音"
+                return
             }
+            pushUndo("自动捕捉字头")
+            for ((i, t) in moves) moveChar(i, t)
+            statusMessage = "已把 ${moves.size} 个字帧吸附到最近的起音（平均移动 ${msOf(sumShift / moves.size)}ms，最大 ${msOf(maxShift)}ms）· 请核对"
         }
     }
 
@@ -864,7 +867,6 @@ class TunerState {
     // 【为什么必须同时改歌词文本】槽数必须等于"音符槽总数"，连字符就是"这个字多占一个槽"的语义
     // （parseLyrics 会给前一个字 +1 槽）—— 不补 '-' 字与槽立刻错位。
     fun autoFillPitchFromSpectrogram() {
-        pushUndo("自动填谱")
         val spec = spectrogram ?: run {
             statusMessage = "谱图还没算好，稍等一下再点「自动填谱」"
             return
@@ -911,6 +913,7 @@ class TunerState {
         }
         val newText = sb.toString()
 
+        pushUndo("自动填谱")   // 已确认有音高可填（filledCount>0），到这里才压历史
         rebuildLyricChars(newText)   // 上面已压过"自动填谱"一步：这里只灌文本，别再压第二步
         val rebuilt = ArrayList<CharFrame>(project.chars.size)
         for ((i, segs) in segsPerChar.withIndex()) {
@@ -956,7 +959,6 @@ class TunerState {
     // 音符结尾自动刷新：非最后一个 → 结尾 = 下一个音符起点；mel 主频提前断了的按断点提前结束。
     // 省性能：主频用 AutoTune.dominantPitchPerColumn 一次扫完整张谱图（几十毫秒），字帧只做线性查表。
     fun autoSnapNoteEnds() {
-        pushUndo("自动对齐音尾")
         val spec = spectrogram ?: run {
             statusMessage = "谱图还没算好，稍等一下再点「结尾吸附」"
             return
@@ -978,8 +980,9 @@ class TunerState {
             minHoldFrames = Constants.msToFrames(120L, sr),
             minSilenceFrames = Constants.msToFrames(80L, sr),
         )
-        // 只动已打轴的；顺序不变式必须守住
-        var moved = 0
+        val msOf = { f: Long -> f * 1000 / sr }
+        // 只动已打轴的；顺序不变式必须守住。先算出"要改成什么"，一个都不变就什么也不做（不占撤销格、不标脏）
+        val moves = ArrayList<Pair<Int, Long>>()
         var sumShorten = 0L
         for (i in project.chars.indices) {
             if (!project.chars[i].isPlaced) continue
@@ -988,19 +991,20 @@ class TunerState {
             val clamped = if (nextStart != null) newEnd.coerceAtMost(nextStart) else newEnd
             if (clamped != project.chars[i].endFrame) {
                 sumShorten += kotlin.math.abs(clamped - project.chars[i].endFrame)
-                project.chars[i].endFrame = clamped
-                moved++
+                moves.add(i to clamped)
             }
         }
+        if (moves.isEmpty()) {
+            statusMessage = "所有音符结尾都已经是正确的（下一个音符的起点，或 mel 主频的断点），没有改动"
+            return
+        }
+        pushUndo("自动对齐音尾")
+        for ((i, v) in moves) project.chars[i].endFrame = v
         checkOrder("autoSnapNoteEnds")
         markEdited()
         piano.invalidate()
-        val msOf = { f: Long -> f * 1000 / sr }
-        statusMessage = if (moved > 0) {
-            "已刷新 $moved 个音符结尾（非最后一个 = 下一个音符的起点；mel 主频提前断了的按断点提前结束，共调整 ${msOf(sumShorten)}ms）· 请核对"
-        } else {
-            "所有音符结尾都已经是正确的（下一个音符的起点，或 mel 主频的断点），没有改动"
-        }
+        statusMessage = "已刷新 ${moves.size} 个音符结尾（非最后一个 = 下一个音符的起点；mel 主频提前断了的按断点提前结束，" +
+            "共调整 ${msOf(sumShorten)}ms）· 请核对"
     }
 
     // 自动测调性（算法见 AutoTune.detectKey）：大小调都返回【主音】，保证"简谱 1 = 主音"成立；
@@ -1017,9 +1021,13 @@ class TunerState {
             return
         }
         val oldKey = project.key
-        project.key = guess.key
-        markEdited()
-        piano.invalidate()
+        // 调性是工程数据（进快照、会落盘）：改了就要能撤回；没变就不算编辑（不标脏、不压历史）
+        if (oldKey != guess.key) {
+            pushUndo("测调性")
+            project.key = guess.key
+            markEdited()
+            piano.invalidate()
+        }
         val pct = (guess.confidence * 100).toInt()
         val mode = if (guess.isMinor) "小调" else "大调"
         statusMessage = buildString {
@@ -1355,7 +1363,6 @@ class TunerState {
     }
 
     fun placeCharAt(frame: Long) {
-        pushUndo("新建字帧")
         if (!requireTimeline()) return
         val sr = project.sampleRate
         val snap = Constants.msToFrames(Constants.SNAP_MS, sr)
@@ -1396,6 +1403,7 @@ class TunerState {
         clampCharFrame(ch, project.totalFrames)
         val pushed = start != snapped
         val atEnd = insertIndex >= project.chars.size
+        pushUndo("新建字帧")   // 守卫都过了、确实要改，才压历史（前面的 return 不占撤销格）
         project.chars.add(insertIndex, ch)
         project.selectedChar = insertIndex
         // 【插在中间会"串字"】文字按下标实时取，中间插一个槽 = 它后面的槽下标整体 +1 = 显示的字整体
@@ -1574,11 +1582,11 @@ class TunerState {
     val canRedo: Boolean get() = history.canRedo
 
     fun deleteChar(index: Int) {
-        pushUndo("删除字帧")
         if (index !in project.chars.indices) return
         val gone = project.lyricTextAt(index)
         val wasPlaced = project.chars[index].isPlaced
         val placedBefore = project.placedCount
+        pushUndo("删除字帧")
         project.chars.removeAt(index)
         // 删除语义（用户明确要求"你不能删除后面所有字帧，你得全部向前移位"）：只 removeAt 这一下 ——
         // 后面的字帧时间是打在音频上的，不该因为前面少了一个字就丢；每个字帧自己的 start/end/简谱/音符都不动。
@@ -1605,7 +1613,6 @@ class TunerState {
             statusMessage = "「${project.lyricTextAt(idx)}」还没打轴：先在波形上 Alt+左键点一下给它定位"
             return
         }
-        pushUndo(if (deltaFrames >= 0) "字帧右移" else "字帧左移")
         val len = ch.endFrame - ch.startFrame
         // 【按序夹取】左不越过前一个的终点、右不越过后一个的起点（顶住了就原地不动）
         val lo = project.prevEndBefore(idx)
@@ -1615,14 +1622,18 @@ class TunerState {
             return
         }
         val target = (ch.startFrame + deltaFrames).coerceIn(lo, hi)
-        val blocked = target == ch.startFrame && deltaFrames != 0L
+        // 顶到邻居 = 原地不动：没改就不该占撤销格/标脏，只解释一句
+        if (target == ch.startFrame) {
+            statusMessage = "第 ${idx + 1} 个字帧已经顶到相邻的字帧，挪不动（顺序不能乱）"
+            return
+        }
+        pushUndo(if (deltaFrames >= 0) "字帧右移" else "字帧左移")
         ch.startFrame = target
         ch.endFrame = target + len
         clampCharFrame(ch, project.totalFrames)
         seek(ch.startFrame)
         statusMessage = "微调第 ${idx + 1} 个字帧" + (if (project.lyricTextAt(idx).isEmpty()) "" else "「${project.lyricTextAt(idx)}」") +
-            " → ${formatTime(ch.startFrame, project.sampleRate)}" +
-            (if (blocked) "（已经顶到相邻的字帧，顺序不能乱）" else "")
+            " → ${formatTime(ch.startFrame, project.sampleRate)}"
         markEdited()
         piano.invalidate()
     }
@@ -1762,8 +1773,8 @@ class TunerState {
     }
 
     fun deleteSelectedKeyframe() {
-        pushUndo("删除关键帧")
         val ki = project.selectedKeyframe ?: return
+        pushUndo("删除关键帧")
         project.keyframes.removeAt(ki)
         project.selectedKeyframe = null
         statusMessage = "已删除变调关键帧"
@@ -1773,7 +1784,6 @@ class TunerState {
 
     // 给选中的字帧填简谱（1..7 = do..si，0 = 休止符）；简谱挂在字上，没选中就不知道填给谁。
     fun setJianpu(digit: Int) {
-        pushUndo("填简谱 $digit")
         val idx = project.selectedChar
         if (idx == null) {
             statusMessage = "先在波形/歌词栏选中一个字帧（Tab 切换），再按 1-7 输入简谱"
@@ -1787,6 +1797,8 @@ class TunerState {
             return
         }
         val ch = project.chars.getOrNull(idx) ?: return
+        // 重按同一个数字 = 用户只想再听一次这个音：照旧试听，但不占撤销格
+        if (ch.jianpu != digit) pushUndo("填简谱 $digit")
         ch.jianpu = digit
         val shown = if (digit == JIANPU_REST) "0（休止符）" else "$digit"
         // 把绝对音高一起报出来：简谱是首调，光看数字不知道会响哪个音 —— 写上"= F4（F 调）"，
