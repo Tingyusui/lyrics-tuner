@@ -911,7 +911,7 @@ class TunerState {
         }
         val newText = sb.toString()
 
-        applyLyrics(newText)
+        rebuildLyricChars(newText)   // 上面已压过"自动填谱"一步：这里只灌文本，别再压第二步
         val rebuilt = ArrayList<CharFrame>(project.chars.size)
         for ((i, segs) in segsPerChar.withIndex()) {
             if (segs.isEmpty()) {
@@ -1071,26 +1071,32 @@ class TunerState {
     // 解析歌词：**只动歌词，不动字帧** —— 时间是对着音频一点点调出来的，不能因为改了两个错别字就丢；
     // 文字按下标实时贴到字帧上（见 TunerProject.lyricTextAt），所以"改歌词"不需要迁移/重排任何数据。
     fun applyLyrics(text: String) {
-        // 边打字边解析会高频调用：文本没变就不记历史，否则打 20 个字就塞满 20 步撤销。
-        if (text != lyricsText) pushUndo("改歌词")
-        lyricsText = text
-        val chars = parseLyrics(text)
-        project.lyricChars.clear()
-        project.lyricChars.addAll(chars)
+        // 边打字边解析会高频调用：同类连续编辑合并成一步（coalesce），否则打 20 个字就塞满 20 步撤销。
+        if (text != lyricsText) pushUndo("改歌词", coalesce = true)
+        rebuildLyricChars(text)
         // 用"音符槽总数"而不是字数比：一字多音时拿字数比会一直显示"还有 N 个字没打轴"，越看越糊涂。
+        val count = project.lyricCount
         val frames = project.frameCount
         val slots = project.totalNoteSlots
         statusMessage = buildString {
-            append("歌词：${chars.size} 个字")
-            if (slots != chars.size) append(" / $slots 个音")
+            append("歌词：$count 个字")
+            if (slots != count) append(" / $slots 个音")
             append(" · 已打轴 $frames 个字帧")
             when {
-                chars.isEmpty() -> append("（把歌词粘进来，字帧上就会实时显示对应的字）")
+                count == 0 -> append("（把歌词粘进来，字帧上就会实时显示对应的字）")
                 frames > slots -> append("（有 ${frames - slots} 个字帧没有对应的字，可以右键删掉）")
                 frames < slots -> append("（还有 ${slots - frames} 个音没打轴，在波形上 Alt+左键继续点）")
             }
         }
         markEdited()
+    }
+
+    // 只把歌词文本灌进状态（重解析 lyricChars），不记历史：撤回时的文本还原、以及"调用方自己已压过一步"（自动填谱）
+    // 都走这里，避免一个用户动作压出两步撤销。
+    private fun rebuildLyricChars(text: String) {
+        lyricsText = text
+        project.lyricChars.clear()
+        project.lyricChars.addAll(parseLyrics(text))
     }
 
     // 导入歌词/谱面（按扩展名分派，见 lyrics/LyricsImport.kt）：.qrc 自带逐字时间 / .json 茶舍音游谱面
@@ -1438,11 +1444,12 @@ class TunerState {
         selectedChar = project.selectedChar,
         selectedKeyframe = project.selectedKeyframe,
         key = project.key,
+        lyricsText = lyricsText,
     )
 
-    /** 编辑前调：记一步历史（label 用于撤回提示） */
-    private fun pushUndo(label: String) {
-        history.record(snapshot(label))
+    /** 编辑前调：记一步历史（label 用于撤回提示；coalesce=true 时与上一步同类编辑合并，见 EditHistory） */
+    private fun pushUndo(label: String, coalesce: Boolean = false) {
+        history.record(snapshot(label), coalesce)
     }
 
     /** 撤回与重做共用这一条恢复路径，保证两边行为一致 */
@@ -1452,6 +1459,8 @@ class TunerState {
         project.selectedChar = snap.selectedChar?.coerceIn(0, (snap.chars.size - 1).coerceAtLeast(0))
         project.selectedKeyframe = snap.selectedKeyframe?.coerceIn(0, (snap.keyframes.size - 1).coerceAtLeast(0))
         if (project.key != snap.key) project.key = snap.key
+        // 文本也要还原：否则撤销"自动填谱/导入歌词"后文本留着那份改动、字帧却退回去了，字与槽对不上
+        if (lyricsText != snap.lyricsText) rebuildLyricChars(snap.lyricsText)
         markEdited()
         checkOrder("restore")
     }
@@ -1494,7 +1503,7 @@ class TunerState {
         private set
 
     fun checkChart(): List<ChartIssue> {
-        val issues = ChartCheck.check(project.chars, project.keyframes, project.totalFrames, project.key)
+        val issues = ChartCheck.check(project.chars, project.keyframes, project.totalFrames, project.key, project.sampleRate)
         chartIssues = issues
         statusMessage = ChartCheck.summary(issues)
         issues.take(50).forEach { println("[谱面检查] ${if (it.fatal) "必改" else "建议"} · ${it.message}") }
@@ -1731,10 +1740,21 @@ class TunerState {
         bumpRender()   // 选中只改高亮，不算改工程数据
     }
 
+    // 键盘 +/- 用：一次按键一步历史
     fun changeKeyframe(delta: Int) {
         val ki = project.selectedKeyframe ?: return
-        val kf = project.keyframes.getOrNull(ki) ?: return
+        project.keyframes.getOrNull(ki) ?: return
         pushUndo("改变调")
+        adjustSelectedKeyframe(delta)
+    }
+
+    // 竖拖用：整个手势只压一步（PitchKeyframeTrack.onDragStart 调 beginKeyframeDrag），拖动过程本身不记历史 ——
+    // 否则每移动一下就是一帧、撤销栈瞬间被灌满（波形那边同款处理，见 beginCharDrag）。
+    internal fun beginKeyframeDrag() = pushUndo("拖动关键帧")
+
+    internal fun adjustSelectedKeyframe(delta: Int) {
+        val ki = project.selectedKeyframe ?: return
+        val kf = project.keyframes.getOrNull(ki) ?: return
         kf.semitone = (kf.semitone + delta).coerceIn(-Constants.MAX_SEMITONE, Constants.MAX_SEMITONE)
         statusMessage = "变调 → ${kf.semitone} 半音"
         markEdited()

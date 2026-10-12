@@ -109,14 +109,17 @@ fun PitchKeyframeTrack(state: TunerState, modifier: Modifier = Modifier) {
                         val width = canvasSize.width.coerceAtLeast(1).toFloat()
                         val idx = hitKeyframe(state, timeline, offset.x, width)
                         dragIndex = idx
-                        if (idx >= 0) state.selectKeyframe(idx)
+                        if (idx >= 0) {
+                            state.selectKeyframe(idx)
+                            state.beginKeyframeDrag()   // 整个手势只压一步历史，拖动过程不再逐帧压栈
+                        }
                     },
                     onDrag = { change, dragAmount ->
                         val h = canvasSize.height.coerceAtLeast(1).toFloat()
                         if (dragIndex >= 0) {
                             // 每拖 1/24 高度 = 1 半音（24 = ±12 全程）
                             val delta = (-dragAmount.y / h * 24f).roundToInt()
-                            if (delta != 0) state.changeKeyframe(delta)
+                            if (delta != 0) state.adjustSelectedKeyframe(delta)
                         }
                     },
                     onDragEnd = { dragIndex = -1 }
@@ -131,7 +134,6 @@ fun PitchKeyframeTrack(state: TunerState, modifier: Modifier = Modifier) {
                 onDrawBehind {
                     val w = size.width
                     val h = size.height
-                    val widthF = w.toFloat()
 
                     // 0 半音 = 中线，+12 = 顶部、-12 = 底部
                     fun yOfSemitone(semi: Int): Float = h / 2f * (1f - semi / 12f)
@@ -144,11 +146,11 @@ fun PitchKeyframeTrack(state: TunerState, modifier: Modifier = Modifier) {
                     val total = audio?.frames ?: 0L
                     if (total > 0) {
                         val f0 = timeline.startFrame
-                        val f1 = timeline.endFrame(widthF)
+                        val f1 = timeline.endFrame(w)
                         var current = effectiveTransposeAt(state.project.keyframes, f0)   // 视窗左边缘处的变调
                         var x = 0f
                         for (kf in state.project.keyframes) {
-                            val kx = timeline.xOf(kf.frame, widthF)
+                            val kx = timeline.xOf(kf.frame, w)
                             if (kx < 0) { current = kf.semitone; continue }   // 在视野左侧
                             if (kx > w) break                                  // 在视野右侧
                             val y = yOfSemitone(current)
@@ -161,7 +163,7 @@ fun PitchKeyframeTrack(state: TunerState, modifier: Modifier = Modifier) {
                     }
 
                     for ((i, kf) in state.project.keyframes.withIndex()) {
-                        val kx = timeline.xOf(kf.frame, widthF)
+                        val kx = timeline.xOf(kf.frame, w)
                         if (kx < -8 || kx > w + 8) continue       // 不在视野内（留 8px 余量）
                         val ky = yOfSemitone(kf.semitone)
                         val color = if (i == state.project.selectedKeyframe) Palette.noteSelected else Palette.keyframeNode
@@ -172,7 +174,7 @@ fun PitchKeyframeTrack(state: TunerState, modifier: Modifier = Modifier) {
                         )
                     }
 
-                    val px = timeline.xOf(state.position, widthF)
+                    val px = timeline.xOf(state.position, w)
                     drawLine(Palette.playhead, Offset(px, 0f), Offset(px, h), 2f)
                 }
             }

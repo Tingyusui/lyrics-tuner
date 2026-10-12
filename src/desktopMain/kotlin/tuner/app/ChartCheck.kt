@@ -16,14 +16,15 @@ object ChartCheck {
 
     /** 阈值集中在这里（改规则只动这一处） */
     object Rules {
-        const val MIN_DURATION_FRAMES = 1_200L     // 一个字至少 30ms（40kHz）：更短的按不出来
+        const val MIN_DURATION_MS = 30L            // 一个字至少 30ms：更短的按不出来（用毫秒，不绑死采样率）
         const val MAX_LEAP_SEMITONES = 12          // 相邻字之间音高跨度上限（一个人声跳 12 度以上多半填错）
         const val MIN_JIANPU = 1                   // 简谱有效范围 1..7（0=休止符单独算）
         const val MAX_JIANPU = 7
     }
 
     /**
-     * 检查整张谱面。`key` 用来把简谱换算成绝对音高（判断音程跨度）。
+     * 检查整张谱面。`key` 用来把简谱换算成绝对音高（判断音程跨度）；`sampleRate` 用来把帧换算成毫秒
+     * （须传工程真实采样率：FlacLoader 不做重采样，44.1k/48k 的音频若按 40k 算，提示的毫秒数全是错的）。
      * 返回的问题**按严重度排序**（fatal 在前），同级按位置先后 —— 用户从上往下改就行。
      */
     fun check(
@@ -31,7 +32,9 @@ object ChartCheck {
         keyframes: List<PitchKeyframe>,
         totalFrames: Long,
         key: Int,
+        sampleRate: Int,
     ): List<ChartIssue> {
+        fun ms(frames: Long) = "%.2fs".format(frames / sampleRate.toDouble())
         val issues = ArrayList<ChartIssue>()
         val placed = chars.withIndex().filter { it.value.isPlaced }
 
@@ -59,12 +62,11 @@ object ChartCheck {
 
         // 必须单独遍历所有已打轴字帧：写在"相邻配对"循环里会让第一个字帧的时长永远漏检（测试抓出来的真 bug）
         for ((i, c) in placed) {
-            val dur = c.endFrame - c.startFrame
-            if (dur < Rules.MIN_DURATION_FRAMES) {
+            val durMs = (c.endFrame - c.startFrame) * 1000 / sampleRate
+            if (durMs < Rules.MIN_DURATION_MS) {
                 issues += ChartIssue(
                     code = "TOO_SHORT",
-                    message = "第 ${i + 1} 个字只有 ${dur * 1000 / 40_000} ms（少于 " +
-                        "${Rules.MIN_DURATION_FRAMES * 1000 / 40_000} ms）—— 游戏里按不出来",
+                    message = "第 ${i + 1} 个字只有 $durMs ms（少于 ${Rules.MIN_DURATION_MS} ms）—— 游戏里按不出来",
                     charIndex = i,
                     fatal = false,
                 )
@@ -152,6 +154,4 @@ object ChartCheck {
             append("（详见列表）")
         }
     }
-
-    private fun ms(frames: Long) = "%.2fs".format(frames / 40_000.0)
 }
