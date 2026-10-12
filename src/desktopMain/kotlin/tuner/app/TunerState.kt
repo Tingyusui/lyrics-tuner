@@ -1753,7 +1753,11 @@ class TunerState {
 
     // 键盘 +/- 用：一次按键一步历史
     fun changeKeyframe(delta: Int) {
-        val ki = project.selectedKeyframe ?: return
+        val ki = project.selectedKeyframe
+        if (ki == null) {
+            statusMessage = "先在钢琴轨上点选一个变调关键帧，再用 +/- 升降半音"
+            return
+        }
         project.keyframes.getOrNull(ki) ?: return
         pushUndo("改变调")
         adjustSelectedKeyframe(delta)
@@ -1883,6 +1887,7 @@ class TunerState {
         when {
             project.selectedKeyframe != null -> deleteSelectedKeyframe()
             project.selectedChar != null -> deleteChar(project.selectedChar!!)
+            else -> statusMessage = "先选中一个字帧或变调关键帧，再按 Delete 删除"
         }
     }
 

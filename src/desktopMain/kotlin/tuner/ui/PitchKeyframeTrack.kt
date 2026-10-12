@@ -52,6 +52,8 @@ fun PitchKeyframeTrack(state: TunerState, modifier: Modifier = Modifier) {
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
 
     var dragIndex by remember { mutableStateOf(-1) }
+    // 本次拖动是否已压过历史：整个手势只记一步，且等"真的改了半音"才记（按下但没动 = 白占一格撤销）
+    var dragRecorded by remember { mutableStateOf(false) }
 
     // key 包住绘制层（组合期 key 不挑 Compose 版本）；手势层单独一层身份稳定的 Box ——
     // 拖关键帧会改 editRevision，挂在被重建子树上的 pointerInput 会被取消。
@@ -109,20 +111,24 @@ fun PitchKeyframeTrack(state: TunerState, modifier: Modifier = Modifier) {
                         val width = canvasSize.width.coerceAtLeast(1).toFloat()
                         val idx = hitKeyframe(state, timeline, offset.x, width)
                         dragIndex = idx
-                        if (idx >= 0) {
-                            state.selectKeyframe(idx)
-                            state.beginKeyframeDrag()   // 整个手势只压一步历史，拖动过程不再逐帧压栈
-                        }
+                        dragRecorded = false
+                        if (idx >= 0) state.selectKeyframe(idx)
                     },
                     onDrag = { change, dragAmount ->
                         val h = canvasSize.height.coerceAtLeast(1).toFloat()
                         if (dragIndex >= 0) {
                             // 每拖 1/24 高度 = 1 半音（24 = ±12 全程）
                             val delta = (-dragAmount.y / h * 24f).roundToInt()
-                            if (delta != 0) state.adjustSelectedKeyframe(delta)
+                            if (delta != 0) {
+                                if (!dragRecorded) {           // 第一次真改才压历史，快照 = 改动前的状态
+                                    state.beginKeyframeDrag()
+                                    dragRecorded = true
+                                }
+                                state.adjustSelectedKeyframe(delta)
+                            }
                         }
                     },
-                    onDragEnd = { dragIndex = -1 }
+                    onDragEnd = { dragIndex = -1; dragRecorded = false }
                 )
             }
     ) {

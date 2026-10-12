@@ -35,6 +35,17 @@ class WaveformGestures {
     var pressY by mutableStateOf(0f)
         private set
 
+    // 这次拖动是否已经压过历史：改数据的拖动整个手势只记一步，且必须等"真的动了"才记
+    // （onDragStart 只是按下，没过死区就松手 = 没改，压了就是白占一格撤销）
+    private var dragRecorded = false
+
+    private fun recordDragOnce(state: TunerState) {
+        if (!dragRecorded) {
+            state.beginCharDrag()
+            dragRecorded = true
+        }
+    }
+
     fun onPress(alt: Boolean, primary: Boolean, x: Float, y: Float) {
         altDownAtPress = alt
         primaryDownAtPress = primary
@@ -108,6 +119,7 @@ class WaveformGestures {
     ) {
         val timeline = state.timeline
         val project = state.project
+        dragRecorded = false
         if (pressY < rulerPx) {
             dragMode = "seek"
             dragCharIndex = -1
@@ -141,8 +153,6 @@ class WaveformGestures {
                         state.seek(timeline.frameAt(pressX, width))
                     }
                 }
-                // 改数据的拖动（改边界/整体移动）整个手势只记一步历史；每帧各记一步会把撤销栈灌满
-                if (dragMode != "seek") state.beginCharDrag()
             } else {
                 // 空白处拖动也必须立刻 seek：按下必抖 1~3px 会被判成拖动、tap 取消，这里是"点哪听哪"的兜底
                 dragMode = "seek"
@@ -161,9 +171,9 @@ class WaveformGestures {
             "seek" -> state.seek(
                 if (dxPx < DRAG_JITTER_PX) timeline.frameAt(pressX, width) else frame
             )
-            "move" -> if (dxPx >= DRAG_JITTER_PX) state.moveChar(dragCharIndex, frame)
-            "start" -> if (dxPx >= DRAG_JITTER_PX) state.resizeChar(dragCharIndex, "start", frame)
-            "end" -> if (dxPx >= DRAG_JITTER_PX) state.resizeChar(dragCharIndex, "end", frame)
+            "move" -> if (dxPx >= DRAG_JITTER_PX) { recordDragOnce(state); state.moveChar(dragCharIndex, frame) }
+            "start" -> if (dxPx >= DRAG_JITTER_PX) { recordDragOnce(state); state.resizeChar(dragCharIndex, "start", frame) }
+            "end" -> if (dxPx >= DRAG_JITTER_PX) { recordDragOnce(state); state.resizeChar(dragCharIndex, "end", frame) }
         }
     }
 
