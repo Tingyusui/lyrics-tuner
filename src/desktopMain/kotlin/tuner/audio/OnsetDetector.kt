@@ -76,10 +76,9 @@ object OnsetDetector {
             var riseCol = c
             val riseThreshold = flux[c] * 0.25f
             while (riseCol > 1 && flux[riseCol - 1] > riseThreshold) riseCol--
-            // ★ 半个窗长的定位补偿：列 k 的窗口覆盖 [k*hop, k*hop + fftSize)，所以"看到上升"比真实起音早半个窗长，
-            // 即 T ≈ columnToFrame(k) + fftSize/2。实测不补偿统一早 40~46ms（半个窗长 51ms 减去一点），补偿后 ~5ms。
-            // 字头差 40ms 人耳已经能听出来，这条对打轴很要紧。
-            val frame = spec.columnToFrame(riseCol.toDouble()) + spec.fftSize / 2
+            // 列 → 源帧：columnToFrame 已经把"窗口中心 = k*hop + fftSize/2"的半个窗长补偿算进去了，
+            // 这里不能再加一次（加过一次 → 起音统一晚约 51ms）。
+            val frame = spec.columnToFrame(riseCol.toDouble())
             if (c - lastCol < minGapCols) {
                 // 太近：和上一个峰竞争，谁强留谁（一个起音的能量通常会亮好几列）
                 if (outStrength.isNotEmpty() && v > outStrength.last()) {

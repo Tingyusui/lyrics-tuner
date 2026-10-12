@@ -362,7 +362,7 @@ class TunerState {
         // 改了工程内容 → 与当前 .rachel 不一致（界面显示"未保存"）；currentArchive == null 表示还没导出过。
         archiveDirty = true
         if (autoSave && currentArchive != null) scheduleAutoSave()
-        editRevision++
+        bumpRender()
         // TUNER_DEBUG_DUMP=1 时把真实数据打到控制台：界面 chip 是渲染出来的样子，排查时不能当数据源。
         if (debugDump) {
             println("[dump] rev=$editRevision 已打轴=" + project.placedCount + " " +
@@ -371,6 +371,9 @@ class TunerState {
                     .joinToString(" "))
         }
     }
+
+    // 只让绘制层重算，不算"改了工程数据"：纯选中、切显示层用它 —— 不该把工程标成"未保存"、更不该触发自动保存。
+    private fun bumpRender() { editRevision++ }
 
     private val debugDump: Boolean = System.getenv("TUNER_DEBUG_DUMP") != null
 
@@ -775,9 +778,7 @@ class TunerState {
             if (linePath) {
                 project.chars.clear()
                 for (r in ranges) {
-                    val ch = CharFrame(r.first, r.last)
-                    ch.transposeCache = effectiveTransposeAt(project.keyframes, r.first)
-                    project.chars.add(ch)
+                    project.chars.add(CharFrame(r.first, r.last))
                 }
                 project.selectedChar = 0
                 checkOrder("autoCaptureCharStarts")
@@ -800,9 +801,7 @@ class TunerState {
             }
             project.chars.clear()
             for (r in ranges) {
-                val ch = CharFrame(r.first, r.last)
-                ch.transposeCache = effectiveTransposeAt(project.keyframes, r.first)
-                project.chars.add(ch)
+                project.chars.add(CharFrame(r.first, r.last))
             }
             project.selectedChar = 0
             checkOrder("autoCaptureCharStarts")
@@ -910,7 +909,6 @@ class TunerState {
                 val ch = CharFrame(startFrame = seg.startFrame, endFrame = seg.endFrame)
                 ch.jianpu = jianpu
                 ch.jianpuOctave = octave
-                ch.transposeCache = effectiveTransposeAt(project.keyframes, seg.startFrame)
                 clampCharFrame(ch, project.totalFrames)
                 rebuilt.add(ch)
             }
@@ -1182,7 +1180,6 @@ class TunerState {
             val ch = CharFrame(startFrame = s, endFrame = if (e > s) e else (s + 1).coerceAtMost(total))
             ch.jianpu = c.jianpu                                          // 音游谱面带来的简谱（QRC 是 -1 = 空）
             ch.jianpuOctave = c.octave
-            ch.transposeCache = effectiveTransposeAt(project.keyframes, s)
             out.add(ch)
             prevEnd = ch.endFrame
         }
@@ -1377,7 +1374,6 @@ class TunerState {
             endFrame = desiredEnd.coerceIn(start + 1L, gapEnd),
         )
         clampCharFrame(ch, project.totalFrames)
-        ch.transposeCache = effectiveTransposeAt(project.keyframes, ch.startFrame)
         val pushed = start != snapped
         val atEnd = insertIndex >= project.chars.size
         project.chars.add(insertIndex, ch)
@@ -1408,21 +1404,17 @@ class TunerState {
             "✔ 选中第 ${idx + 1} 个字帧" + (if (project.lyricTextAt(idx).isEmpty()) "" else "「${project.lyricTextAt(idx)}」") +
                 " · $where · 简谱${jianpuLabel(ch.jianpu).ifEmpty { "空" }}"
         }
-        markEdited()
+        bumpRender()   // 选中只改高亮，不算改工程数据
     }
 
-    // 右键删除：chars 是 SnapshotStateList，removeAt 后界面立刻重画（以前是普通 MutableList，要等播放线把它"蹭"重画出来）。
-    // 撤销删除（用户报障"缩放竟然能意外删除字帧"；根因已在 ui/CleanClickGuard.kt 修掉）：留一份"最近一次
-    // 删除"的快照，⌘/Ctrl+Z 放回去。敢原地放回是因为拿 editRevision 当凭据 —— 删除后没有任何别的改动，
-    // 按下标插回原处必然满足顺序不变式；中途改过就拒绝撤销并说清原因。
     // 撤回/重做（快照栈见 app/EditHistory.kt）：pushUndo(label) 每次**编辑之前**调（快照是编辑前的状态），
-    // undo()/redo() 在两条栈之间搬再放回工程。旧的 undoLastDelete/canUndoDelete 保留为同一套历史的入口。
+    // undo()/redo() 在两条栈之间搬再放回工程。
     private val history = EditHistory()
 
     // ★ 必须深拷贝 ★：CharFrame/PitchKeyframe 的字段是可变快照状态、又不是 data class（没有 copy()），
-    // 浅拷贝列表根本没拍下快照 —— 快照与工程指向同一批对象，之后任何原地修改都会把历史一起改掉
-    // （UndoRedoTest 第一版就是这么红的）。这里手写克隆、进出都克隆，同一份快照才能被反复恢复。
-    private fun CharFrame.clone() = CharFrame(startFrame, endFrame, transposeCache, jianpu, jianpuOctave)
+    // 浅拷贝列表根本没拍下快照 —— 快照与工程指向同一批对象，之后任何原地修改都会把历史一起改掉。
+    // 这里手写克隆、进出都克隆，同一份快照才能被反复恢复。
+    private fun CharFrame.clone() = CharFrame(startFrame, endFrame, jianpu, jianpuOctave)
     private fun PitchKeyframe.clone() = PitchKeyframe(frame, semitone)
 
     private fun snapshot(label: String) = ProjectSnapshot(
@@ -1446,8 +1438,7 @@ class TunerState {
         project.selectedChar = snap.selectedChar?.coerceIn(0, (snap.chars.size - 1).coerceAtLeast(0))
         project.selectedKeyframe = snap.selectedKeyframe?.coerceIn(0, (snap.keyframes.size - 1).coerceAtLeast(0))
         if (project.key != snap.key) project.key = snap.key
-        refreshTransposes()
-        editRevision++
+        markEdited()
         checkOrder("restore")
     }
 
@@ -1522,9 +1513,8 @@ class TunerState {
         project.chars.addAll(plan.frames)
         val sorted = project.chars.sortedBy { it.startFrame }
         project.chars.clear(); project.chars.addAll(sorted)
-        refreshTransposes()
+        markEdited()
         project.selectedChar = project.chars.indexOfFirst { it.startFrame >= target }
-        editRevision++
         checkOrder("copySegmentToPlayhead")
         statusMessage = buildString {
             append("副歌复制：${plan.count} 个字已平移到播放条")
@@ -1560,27 +1550,12 @@ class TunerState {
     val canUndo: Boolean get() = history.canUndo
     val canRedo: Boolean get() = history.canRedo
 
-    private var lastDeletedChar: Pair<Int, CharFrame>? = null
-    private var lastDeletedKeyframe: Pair<Int, PitchKeyframe>? = null
-    // 删除**完成那一刻**的版本号（不是删除前）：删除自己可能 bump 多次（删关键帧要 refreshTransposes，
-    // 那里也 markEdited），用"完成时的值"才不依赖这种细节。
-    private var revisionAfterDelete: Int = -1
-
-    // 旧的"只撤最近一次删除"API 保留为**同一套历史**的入口：canUndoDelete → canUndo、
-    // undoLastDelete → undo（撤最近一步编辑）。那对旧快照字段仍在删除时记录，但只给状态栏提示用。
-    val canUndoDelete: Boolean get() = history.canUndo
-
-    /** 撤回最近一步编辑（旧名 undoLastDelete，能力比"撤销删除"更广） */
-    fun undoLastDelete(): Boolean = undo()
-
     fun deleteChar(index: Int) {
         pushUndo("删除字帧")
         if (index !in project.chars.indices) return
         val gone = project.lyricTextAt(index)
         val wasPlaced = project.chars[index].isPlaced
         val placedBefore = project.placedCount
-        lastDeletedChar = index to project.chars[index]
-        lastDeletedKeyframe = null
         project.chars.removeAt(index)
         // 删除语义（用户明确要求"你不能删除后面所有字帧，你得全部向前移位"）：只 removeAt 这一下 ——
         // 后面的字帧时间是打在音频上的，不该因为前面少了一个字就丢；每个字帧自己的 start/end/简谱/音符都不动。
@@ -1592,7 +1567,6 @@ class TunerState {
         checkOrder("deleteChar")
         markEdited()
         piano.invalidate()
-        revisionAfterDelete = editRevision
     }
 
     // 微调字帧：开始 + 结束一起移、长度不变；步长由 KeyBindings 按 Constants（0.5ms 精调 / Shift 10ms 粗调）折算。
@@ -1617,7 +1591,6 @@ class TunerState {
         ch.startFrame = target
         ch.endFrame = target + len
         clampCharFrame(ch, project.totalFrames)
-        ch.transposeCache = effectiveTransposeAt(project.keyframes, ch.startFrame)
         seek(ch.startFrame)
         statusMessage = "微调第 ${idx + 1} 个字帧" + (if (project.lyricTextAt(idx).isEmpty()) "" else "「${project.lyricTextAt(idx)}」") +
             " → ${formatTime(ch.startFrame, project.sampleRate)}" +
@@ -1641,13 +1614,15 @@ class TunerState {
             ch.endFrame = snapped.coerceIn(ch.startFrame + 1, hi.coerceAtLeast(ch.startFrame + 1))
         }
         clampCharFrame(ch, project.totalFrames)
-        ch.transposeCache = effectiveTransposeAt(project.keyframes, ch.startFrame)
         markEdited()
         piano.invalidate()
     }
 
+    // 拖动整个手势压一步历史：moveChar/resizeChar 在 pointer move 里会被反复调，各自压一步会把撤销栈灌满。
+    internal fun beginCharDrag() = pushUndo("拖动字帧")
+
+    // 纯修改：不碰历史（历史由调用方按"一次手势一步"压，见 beginCharDrag；自动铺稿自己压一步）。
     fun moveChar(index: Int, frame: Long) {
-        pushUndo("移动字帧")
         val ch = project.chars.getOrNull(index) ?: return
         if (!ch.isPlaced) return
         val len = ch.endFrame - ch.startFrame
@@ -1664,7 +1639,6 @@ class TunerState {
         ch.startFrame = start
         ch.endFrame = start + len
         clampCharFrame(ch, project.totalFrames)
-        ch.transposeCache = effectiveTransposeAt(project.keyframes, ch.startFrame)
         markEdited()
         piano.invalidate()
     }
@@ -1682,7 +1656,7 @@ class TunerState {
         val text = project.lyricTextAt(next)
         statusMessage = "选中第 ${next + 1} 个字帧" + (if (text.isEmpty()) "" else "「$text」") +
             " (${next + 1}/${project.frameCount})$tip"
-        markEdited()
+        bumpRender()   // 切选中只改高亮
     }
 
     // ←/→ 切上一个/下一个字帧（环形，不动播放线）。与 cycleChar 的区别：cycleChar 会 seek（⏮/⏭ 用它），
@@ -1720,6 +1694,7 @@ class TunerState {
 
     fun addKeyframeAt(frame: Long) {
         if (!requireTimeline()) return
+        pushUndo("加变调关键帧")
         val snap = Constants.msToFrames(Constants.SNAP_MS, project.sampleRate)
         val snapped = (frame / snap) * snap
         val semitone = effectiveTransposeAt(project.keyframes, snapped)
@@ -1734,14 +1709,14 @@ class TunerState {
     fun selectKeyframe(index: Int?) {
         project.selectedKeyframe = index?.takeIf { it in project.keyframes.indices }
         project.selectedChar = null
-        markEdited()
+        bumpRender()   // 选中只改高亮，不算改工程数据
     }
 
     fun changeKeyframe(delta: Int) {
         val ki = project.selectedKeyframe ?: return
         val kf = project.keyframes.getOrNull(ki) ?: return
+        pushUndo("改变调")
         kf.semitone = (kf.semitone + delta).coerceIn(-Constants.MAX_SEMITONE, Constants.MAX_SEMITONE)
-        refreshTransposes()
         statusMessage = "变调 → ${kf.semitone} 半音"
         markEdited()
         piano.invalidate()
@@ -1750,22 +1725,11 @@ class TunerState {
     fun deleteSelectedKeyframe() {
         pushUndo("删除关键帧")
         val ki = project.selectedKeyframe ?: return
-        lastDeletedKeyframe = ki to project.keyframes[ki]
-        lastDeletedChar = null
         project.keyframes.removeAt(ki)
         project.selectedKeyframe = null
-        refreshTransposes()
         statusMessage = "已删除变调关键帧"
         markEdited()
         piano.invalidate()
-        revisionAfterDelete = editRevision
-    }
-
-    private fun refreshTransposes() {
-        for (ch in project.chars) {
-            if (ch.isPlaced) ch.transposeCache = effectiveTransposeAt(project.keyframes, ch.startFrame)
-        }
-        markEdited()
     }
 
     // 给选中的字帧填简谱（1..7 = do..si，0 = 休止符）；简谱挂在字上，没选中就不知道填给谁。
@@ -1825,6 +1789,7 @@ class TunerState {
                 "已忽略这次调整（谱图只分析 ${Spectrogram.MIN_FREQ_HZ.toInt()}~${Spectrogram.MAX_FREQ_HZ.toInt()}Hz）"
             return
         }
+        pushUndo("改八度点")
         ch.jianpuOctave = next
         val num = jianpuLabel(ch.jianpu).ifEmpty { "未填数字" }
         val absLabel2 = jianpuToMidiPitch(ch.jianpu, next, project.key)
@@ -1937,12 +1902,22 @@ class TunerState {
     // 上/下移一个八度，两者互补。边界：每个字帧各自夹在 ±JIANPU_OCTAVE_MAX，到顶的跳过并在状态栏报数。
     fun transposeAllOctaves(delta: Int) {
         if (delta !in -1..1) return
+        fun shift(o: Int) = (o + delta).coerceIn(-JIANPU_OCTAVE_MAX, JIANPU_OCTAVE_MAX)
+        // 先数一遍"真会动的"，一个都没有就什么都不做（避免压一步空历史）
+        val movable = project.chars.count {
+            it.isPlaced && it.jianpu != JIANPU_EMPTY && it.jianpu != JIANPU_REST && shift(it.jianpuOctave) != it.jianpuOctave
+        }
+        if (movable == 0) {
+            statusMessage = "没有可移动的字帧（都没填简谱，或全部已到八度点上限 ±$JIANPU_OCTAVE_MAX）"
+            return
+        }
+        pushUndo("整体八度${if (delta > 0) "+" else "-"}1")
         var moved = 0
         var atLimit = 0
         for (ch in project.chars) {
             if (!ch.isPlaced) continue
             if (ch.jianpu == JIANPU_EMPTY || ch.jianpu == JIANPU_REST) continue
-            val next = (ch.jianpuOctave + delta).coerceIn(-JIANPU_OCTAVE_MAX, JIANPU_OCTAVE_MAX)
+            val next = shift(ch.jianpuOctave)
             if (next == ch.jianpuOctave) { atLimit++; continue }
             ch.jianpuOctave = next
             moved++
@@ -1950,10 +1925,10 @@ class TunerState {
         markEdited()
         piano.invalidate()
         val dir = if (delta > 0) "+" else "-"
-        statusMessage = when {
-            moved == 0 -> "没有可移动的字帧（都没填简谱，或全部已到八度点上限 ±$JIANPU_OCTAVE_MAX）"
-            atLimit > 0 -> "整体八度$dir${1}：已移 $moved 个字帧（$atLimit 个已到上限 ±$JIANPU_OCTAVE_MAX 没动）· 请核对"
-            else -> "整体八度$dir${1}：已移 $moved 个字帧 · 请核对"
+        statusMessage = if (atLimit > 0) {
+            "整体八度$dir${1}：已移 $moved 个字帧（$atLimit 个已到上限 ±$JIANPU_OCTAVE_MAX 没动）· 请核对"
+        } else {
+            "整体八度$dir${1}：已移 $moved 个字帧 · 请核对"
         }
     }
 }

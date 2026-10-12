@@ -2,19 +2,18 @@
 
 给歌词逐字打时间轴的桌面工具：载入音频 → 在每个字上建"字帧" → 填简谱 → 导出 `.rachel` 工程。
 
-**技术栈**：Kotlin 2.4.0-Beta2 · Compose Multiplatform · Rachel 3.6.1 · Gradle 9.4.0 / JDK 21+ · 单模块，源码在 `src/desktopMain`（测试任务 `:desktopTest`）。
+**技术栈**：Kotlin 2.4.0-Beta2 · Compose Multiplatform · Rachel 3.6.1 · Gradle 9.4.0 / JDK 21+ · 单模块，源码在 `src/desktopMain`。
 
 ## 快速开始
 
 ```bash
 ./run.sh                     # 启动窗口（默认自动载入 四万秋中古汉语-f.flac）
-./run.sh desktopTest         # 只跑测试，不开窗口（约 283 个用例）
 ./run.sh clean               # ★ 先关掉 app 再跑
 ```
 
 `clean` 会删掉 `build/` 里的 `.class`。JVM 懒加载类，app 还开着时第一次用到某个类才去加载，那时类文件已经没了 → `NoClassDefFoundError`。**改完代码重启 app 才生效；clean 之前先关 app。**（状态栏会把这类失败翻译成"重启 app 即可，代码没坏"。）
 
-**测试素材不在仓库里**：180 秒的 `四万秋中古汉语-f.flac` 已从 git 索引移除。把它放在工程目录、上一级目录，或 `~/音乐`（也认 `Music` / `Downloads` / `下载`）下，否则**需要音频的那批用例**会报 `找不到测试素材：…`。不依赖真素材的用例不受影响。
+**音频素材不在仓库里**：180 秒的 `四万秋中古汉语-f.flac` 已从 git 索引移除。把它放在工程目录、上一级目录，或 `~/音乐`（也认 `Music` / `Downloads` / `下载`）下即可。
 
 ## 界面结构
 
@@ -131,7 +130,6 @@ lyrics-tuner --open 四万秋.rachel               # 打包成原生程序之后
 
 ```bash
 ./run.sh                                              # 默认 :run
-./run.sh desktopTest                                  # 跑测试
 ./run.sh -Pskiko.renderApi=OPENGL                     # 试硬件加速渲染
 ```
 

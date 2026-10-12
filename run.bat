@@ -4,7 +4,6 @@ REM 【run.bat】一键运行歌词打轴器（Windows）
 REM
 REM 用法（在 cmd 或 PowerShell 里，进到本目录后）：
 REM   run.bat                    跑窗口程序
-REM   run.bat desktopTest        只跑单元测试，不启动窗口
 REM   run.bat clean              任意 gradle 任务都会原样转发
 REM
 REM 【和 run.sh 一样的原则】不写死任何一台机器的路径：

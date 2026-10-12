@@ -25,7 +25,7 @@ class PianoBaker(private val host: TunerState) {
     private var renderedRevision = -1L
     // 正在渲染的那一版。★ 只有 activeRevision 的线程有权改 state：
     // 过期线程把 state 写回 IDLE 会把后来那一版的 READY 抹掉，而 renderedRevision 已经等于 revision
-    // → onTick 的 schedule() 永远提前返回 → 状态灯卡在"未渲染"（SmokeTest S20 偶发红就是这么来的）。
+    // → onTick 的 schedule() 永远提前返回 → 状态灯卡在"未渲染"（偶发，见提交 9d0f4be）。
     private var activeRevision = -1L
     private var lastEditMs = 0L
     private var renderThread: Thread? = null

@@ -136,5 +136,6 @@ install_into "$HOME/.gradle"                       # ② ./gradlew 与 IDEA 的�
 
 echo
 echo "[离线安装] 完成，下面这些命令从此都不联网："
-echo "    cd $PROJECT_DIR && ./run.sh desktopTest       # 直接跑测试（推荐）"
-echo "    cd $PROJECT_DIR && ./gradlew --offline :run   # 也可以，Wrapper 已登记好"
+echo "    cd $PROJECT_DIR && ./run.sh                     # 启动窗口（推荐）"
+echo "    cd $PROJECT_DIR && ./run.sh compileKotlinDesktop  # 只编译，验证改动"
+echo "    cd $PROJECT_DIR && ./gradlew --offline :run      # 也可以，Wrapper 已登记好"

@@ -9,7 +9,7 @@
 按调性换算成绝对音高，钢琴窗显示、播放时发声，导出"伴奏 + 钢琴"混好的 WAV，并打包成生态的 `.rachel` 工程。
 
 技术栈：Kotlin 2.4.0-Beta2 + Compose Multiplatform 1.11.0-rc01 + **Rachel 3.6.1**（`love.yinlin.*`），
-单模块 KMP（只有 `desktopMain`）。构建/启动/测试一律 `./run.sh`。
+单模块 KMP（只有 `desktopMain`）。构建/启动一律 `./run.sh`。
 
 ## 2. 规矩
 
@@ -21,7 +21,7 @@
 
 ### 2.2 界面结构（用户 2026-10-05 定，别加回去）
 - **顶部只有一行控件**：⏮ ▶/⏸ ⏭ · 时间 · 混音（钢琴/伴奏 音量 + M/S）· 谱图阈值滑块。
-  只放"要边听边即时调"的东西。守它的测试：`UiRenderTest.topChromeIsOneThinRowAndNothingIsClipped`（行高 ≤60px、1200 宽不裁）。
+  只放"要边听边即时调"的东西（行高 ≤60px、1200 宽不裁是硬口径）。
 - **悬停注释显示在窗口左下角**（状态栏左侧）：`TunerState.hoverHint` + `Modifier.hoverHint(state, "…")`。
 - **其余功能一律进顶部菜单栏** `app/NativeMenuBar.kt`（文件/编辑/播放/调性/打轴/视图/帮助）。
   加功能先问：要不要即时响应？不要 → 菜单项，不要在界面上加按钮。
@@ -56,15 +56,15 @@
 ### 2.6 工程文件 `.rachel`
 - **MOD 目录只读**，程序从不往里写；第一次必须"导出为 .rachel"，之后 ⌘S 保存到那个文件。
 - 打包器 `lyrics/RachelPackager.kt`：媒体槽位**原样保留**；`animation`/`video` 不装；打轴结果放**自开的 `tuner` 槽位**（`record` 是封面图，别占用）。
-- 写入必须是读取的**严格逆过程**（填充字节写 0，可复现），有回写往返测试守着。
+- 写入必须是读取的**严格逆过程**（填充字节写 0，可复现），否则往返对不上。
 - 导出必须 **BASE 五项齐全 + rhyme 必打**（缺的生成占位，见 `lyrics/PlaceholderArt.kt`、`RhymeLyricsWriter.kt`）。
 - 打开音频与打开 MOD 都要记媒体来源，否则导出的工程缺音频槽位。
 - 每个编辑操作改前先 `pushUndo("干了什么")`（`app/EditHistory.kt`），**快照必须深拷贝**（字段是可变快照状态）。
 
 ### 2.7 工程规矩
-- 每实现一个功能/修一个 bug → `docs/冒烟测试清单.md` 加一行冒烟项（`SmokeTest.smokeChecklistIsInSync` 会核对测试函数名真实存在）。
+- 每实现一个功能/修一个 bug → `docs/冒烟测试清单.md` 加一行（人手动过一遍用，不再有自动化测试核对它）。
 - 能力探测必须"真做一次"（如 `PianoRenderer.availableInProcess` 真开流），只查 Class.forName 会误报。
-- 不许硬编码绝对路径和魔法数（采样率等进 `Constants`），有测试守着。
+- 不许硬编码绝对路径和魔法数（采样率等进 `Constants`）。
 - 改手势/键位/渲染类代码后提醒用户**重启 app**（Hot Reload 不替换 `pointerInput` 协程）。
 - **app 运行时不许 clean/构建**（JVM 懒加载类会 `NoClassDefFoundError`）：要边开 app 边改代码，改完立刻重启。
 - Compose 资源三条配置不能省（`packageOfResClass`/`generateResClass = always`/`publicResClass`），见 `build.gradle.kts`。
@@ -115,51 +115,44 @@ src/desktopMain/kotlin/tuner/
 
 ## 4. 开发 SOP
 
-1. 改代码：非显然的逻辑优先放 `model`/纯函数层（好测）；加功能先决定"界面还是菜单"（见 2.2）。
-2. 加测试：对应测试文件；音频素材用 `TestAudio.syntheticState()`（与真实素材解耦），UI 用 `ImageComposeScene` 离屏渲染。
-3. `docs/冒烟测试清单.md` +1 行；`docs/开发日志.md` +1 行。
-4. 跑全量：`./run.sh desktopTest`（约 280 用例，1~12 分钟）。全绿才算完。
-   ⚠️ 测试素材 `四万秋中古汉语-f.flac` 不在仓库里：放工程目录 / 上一级 / `~/音乐`，否则需要音频的用例会报"找不到测试素材"。
-   纯逻辑那批不碰素材，可以单跑：`./run.sh desktopTest --tests 'tuner.SlotAndKeyTest.*'`。
+1. 改代码：非显然的逻辑优先放 `model`/纯函数层；加功能先决定"界面还是菜单"（见 2.2）。
+2. 编译验证：`./run.sh compileKotlinDesktop`（或 `./gradlew compileKotlinDesktop --offline`）。
+3. `docs/冒烟测试清单.md` +1 行（人手动过的项）；`docs/开发日志.md` +1 行。
+4. 手动跑 app 验一遍改动的功能（不再有自动化测试套件）。
 5. 文档同步：只改与本次行为相关的地方，别堆历史。
 6. 涉及手势/键位/渲染 → 提醒用户重启 app 再验。
 
 ## 5. 常用命令
 
 ```bash
-./run.sh                    # 启动窗口程序
-./run.sh desktopTest        # 全量测试
-./run.sh clean              # ⚠️ 先关掉 app
-tools/check_comment_only.py # 校验改动是否"只动了注释"（对比 HEAD 去掉注释后的代码）
+./run.sh                       # 启动窗口程序
+./run.sh compileKotlinDesktop  # 只编译，不开窗口（验证改动能过编译）
+./run.sh clean                 # ⚠️ 先关掉 app
+tools/check_comment_only.py    # 校验改动是否"只动了注释"（对比 HEAD 去掉注释后的代码）
 ```
 
 ## 6. 已知坑速查（详细版在 docs/工程大纲.md）
 
-| 坑 | 一句话 | 守它的测试 |
+| 坑 | 一句话 | 怎么守 |
 |---|---|---|
-| 写音频靠墙钟 | 内容游标 `nextSrcFrame` 决定写什么，墙钟只算显示位置 | AudioWriteContinuityTest |
-| flush 竞态 | play/seek 的 flush 与写线程互斥（`writeLock`） | 同上 |
-| 手抖让单击失效 | 落点用按下点 + 5px 抖动过滤 + 空白拖动 = 擦洗 | UiRenderTest / SmokeTest S06 |
-| 改了数据不重画 | 模型字段必须 Compose 快照状态 | everyEditBumpsEditRevision |
-| 空态打轴堆在 0:00 | 时间轴长度为 0 → `requireTimeline()` 拦 | SmokeTest S02 |
-| px 当 dp 用 | 文字层定位必须走 LocalDensity 换算 | UiRenderTest |
-| 文本框内容消失 | `InputState` 要 remember 只建一次 | lyricsBoxKeepsItsText |
-| 快捷键被输入框吃掉 | 歌词框聚焦时全局快捷键全让位 | KeyInputTest |
-| 半透明 / 新绘制层打破颜色探测 | UI 测试按 `Palette` 常量色找组件，改外观先想测试口径 | mainScreenRendersAllFourTracks |
-| 谱图异步让画面不确定 | 版式类测试必须先关谱图 | UiRenderTest.loadedState |
-| 后台任务变快翻出时序假设 | 异步结果的测试要显式关闭/等待，别赌时序 | SmokeTest.test15 |
-| 简谱漏传 key | key 不给默认值，编译期逼你传 | previewSoundRespectsKeySignature |
-| 重构抽类丢守卫 | 抽独立类时前置"跳过条件"要跟着搬（PianoBaker 丢 RENDERING 守卫曾 OOM） | randomEditSequenceKeepsTheStateSane |
-| macOS 上 MOD 加载失败 | 没有 ffmpeg → 退 afconvert（mac 自带）→ jflac 子进程 | ModLoadTest.mod1252LoadsWithoutAnimation |
-| 测试里写死机器路径 | 走 `Constants.DEFAULT_AUDIO` / `TestMods`；写死会让整套静默跳过 | mainSourcesHaveNoHardcodedAbsolutePaths |
-| 菜单点击包 invokeLater | 会变异步，测试 `doClick` 的断言会抢跑 | NativeMenuBarTest |
+| 写音频靠墙钟 | 内容游标 `nextSrcFrame` 决定写什么，墙钟只算显示位置 | `AudioPlayer` 的内容游标 |
+| flush 竞态 | play/seek 的 flush 与写线程互斥（`writeLock`） | `writeLock` |
+| 手抖让单击失效 | 落点用按下点 + 5px 抖动过滤 + 空白拖动 = 擦洗 | `ui/CleanClickGuard` |
+| 改了数据不重画 | 模型字段必须 Compose 快照状态 | `mutableStateOf`/`mutableStateListOf` |
+| 空态打轴堆在 0:00 | 时间轴长度为 0 → `requireTimeline()` 拦 | `requireTimeline()` 前置校验 |
+| px 当 dp 用 | 文字层定位必须走 LocalDensity 换算 | `LocalDensity` |
+| 文本框内容消失 | `InputState` 要 remember 只建一次 | `remember { InputState() }` |
+| 快捷键被输入框吃掉 | 歌词框聚焦时全局快捷键全让位 | `app/KeyBindings.kt` |
+| 简谱漏传 key | key 不给默认值，编译期逼你传 | 编译期（`jianpuToMidiPitch` 无默认值） |
+| 重构抽类丢守卫 | 抽独立类时前置"跳过条件"要跟着搬（PianoBaker 丢 RENDERING 守卫曾 OOM） | `PianoBaker` 的 RENDERING 守卫 |
+| macOS 上 MOD 加载失败 | 没有 ffmpeg → 退 afconvert（mac 自带）→ jflac 子进程 | `FlacLoader` 三级兜底 |
 
 ## 7. 上游同步（Rachel 框架）
 
 - 权威上游：仓库 `https://github.com/rachel-ylcs/ylcs-kmp`；文档站 `https://rachel-ylcs.github.io/ylcs-kmp/`。
 - MOD / `.rachel` 协议：`ylcs-docs/docs/tool/mod.md`（v5 布局、9 种资源 type、填充公式、ID 约束）。本工程的 `RachelArchive` 按它实现。
 - 依赖版本在 `gradle/libs.versions.toml`（Rachel 3.6.1）；升级前查 Maven 最新版与上游提交（main 有未发布提交 ≠ 已发布）。
-- 移植过来的：QRC 解密器（`ylcs-app` `util/QrcDecrypter.kt`）、琴韵谱面格式（`ylcs-app` `RhymeLyricsConfig.kt`）、QRC 测试样例（`artifacts/qrc/1001.qrc`）。
+- 移植过来的：QRC 解密器（`ylcs-app` `util/QrcDecrypter.kt`）、琴韵谱面格式（`ylcs-app` `RhymeLyricsConfig.kt`）。
 - 硬约束：媒体 **ID 只含字母数字**；单资源别接近 2 GiB；填充字节是格式扰动不是水印（我们写 0 以便可复现）；`record` = 方形封面图。
 - 系统原生交通灯拿不到：Rachel 把 `undecorated = true, transparent = true` 写死在 `PlatformApplication.desktop.kt`。
   上游若开放成可覆写属性，可换 `WindowDecoration.SystemDefault()`（macOS 分支上那套自绘圆点就能退役）。

@@ -7,10 +7,35 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
 import tuner.app.TunerState
+import tuner.model.Timeline
+
+/** 每 10 秒一条竖线：波形轨与钢琴窗共用（各写一份时改一处必漏另一处）。yTop/yBot = 竖线上下端。 */
+fun DrawScope.drawTimeGrid(
+    timeline: Timeline,
+    sampleRate: Int,
+    width: Float,
+    yTop: Float,
+    yBot: Float,
+    color: Color,
+) {
+    val step = sampleRate.toLong() * 10
+    val f0 = timeline.startFrame
+    val f1 = timeline.endFrame(width)
+    var f = (f0 / step) * step                      // 视窗左边往前第一个整格
+    while (f <= f1) {
+        if (f >= f0) {
+            val x = timeline.xOf(f, width)
+            drawLine(color, Offset(x, yTop), Offset(x, yBot), 1f)
+        }
+        f += step
+    }
+}
 
 /**
  * 鼠标悬停时把注释交给状态栏左下角（移开即清空）。

@@ -146,11 +146,6 @@ fun handleKeyEvent(state: TunerState, lyricsFocused: Boolean, event: KeyEvent): 
             state.nudgeChar(Constants.usToFrames(nudgeUs(event), sampleRate))
             true
         }
-        // ⌘/Ctrl+Z 兜底撤销上一次删除（删除不可逆太危险）：用户报的"缩放能意外删字帧"根因已在 ui/CleanClickGuard.kt 修掉。
-        Shortcuts.isPrimaryKeyEvent(event.isMetaPressed, event.isCtrlPressed) && key == Key.Z -> {
-            state.undoLastDelete()
-            true
-        }
         // ⌘/Ctrl+S = 保存到当前 .rachel（用户要求"之后的修改都在该 rachel 文件的基础上"）；⇧⌘S = 导出为…
         Shortcuts.isPrimaryKeyEvent(event.isMetaPressed, event.isCtrlPressed) && key == Key.S -> {
             if (event.isShiftPressed) state.exportDialog?.invoke()

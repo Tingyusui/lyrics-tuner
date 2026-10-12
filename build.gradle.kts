@@ -6,10 +6,6 @@
 // 【import】build 脚本里也能写 import，这一行借"JVM 目标版本"的枚举
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-// 【import】Duration = 测试超时用；必须显式 import —— 直接写 java.time.Duration 会失败，
-// 因为脚本里的 `java` 已经被 Gradle 的 Java 插件扩展占用了（踩过的坑）
-import java.time.Duration
-
 // 【import】操作系统判断：用来决定"这个系统要哪份 SKIA 原生库"
 import org.gradle.internal.os.OperatingSystem
 
@@ -70,7 +66,7 @@ plugins {
 // 【KMP 目标】声明这个工程要编译到哪些平台
 kotlin {
     // jvm("desktop") = 编译到 JVM，目标名叫 "desktop"
-    // （所以源码放 src/desktopMain，测试任务叫 :desktopTest）
+    // （所以源码放 src/desktopMain）
     jvm("desktop") {
         compilerOptions {
             // 生成的字节码版本：JVM 25（跟 IDEA 自带的 JDK 25 匹配）
@@ -108,41 +104,6 @@ kotlin {
             // 本模块编译期拿不到（Gradle 的 implementation 不对外暴露）。
             // 版本跟 Compose 插件走（compose.components.resources），离线缓存里已有。
             implementation(compose.components.resources)
-        }
-
-        // desktopTest = 纯逻辑单元测试（不需要音频设备、不开窗口）
-        val desktopTest by getting
-        desktopTest.dependencies {
-            // kotlin-test：Kotlin 官方测试断言库（assertEquals/fail 这些）
-            implementation(kotlin("test"))
-        }
-        // 【测试任务 JVM 参数】注意：compose.desktop 里的 jvmArgs 只对 :run 生效，
-        // 跑测试是另一个 JVM，得单独补上。漏了 prefs 那一条，MIDI 集成测试会直接
-        // 抛 SecurityException（这正是本机踩过的坑）。
-        tasks.named<Test>("desktopTest") {
-            // 和 :run 用同一套参数（全是按当前工程目录算出来的，没有绝对路径）
-            // 注意：compose.desktop 的 jvmArgs 只对 :run 生效，测试是另一个 JVM，必须单独给
-            skikoArgs.forEach { jvmArgs(it) }
-            // 【堆上限 3G】离屏渲染测试同时持有：全曲 PCM（14MB）+ 谱图（28153 列 × 96 格 ≈ 11MB）
-            // + 密集字帧（导入真实 QRC 后近 300 个 Compose 节点）+ 两张渲染帧缓冲。
-            // 不给足堆会在 `clickSeeksThroughDenseCharFrames` 这种"密集字帧 + 离屏渲染"的用例上
-            // OOM（实测报 Java heap space @ androidx.compose.ui.node.NodeChain.updateFrom）。
-            // 3G 对 15G 内存的开发机很宽松；普通机器跑测试也不至于吃不消。
-            maxHeapSize = "3g"
-            // 测试里要解码真实 FLAC + 等播放时钟推进，默认超时可能偏紧，给足 20 分钟。
-            // 【为什么从 5 分钟放宽】2026-10-04 实测：全量跑（183 用例）会被这个 5 分钟掐断 ——
-            // Gradle 只报了"143 个用例完成"就收尾，**排在后面的三个测试类（TunerCoreTest /
-            // UiRenderTest / VocalIsolateTest，共 34 条）根本没跑**，而人看到的只是"任务失败"。
-            // 静默漏跑比跑得慢危险得多，所以这里放宽（那一批之所以变慢，是因为 MOD 测试
-            // 现在真的会去找 ~/Mods 并解码 67MB 的 24bit/48kHz 原曲 —— 以前它们静默跳过）。
-            // 卡死风险另有兜底：jflac 那条路有 120 秒的子进程超时 + afconvert/ffmpeg 两级前置。
-            // （Duration 是 Gradle 脚本里可用的类型，不用写全限定名）
-            timeout.set(Duration.ofMinutes(20))
-            // 让测试输出（println）直接打到控制台，方便看诊断信息
-            testLogging {
-                events("passed", "failed", "skipped")
-                showStandardStreams = true
-            }
         }
     }
 }

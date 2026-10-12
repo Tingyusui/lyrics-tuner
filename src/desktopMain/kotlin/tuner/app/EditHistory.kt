@@ -1,6 +1,5 @@
 // 撤回/重做：整块快照而不是"反操作" —— 编辑操作太多，漏写一个副作用就会出现"撤回一半"的怪状态。
 // 快照是不可变字段列表的拷贝（浅拷贝，几百字的工程几万字节），上限 100 步、超了丢最老的。
-// undoLastDelete / canUndoDelete 是同一套历史的旧入口，语义已变成"撤最近一步编辑"。
 package tuner.app
 
 import tuner.model.CharFrame

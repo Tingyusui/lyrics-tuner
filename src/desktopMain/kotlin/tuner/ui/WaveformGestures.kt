@@ -141,6 +141,8 @@ class WaveformGestures {
                         state.seek(timeline.frameAt(pressX, width))
                     }
                 }
+                // 改数据的拖动（改边界/整体移动）整个手势只记一步历史；每帧各记一步会把撤销栈灌满
+                if (dragMode != "seek") state.beginCharDrag()
             } else {
                 // 空白处拖动也必须立刻 seek：按下必抖 1~3px 会被判成拖动、tap 取消，这里是"点哪听哪"的兜底
                 dragMode = "seek"

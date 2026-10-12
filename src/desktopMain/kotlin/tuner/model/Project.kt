@@ -82,13 +82,11 @@ data class LyricChar(
 class CharFrame(                            // 字帧 = 一个时间槽（文字由歌词按下标实时贴上来）
     startFrame: Long,                        // 构造参数：起始帧；-1 = 还没钉到时间轴上
     endFrame: Long,                          // 构造参数：结束帧
-    transposeCache: Int = 0,                 // 构造参数：变调缓存初值
     jianpu: Int = JIANPU_EMPTY,              // 构造参数：简谱初值（-1 = 还没填）
     jianpuOctave: Int = 0,                   // 构造参数：高低八度点初值（0 = 不加点）
 ) {
     var startFrame by mutableStateOf(startFrame)           // 起始帧（-1 = 未打轴）
     var endFrame by mutableStateOf(endFrame)               // 结束帧
-    var transposeCache by mutableStateOf(transposeCache)   // 变调缓存（显示用，不改播放）
     var jianpu by mutableStateOf(jianpu)                   // 简谱数字（装在下房子里；-1 = 还没填）
     var jianpuOctave by mutableStateOf(jianpuOctave)       // 高低八度点（+1 = 上面一个点）
 

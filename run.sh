@@ -4,7 +4,6 @@
 #
 # 用法：
 #   ./run.sh                    跑窗口程序（默认任务 :run）
-#   ./run.sh desktopTest        只跑单元测试，不启动窗口
 #   ./run.sh <任意 gradle 任务>  原样转发给 gradle
 #   ./run.sh -Pskiko.renderApi=OPENGL   试试硬件加速渲染
 #
@@ -122,9 +121,9 @@ if [ -z "$DISPLAY" ] && [ -z "$WAYLAND_DISPLAY" ] && [ -e /run/user/1000/gdm/Xau
 fi
 
 # ---------- 任务选择 ----------
-# 第一个参数如果以 '-' 开头就是 gradle 选项（如 --quiet），否则当成任务名。
-# 这一步很关键：早期版本写死 `:run "$@"`，结果 `./run.sh desktopTest` 变成
-# `gradle :run desktopTest`，既启动了窗口（阻塞不退）又跑了测试，非常迷惑。
+# 第一个参数如果以 '-' 开头就是 gradle 选项（如 --quiet），否则当成任务名原样转发。
+# 这一步很关键：早期版本写死 `:run "$@"`，结果 `./run.sh clean` 变成
+# `gradle :run clean`，既启动了窗口（阻塞不退）又执行了任务，非常迷惑。
 if [ $# -eq 0 ]; then
     exec "$GRADLE" :run
 elif [[ "$1" == -* ]]; then

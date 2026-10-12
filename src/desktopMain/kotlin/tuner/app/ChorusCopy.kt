@@ -28,7 +28,6 @@ object ChorusCopy {
             CharFrame(
                 startFrame = src.startFrame + offset,
                 endFrame = src.endFrame + offset,
-                transposeCache = src.transposeCache,
                 jianpu = src.jianpu,
                 jianpuOctave = src.jianpuOctave,
             )

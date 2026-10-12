@@ -123,15 +123,21 @@ internal fun hitChar(
     if (bestIdx < 0) return -1
 
     if (wide) {
+        // 取"命中区包含 x、且字形最近"的那一个：字帧首尾相接时会同时落进多个命中区，
+        // 返回第一个会把目标错认成左邻居（右键删错帧 / 拖错帧）。
+        var hit = -1
+        var bestD = Float.MAX_VALUE
         for ((i, ch) in project.chars.withIndex()) {
             if (!ch.isPlaced) continue
             val x0 = timeline.xOf(ch.startFrame, width)
             val x1 = timeline.xOf(ch.endFrame, width)
             val hitL = minOf(x0 - glyphHalfW, x0 - 2f)
             val hitR = maxOf(x0 + glyphHalfW, x1)
-            if (x >= hitL && x <= hitR) return i
+            if (x < hitL || x > hitR) continue
+            val d = kotlin.math.abs(x - x0)
+            if (d < bestD) { bestD = d; hit = i }
         }
-        return -1
+        return hit
     }
 
     // 严格口径：命中半宽 = min(字形半宽, 与邻居竖线间距的 30%)。固定用 ±19px 时字帧一密命中区就互相重叠；

@@ -5,7 +5,6 @@ package tuner.audio
 
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioFormat.Encoding.PCM_SIGNED
-import javax.sound.sampled.AudioFormat.Encoding.PCM_FLOAT
 import javax.sound.sampled.AudioInputStream
 import javax.sound.sampled.AudioSystem
 import java.io.File
@@ -91,6 +90,9 @@ fun loadAudio(file: File): LoadedAudio {
         watchdog.isDaemon = true
         watchdog.start()
         var decodeStuck = false
+        // 全曲 PCM 常驻内存：超过 30 分钟在【读取过程中】就拒绝，别等整份字节读完再判（那时已经吃掉几百 MB）。
+        val maxBytes = Constants.MAX_DURATION_SECONDS * srcFormat.sampleRate.toLong() * frameSize
+        var tooLong = false
         try {
             while (true) {
                 if (stuck.get()) { decodeStuck = true; break }
@@ -99,6 +101,7 @@ fun loadAudio(file: File): LoadedAudio {
                 bytes.add(buf.copyOf(n))            // 注意 copyOf：buf 会被复用
                 total += n
                 progress[0] = total                 // 喂看门狗（有进展就不触发）
+                if (total > maxBytes) { tooLong = true; break }
             }
         } catch (e: java.io.IOException) {
             // 看门狗关流后 read 抛 IOException：卡死触发的按卡死处理，否则原样抛。
@@ -112,33 +115,21 @@ fun loadAudio(file: File): LoadedAudio {
             // 不 close 卡住的流：jflac 卡死时 close 也可能卡，泄漏一个句柄比再次卡死强。
             return decodeViaSubprocess(file)
         }
+        if (tooLong) throw AudioLoadException("音频太长（超过 ${Constants.MAX_DURATION_SECONDS / 60} 分钟上限），请先切片")
 
-        // 全曲 PCM 常驻内存，超 30 分钟直接拒绝（避免 OOM）。
         val totalFrames = total / frameSize
-        val sampleRate = srcFormat.sampleRate.toInt()
-        if (totalFrames > Constants.MAX_DURATION_SECONDS * sampleRate) {
-            throw AudioLoadException("音频太长（${totalFrames / sampleRate / 60} 分钟），超过 30 分钟上限，请先切片")
-        }
 
-        // 字节 → 16bit 采样值：16bit 取两字节、24/32bit 取高 16 位、float 走 IEEE754 → ×32767。
+        // 字节 → 16bit 采样值：16bit 取两字节、24/32bit 取高 16 位。target 永远是 PCM_SIGNED，所以只有整数位深。
         val bytesPerSample = targetFormat.sampleSizeInBits / 8
-        val isFloat = targetFormat.encoding == PCM_FLOAT
         val pcm = ShortArray((total / bytesPerSample).toInt())
         var bi = 0
         var si = 0
         for (chunk in bytes) {
             while (bi + bytesPerSample <= chunk.size) {
-                pcm[si] = when {
-                    isFloat -> {
-                        val bits = ((chunk[bi + 3].toInt() and 0xFF) shl 24) or
-                            ((chunk[bi + 2].toInt() and 0xFF) shl 16) or
-                            ((chunk[bi + 1].toInt() and 0xFF) shl 8) or
-                            (chunk[bi].toInt() and 0xFF)
-                        (java.lang.Float.intBitsToFloat(bits) * 32767f).toInt().toShort()
-                    }
-                    bytesPerSample == 2 ->
+                pcm[si] = when (bytesPerSample) {
+                    2 ->
                         (((chunk[bi + 1].toInt()) shl 8) or (chunk[bi].toInt() and 0xFF)).toShort()
-                    bytesPerSample == 3 ->
+                    3 ->
                         (((chunk[bi + 2].toInt()) shl 8) or (chunk[bi + 1].toInt() and 0xFF)).toShort()
                     else ->
                         (((chunk[bi + 3].toInt()) shl 8) or (chunk[bi + 2].toInt() and 0xFF)).toShort()

@@ -180,17 +180,7 @@ fun PianoRollView(state: TunerState, modifier: Modifier = Modifier) {
                         val sr = (audio?.format?.sampleRate ?: Constants.DEFAULT_SAMPLE_RATE.toFloat()).toInt()
                         val total = audio?.frames ?: 0L
                         if (total > 0) {
-                            val f0 = timeline.startFrame
-                            val f1 = timeline.endFrame(widthF)
-                            val gridStep = sr.toLong() * 10
-                            var gridFrame = (f0 / gridStep) * gridStep
-                            while (gridFrame <= f1) {
-                                if (gridFrame >= f0) {
-                                    val x = timeline.xOf(gridFrame, widthF)
-                                    drawLine(Palette.laneGrid, Offset(x, 0f), Offset(x, h), 1f)
-                                }
-                                gridFrame += gridStep
-                            }
+                            drawTimeGrid(timeline, sr, widthF, 0f, h, Palette.laneGrid)
                         }
 
                         // 看到的和听到的必然一致：块的行与播放触发用同一套 jianpuToMidiPitch 换算

@@ -233,17 +233,7 @@ fun WaveformView(state: TunerState, modifier: Modifier = Modifier) {
                         }
 
                         if (total > 0) {
-                            val f0 = timeline.startFrame
-                            val f1 = timeline.endFrame(widthF)
-                            val gridStep = sr1.toLong() * 10          // 每 10 秒一条网格竖线
-                            var gridFrame = (f0 / gridStep) * gridStep
-                            while (gridFrame <= f1) {
-                                if (gridFrame >= f0) {
-                                    val x = timeline.xOf(gridFrame, widthF)
-                                    drawLine(Palette.laneGrid, Offset(x, trackTop), Offset(x, h), 1f)
-                                }
-                                gridFrame += gridStep
-                            }
+                            drawTimeGrid(timeline, sr1, widthF, trackTop, h, Palette.laneGrid)
                         }
 
                         // 字帧 = 盖在整条波形区上的"小房子"：上房子装歌词字、下房子是镜像装简谱，竖线 = 开始发声那一瞬
