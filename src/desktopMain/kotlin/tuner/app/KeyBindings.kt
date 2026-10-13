@@ -14,12 +14,19 @@ import androidx.compose.ui.input.key.type
 import tuner.Constants
 
 // 挂在 TunerScreen 根 Box 的 onPreviewKeyEvent 上；返回 true = 已消费。长按 = 连续的 KeyDown（系统重复率）→ 连续微调。
-// 主修饰键组合白名单：只有这几组是"我们的"，其余组合（⌘/Ctrl + A/C/V/X/Z…）让给文本/系统
+// 主修饰键组合白名单：只有这几组是"我们的"，其余组合（⌘/Ctrl + A/C/V/X…）让给文本/系统。
+// O/R/K 原来是菜单 accelerator（NativeMenuBar）；Win/Linux 的菜单搬进标题栏后那边没有窗口级加速了，由这里接管。
+// PageUp/PageDown 进白名单是为了 Ctrl+PgUp/PgDn 不掉进"让位"分支（菜单 accelerator 时代它能用）。
 private val PRIMARY_HOTKEY_KEYS: Set<Key> = setOf(
     Key.DirectionLeft, Key.DirectionRight,
     Key.DirectionUp, Key.DirectionDown,
     Key.Z,
     Key.S,
+    Key.O,
+    Key.R,
+    Key.K,
+    Key.PageUp,
+    Key.PageDown,
 )
 
 // 微调步长（Constants.NUDGE_*）：主修饰键+←/→ = 0.5ms、加 Shift = 10ms；不用"1 帧"（40kHz 下 0.025ms，按一下看不出来，用户反馈"一帧太短了"）。
@@ -151,6 +158,19 @@ fun handleKeyEvent(state: TunerState, lyricsFocused: Boolean, event: KeyEvent): 
         Shortcuts.isPrimaryKeyEvent(event.isMetaPressed, event.isCtrlPressed) && key == Key.S -> {
             if (event.isShiftPressed) state.exportDialog?.invoke()
             else state.saveRachel()
+            true
+        }
+        // ⌘/Ctrl+O/R/K：原菜单 accelerator，Win/Linux 菜单搬进标题栏后由这里接管（见上方白名单注释）
+        Shortcuts.isPrimaryKeyEvent(event.isMetaPressed, event.isCtrlPressed) && key == Key.O -> {
+            state.openAudioDialog?.invoke()
+            true
+        }
+        Shortcuts.isPrimaryKeyEvent(event.isMetaPressed, event.isCtrlPressed) && key == Key.R -> {
+            state.suggestRepeat()
+            true
+        }
+        Shortcuts.isPrimaryKeyEvent(event.isMetaPressed, event.isCtrlPressed) && key == Key.K -> {
+            state.checkChart()
             true
         }
         // Shift+0 = 清空简谱。⚠️ 必须排在"数字键 → 简谱"之前：Shift+0 的 key 也是 Key.Zero，

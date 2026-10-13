@@ -153,8 +153,8 @@ fun TunerScreen(state: TunerState = remember { TunerState() }) {
     state.importLyricsDialog = onImportLyrics
     state.exportWavDialog = { state.exportMixToWav() }
 
-    // 菜单栏是 Swing 组件，不参与 Compose 重组：这些"勾选态"被别处改掉（快捷键/撤回/命令）时要重装一次，
-    // 否则菜单里的单选/复选会停在旧值上
+    // mac 的 Swing 菜单栏不参与 Compose 重组：这些"勾选态"被别处改掉（快捷键/撤回/命令）时要重装一次，
+    // 否则菜单里的单选/复选会停在旧值。Win/Linux 的菜单是标题栏里的 Compose 组件，弹出时读实时状态，不用重装。
     LaunchedEffect(state.project.key, state.speed, state.audioMode, state.showSpectrogram, state.autoSave) {
         NativeMenuBar.install(state)
     }

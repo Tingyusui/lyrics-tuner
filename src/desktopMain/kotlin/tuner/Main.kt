@@ -15,7 +15,8 @@ import androidx.compose.runtime.withFrameNanos
 // ★ 应用类必须继承 Rachel 的 PlatformApplication（框架"反过来调用你"）
 import love.yinlin.compose.PlatformApplication
 
-// 样式仍是框架默认标题栏（master 与 ylcs 统一）；覆写 TopBar 只是为了把"关闭"包一层未保存提示，视觉没改
+// 标题栏按平台分叉：macOS 用框架默认栏（菜单在屏幕顶部系统菜单栏）；Win/Linux 用自绘栏，
+// 把菜单内嵌进标题栏（窗口是无边框自绘标题栏，Swing 的 jMenuBar 只能堆在标题栏外面 —— 见 ui/MenuTopBar.kt）
 import love.yinlin.compose.DefaultTopBar
 import love.yinlin.compose.WindowController
 
@@ -87,7 +88,7 @@ class TunerApplication(private val startupArgs: Array<String> = emptyArray()) : 
     override fun BeginContent() {   // 窗口内容开始前的钩子：这里只做"启动即最大化" + macOS 的 Dock 图标
         LaunchedEffect(Unit) {   // 只跑一次（换主题/重画都不会重跑）
             withFrameNanos { }   // 等第一帧过去：让框架先设好 maximizedBounds（Windows 的任务栏修复）
-            // 顶部菜单栏必须等首帧：Windows/Linux 那条路要"从窗口列表里找 Compose 窗口"，窗口没建好就找不到。
+            // macOS 的系统菜单栏必须等首帧：要"从窗口列表里找 Compose 窗口"，窗口没建好就找不到
             tuner.app.NativeMenuBar.install(state)
             if (!controller.maximize) controller.toggleMaximize()   // 没最大化就最大化（框架自带的切换）
             setDockIconOnMac()   // macOS：Dock 图标要单独设一次（见下面的说明）
@@ -124,15 +125,23 @@ class TunerApplication(private val startupArgs: Array<String> = emptyArray()) : 
     }
 
     // 关闭只有框架这一条路（标题栏关闭按钮 → onExit），所以把 onExit 包一层：
-    // 有未保存的改动就先问（保存并退出 / 不保存退出 / 取消）。样式与行为都还是框架默认栏，一个像素没改。
+    // 有未保存的改动就先问（保存并退出 / 不保存退出 / 取消）。
+    // macOS 仍是框架默认栏；Win/Linux 换成内嵌菜单的自绘栏（见 ui/MenuTopBar.kt）。
     @Composable
     override fun TopBar(controller: WindowController, onExit: () -> Unit) {
-        DefaultTopBar(controller, onExit = { tuner.ui.CloseGuard.confirmBeforeExit(state, onExit) })
+        if (Platform.contains(Platform.MacOS)) {
+            DefaultTopBar(controller, onExit = { tuner.ui.CloseGuard.confirmBeforeExit(state, onExit) })
+        } else {
+            tuner.ui.MenuTopBar(controller, state, onExit = { tuner.ui.CloseGuard.confirmBeforeExit(state, onExit) })
+        }
     }
 }
 
 // main 带 args 是为了支持 `--open <文件>`（双击 .rachel 就打开），仍是 JVM 标准入口签名。
 fun main(args: Array<String>) {
+    // macOS 屏幕顶部系统菜单栏：必须在任何 AWT 类初始化之前设（下面 PlatformAudit 一行就会拉起 Toolkit）。
+    // 不设的话 jMenuBar 会渲染在窗口内 —— 那是 Win/Linux 的样式，不是 mac 的。
+    if (Platform.contains(Platform.MacOS)) System.setProperty("apple.laf.useScreenMenuBar", "true")
     println("[启动] " + tuner.app.PlatformAudit.describe())   // 一行说清这个平台上哪些能力成立（用户报障时先看这行）
     // 装崩溃兜底必须在建窗口之前，否则启动阶段的异常照样没记录。
     tuner.app.CrashGuard.install()
